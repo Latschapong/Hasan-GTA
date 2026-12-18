@@ -61,13 +61,13 @@ AHasanCharacter::AHasanCharacter()
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 
-	auto MakePart = [this](const TCHAR* Name, UStaticMesh* Mesh, const FVector& Location, const FVector& Scale)
+	auto MakePart = [this](const TCHAR* Name, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale)
 	{
 		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
 		Part->SetupAttachment(RootComponent);
-		if (Mesh)
+		if (PartMesh)
 		{
-			Part->SetStaticMesh(Mesh);
+			Part->SetStaticMesh(PartMesh);
 		}
 		Part->SetRelativeLocation(Location);
 		Part->SetRelativeScale3D(Scale);
