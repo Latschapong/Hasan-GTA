@@ -11,6 +11,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class AHasanCharacter;
+class UStaticMeshComponent;
 struct FInputActionValue;
 
 /**
@@ -57,6 +58,24 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> ChaseCamera;
+
+	// ---- Placeholder body (simple shapes; the pack's car mesh is Nanite-only and only drives physics) ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TObjectPtr<UStaticMeshComponent> PlaceholderCabin;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TArray<TObjectPtr<UStaticMeshComponent>> PlaceholderWheels;
+
+	/** Paint colour of the placeholder body */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placeholder")
+	FLinearColor BodyColor = FLinearColor(0.55f, 0.05f, 0.04f);
+
+	/** Show the Vehicle pack's own car mesh. Off: it uses Nanite, which our no-Nanite look (and the laptop) can't draw. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placeholder")
+	bool bShowPackMesh = false;
 
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")

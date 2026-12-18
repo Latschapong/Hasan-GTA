@@ -9,6 +9,10 @@
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/SkeletalMesh.h"
@@ -45,6 +49,47 @@ AHasanCar::AHasanCar()
 	{
 		// This animation Blueprint turns and spins the wheel bones
 		GetMesh()->SetAnimInstanceClass(AnimClass);
+	}
+
+	// The pack mesh stays for physics and wheel bones, but is hidden (see bShowPackMesh).
+	// Keep its bones animating while hidden, so the placeholder wheels attached to them spin and steer.
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+	// ---- Placeholder body from the engine's basic shapes (100 cm, pivot in the middle) ----
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+
+	auto MakePart = [this](const TCHAR* PartName, UStaticMesh* PartMesh, const FName AttachSocket,
+							const FVector& Location, const FRotator& Rotation, const FVector& Scale)
+	{
+		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
+		Part->SetupAttachment(GetMesh(), AttachSocket);
+		if (PartMesh)
+		{
+			Part->SetStaticMesh(PartMesh);
+		}
+		Part->SetRelativeLocation(Location);
+		Part->SetRelativeRotation(Rotation);
+		Part->SetRelativeScale3D(Scale);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetGenerateOverlapEvents(false);
+		Part->SetCanEverAffectNavigation(false);
+		return Part;
+	};
+
+	// Body about 4.4 m long, 1.8 m wide: a boxy 2004-style hatchback
+	PlaceholderBody = MakePart(TEXT("PlaceholderBody"), CubeMesh.Object, NAME_None,
+		FVector(0.f, 0.f, 62.f), FRotator::ZeroRotator, FVector(4.4f, 1.8f, 0.55f));
+	PlaceholderCabin = MakePart(TEXT("PlaceholderCabin"), CubeMesh.Object, NAME_None,
+		FVector(-35.f, 0.f, 115.f), FRotator::ZeroRotator, FVector(2.3f, 1.6f, 0.5f));
+
+	// Wheels sit on the wheel bones; a cylinder stands upright, so roll it 90 degrees
+	static const TCHAR* WheelBones[] = { TEXT("Phys_Wheel_FL"), TEXT("Phys_Wheel_FR"), TEXT("Phys_Wheel_BL"), TEXT("Phys_Wheel_BR") };
+	static const TCHAR* WheelNames[] = { TEXT("PlaceholderWheelFL"), TEXT("PlaceholderWheelFR"), TEXT("PlaceholderWheelBL"), TEXT("PlaceholderWheelBR") };
+	for (int32 i = 0; i < 4; ++i)
+	{
+		PlaceholderWheels.Add(MakePart(WheelNames[i], CylinderMesh.Object, FName(WheelBones[i]),
+			FVector::ZeroVector, FRotator(0.f, 0.f, 90.f), FVector(0.78f, 0.78f, 0.3f)));
 	}
 
 	// ---- Chase camera: behind and above, swings round a bit late like in San Andreas ----
@@ -133,6 +178,21 @@ void AHasanCar::BeginPlay()
 	if (!HasCarMesh())
 	{
 		UE_LOG(LogAuto, Warning, TEXT("HasanCar: no car mesh. Add the Vehicle feature pack (Content Drawer > Add > Add Feature or Content Pack > Vehicle)."));
+	}
+
+	// Placeholder look
+	GetMesh()->SetVisibility(bShowPackMesh, /*bPropagateToChildren*/ false);
+	if (UMaterialInstanceDynamic* Paint = PlaceholderBody->CreateDynamicMaterialInstance(0))
+	{
+		Paint->SetVectorParameterValue(TEXT("Color"), BodyColor);
+		PlaceholderCabin->SetMaterial(0, Paint);
+	}
+	for (UStaticMeshComponent* Wheel : PlaceholderWheels)
+	{
+		if (UMaterialInstanceDynamic* Rubber = Wheel->CreateDynamicMaterialInstance(0))
+		{
+			Rubber->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.02f, 0.02f, 0.02f));
+		}
 	}
 
 	// Parked until someone gets in
