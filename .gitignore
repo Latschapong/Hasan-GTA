@@ -12,6 +12,8 @@ Plugins/**/Intermediate/
 .idea/
 .vscode/
 *.sln
+*.slnx
+.vsconfig
 *.suo
 *.sdf
 *.VC.db
