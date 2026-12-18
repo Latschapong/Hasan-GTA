@@ -15,7 +15,6 @@ public class Automechatroniker : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"ChaosVehicles",
 			"PhysicsCore"
 		});
 

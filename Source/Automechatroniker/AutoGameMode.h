@@ -31,5 +31,5 @@ public:
 
 	/** Where the test car appears, relative to the PlayerStart (cm: forward, right, up). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Test")
-	FVector TestCarOffset = FVector(600.f, 300.f, 60.f);
+	FVector TestCarOffset = FVector(600.f, 300.f, 20.f);
 };

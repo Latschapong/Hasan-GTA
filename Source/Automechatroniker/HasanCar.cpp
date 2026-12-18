@@ -2,23 +2,21 @@
 
 #include "HasanCar.h"
 #include "Automechatroniker.h"
-#include "HasanCarWheels.h"
 #include "HasanCharacter.h"
 
-#include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
-#include "ChaosWheeledVehicleMovementComponent.h"
-#include "Components/SkeletalMeshComponent.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -28,79 +26,88 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 
-namespace HasanCarAssets
+namespace HasanCarShape
 {
-	// From Epic's Vehicle feature pack (Content Drawer > Add > Add Feature or Content Pack > Vehicle)
-	static const TCHAR* CarMesh = TEXT("/Game/Vehicles/SportsCar/SKM_SportsCar.SKM_SportsCar");
-	static const TCHAR* CarAnim = TEXT("/Game/Vehicles/SportsCar/ABP_SportsCar.ABP_SportsCar_C");
+	// Body box half size (cm): 4.4 m long, 1.8 m wide, 0.6 m thick
+	static const FVector BodyExtent(220.f, 90.f, 30.f);
 }
 
 AHasanCar::AHasanCar()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics; // forces we add this frame are used by this frame's physics
 
-	// ---- Body: the sports car from the Vehicle pack, if it is in the project ----
-	// Loaded quietly, so a project without the pack still opens without errors.
-	if (USkeletalMesh* FoundMesh = LoadObject<USkeletalMesh>(nullptr, HasanCarAssets::CarMesh, nullptr, LOAD_NoWarn | LOAD_Quiet))
-	{
-		GetMesh()->SetSkeletalMeshAsset(FoundMesh);
-	}
-	if (UClass* AnimClass = LoadClass<UAnimInstance>(nullptr, HasanCarAssets::CarAnim, nullptr, LOAD_NoWarn | LOAD_Quiet))
-	{
-		// This animation Blueprint turns and spins the wheel bones
-		GetMesh()->SetAnimInstanceClass(AnimClass);
-	}
+	// ---- Physics body: a simple box ----
+	Chassis = CreateDefaultSubobject<UBoxComponent>(TEXT("Chassis"));
+	Chassis->InitBoxExtent(HasanCarShape::BodyExtent);
+	Chassis->SetCollisionProfileName(TEXT("Vehicle"));
+	Chassis->SetSimulatePhysics(true);
+	Chassis->SetLinearDamping(0.05f);
+	Chassis->SetAngularDamping(0.8f);
+	Chassis->SetHiddenInGame(true);
+	Chassis->SetCanEverAffectNavigation(false);
+	RootComponent = Chassis;
 
-	// The pack mesh stays for physics and wheel bones, but is hidden (see bShowPackMesh).
-	// Keep its bones animating while hidden, so the placeholder wheels attached to them spin and steer.
-	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-
-	// ---- Placeholder body from the engine's basic shapes (100 cm, pivot in the middle) ----
+	// ---- Placeholder look from the engine's basic shapes (100 cm, pivot in the middle) ----
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 
-	auto MakePart = [this](const TCHAR* PartName, UStaticMesh* PartMesh, const FName AttachSocket,
-							const FVector& Location, const FRotator& Rotation, const FVector& Scale)
+	auto MakeShape = [](UStaticMeshComponent* Part, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale)
 	{
-		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(PartName);
-		Part->SetupAttachment(GetMesh(), AttachSocket);
 		if (PartMesh)
 		{
 			Part->SetStaticMesh(PartMesh);
 		}
 		Part->SetRelativeLocation(Location);
-		Part->SetRelativeRotation(Rotation);
 		Part->SetRelativeScale3D(Scale);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Part->SetGenerateOverlapEvents(false);
 		Part->SetCanEverAffectNavigation(false);
-		return Part;
 	};
 
-	// Body about 4.4 m long, 1.8 m wide: a boxy 2004-style hatchback
-	PlaceholderBody = MakePart(TEXT("PlaceholderBody"), CubeMesh.Object, NAME_None,
-		FVector(0.f, 0.f, 62.f), FRotator::ZeroRotator, FVector(4.4f, 1.8f, 0.55f));
-	PlaceholderCabin = MakePart(TEXT("PlaceholderCabin"), CubeMesh.Object, NAME_None,
-		FVector(-35.f, 0.f, 115.f), FRotator::ZeroRotator, FVector(2.3f, 1.6f, 0.5f));
+	PlaceholderBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBody"));
+	PlaceholderBody->SetupAttachment(Chassis);
+	MakeShape(PlaceholderBody, CubeMesh.Object, FVector::ZeroVector, HasanCarShape::BodyExtent / 50.f);
 
-	// Wheels sit on the wheel bones; a cylinder stands upright, so roll it 90 degrees
-	static const TCHAR* WheelBones[] = { TEXT("Phys_Wheel_FL"), TEXT("Phys_Wheel_FR"), TEXT("Phys_Wheel_BL"), TEXT("Phys_Wheel_BR") };
-	static const TCHAR* WheelNames[] = { TEXT("PlaceholderWheelFL"), TEXT("PlaceholderWheelFR"), TEXT("PlaceholderWheelBL"), TEXT("PlaceholderWheelBR") };
-	for (int32 i = 0; i < 4; ++i)
+	PlaceholderCabin = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderCabin"));
+	PlaceholderCabin->SetupAttachment(Chassis);
+	MakeShape(PlaceholderCabin, CubeMesh.Object, FVector(-35.f, 0.f, 55.f), FVector(2.3f, 1.6f, 0.5f));
+
+	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
+	WheelMounts = {
+		FVector(140.f, -78.f, -10.f),
+		FVector(140.f, 78.f, -10.f),
+		FVector(-140.f, -78.f, -10.f),
+		FVector(-140.f, 78.f, -10.f)
+	};
+
+	static const TCHAR* HubNames[] = { TEXT("WheelHubFL"), TEXT("WheelHubFR"), TEXT("WheelHubRL"), TEXT("WheelHubRR") };
+	static const TCHAR* TyreNames[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
+	for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
 	{
-		PlaceholderWheels.Add(MakePart(WheelNames[i], CylinderMesh.Object, FName(WheelBones[i]),
-			FVector::ZeroVector, FRotator(0.f, 0.f, 90.f), FVector(0.78f, 0.78f, 0.3f)));
+		USceneComponent* Hub = CreateDefaultSubobject<USceneComponent>(HubNames[WheelIndex]);
+		Hub->SetupAttachment(Chassis);
+		Hub->SetRelativeLocation(WheelMounts[WheelIndex] - FVector(0.f, 0.f, SuspensionRestLength));
+		WheelHubs.Add(Hub);
+
+		// A cylinder stands upright; roll it 90 degrees so its axle points sideways
+		UStaticMeshComponent* Tyre = CreateDefaultSubobject<UStaticMeshComponent>(TyreNames[WheelIndex]);
+		Tyre->SetupAttachment(Hub);
+		MakeShape(Tyre, CylinderMesh.Object, FVector::ZeroVector, FVector(WheelRadius / 50.f, WheelRadius / 50.f, 0.3f));
+		Tyre->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
+		WheelMeshes.Add(Tyre);
 	}
 
 	// ---- Chase camera: behind and above, swings round a bit late like in San Andreas ----
 	ChaseArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("ChaseArm"));
-	ChaseArm->SetupAttachment(GetMesh());
+	ChaseArm->SetupAttachment(Chassis);
 	ChaseArm->TargetArmLength = 650.f;
 	ChaseArm->SocketOffset = FVector(0.f, 0.f, 150.f);
 	ChaseArm->SetRelativeRotation(FRotator(-8.f, 0.f, 0.f));
 	ChaseArm->bUsePawnControlRotation = false;
 	ChaseArm->bInheritPitch = false;
 	ChaseArm->bInheritRoll = false;
+	ChaseArm->bDoCollisionTest = true;
 	ChaseArm->bEnableCameraLag = true;
 	ChaseArm->CameraLagSpeed = 7.f;
 	ChaseArm->bEnableCameraRotationLag = true;
@@ -110,109 +117,178 @@ AHasanCar::AHasanCar()
 	ChaseCamera->SetupAttachment(ChaseArm, USpringArmComponent::SocketName);
 	ChaseCamera->bUsePawnControlRotation = false;
 	ChaseCamera->FieldOfView = 80.f;
-
-	// ---- Physics setup (numbers start from Epic's sports car template) ----
-	UChaosWheeledVehicleMovementComponent* Move = CastChecked<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent());
-
-	Move->Mass = 1400.f;
-	Move->ChassisHeight = 144.f;
-	Move->DragCoefficient = 0.31f;
-	Move->DownforceCoefficient = 0.3f;
-	Move->bEnableCenterOfMassOverride = true;
-	Move->CenterOfMassOverride = FVector(0.f, 0.f, 75.f);
-
-	// Wheels: bone names of the sports car skeleton
-	Move->WheelSetups.SetNum(4);
-	Move->WheelSetups[0].WheelClass = UHasanCarWheelFront::StaticClass();
-	Move->WheelSetups[0].BoneName = FName(TEXT("Phys_Wheel_FL"));
-	Move->WheelSetups[1].WheelClass = UHasanCarWheelFront::StaticClass();
-	Move->WheelSetups[1].BoneName = FName(TEXT("Phys_Wheel_FR"));
-	Move->WheelSetups[2].WheelClass = UHasanCarWheelRear::StaticClass();
-	Move->WheelSetups[2].BoneName = FName(TEXT("Phys_Wheel_BL"));
-	Move->WheelSetups[3].WheelClass = UHasanCarWheelRear::StaticClass();
-	Move->WheelSetups[3].BoneName = FName(TEXT("Phys_Wheel_BR"));
-
-	// Engine
-	Move->EngineSetup.MaxTorque = 600.f;
-	Move->EngineSetup.MaxRPM = 7000.f;
-	Move->EngineSetup.EngineIdleRPM = 900.f;
-	Move->EngineSetup.EngineBrakeEffect = 0.2f;
-	Move->EngineSetup.EngineRevUpMOI = 5.f;
-	Move->EngineSetup.EngineRevDownRate = 600.f;
-	Move->EngineSetup.TorqueCurve.GetRichCurve()->Reset();
-	Move->EngineSetup.TorqueCurve.GetRichCurve()->AddKey(0.f, 400.f);
-	Move->EngineSetup.TorqueCurve.GetRichCurve()->AddKey(1890.f, 500.f);
-	Move->EngineSetup.TorqueCurve.GetRichCurve()->AddKey(5730.f, 400.f);
-
-	// Automatic gearbox; S brakes, then reverses once stopped
-	Move->TransmissionSetup.bUseAutomaticGears = true;
-	Move->TransmissionSetup.bUseAutoReverse = true;
-	Move->TransmissionSetup.FinalRatio = 2.81f;
-	Move->TransmissionSetup.ChangeUpRPM = 6000.f;
-	Move->TransmissionSetup.ChangeDownRPM = 2000.f;
-	Move->TransmissionSetup.GearChangeTime = 0.2f;
-	Move->TransmissionSetup.TransmissionEfficiency = 0.9f;
-	Move->TransmissionSetup.ForwardGearRatios = { 4.25f, 2.52f, 1.66f, 1.22f, 1.f };
-	Move->TransmissionSetup.ReverseGearRatios = { -4.04f };
-
-	// Less steering at high speed
-	Move->SteeringSetup.SteeringType = ESteeringType::Ackermann;
-	Move->SteeringSetup.SteeringCurve.GetRichCurve()->Reset();
-	Move->SteeringSetup.SteeringCurve.GetRichCurve()->AddKey(0.f, 1.f);
-	Move->SteeringSetup.SteeringCurve.GetRichCurve()->AddKey(40.f, 0.7f);
-	Move->SteeringSetup.SteeringCurve.GetRichCurve()->AddKey(120.f, 0.6f);
-
-	// Rear-wheel drive: makes handbrake turns and drifts possible
-	Move->DifferentialSetup.DifferentialType = EVehicleDifferential::RearWheelDrive;
-}
-
-bool AHasanCar::HasCarMesh() const
-{
-	return GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
 }
 
 void AHasanCar::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (!HasCarMesh())
-	{
-		UE_LOG(LogAuto, Warning, TEXT("HasanCar: no car mesh. Add the Vehicle feature pack (Content Drawer > Add > Add Feature or Content Pack > Vehicle)."));
-	}
+	Chassis->SetMassOverrideInKg(NAME_None, MassKg, true);
+	Chassis->SetCenterOfMass(FVector(0.f, 0.f, -20.f)); // low centre of mass: less rolling over
 
-	// Placeholder look
-	GetMesh()->SetVisibility(bShowPackMesh, /*bPropagateToChildren*/ false);
+	// Paint
 	if (UMaterialInstanceDynamic* Paint = PlaceholderBody->CreateDynamicMaterialInstance(0))
 	{
 		Paint->SetVectorParameterValue(TEXT("Color"), BodyColor);
 		PlaceholderCabin->SetMaterial(0, Paint);
 	}
-	for (UStaticMeshComponent* Wheel : PlaceholderWheels)
+	for (UStaticMeshComponent* Tyre : WheelMeshes)
 	{
-		if (UMaterialInstanceDynamic* Rubber = Wheel->CreateDynamicMaterialInstance(0))
+		if (UMaterialInstanceDynamic* Rubber = Tyre->CreateDynamicMaterialInstance(0))
 		{
 			Rubber->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.02f, 0.02f, 0.02f));
 		}
 	}
-
-	// Parked until someone gets in
-	GetVehicleMovementComponent()->SetHandbrakeInput(true);
 }
 
 float AHasanCar::GetSpeedKmh() const
 {
 	// Unreal measures in cm per second. 1 cm/s = 0.036 km/h
-	return GetVehicleMovementComponent()->GetForwardSpeed() * 0.036f;
+	const FVector Velocity = Chassis ? Chassis->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+	return FVector::DotProduct(Velocity, GetActorForwardVector()) * 0.036f;
 }
 
 void AHasanCar::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (bShowDebugSpeed && GEngine && IsLocallyControlled() && Driver)
+	UpdatePhysics(DeltaSeconds);
+
+	if (bShowDebugSpeed && GEngine && Driver && IsLocallyControlled())
 	{
-		const FString Text = FString::Printf(TEXT("%d km/h"), FMath::Abs(FMath::RoundToInt(GetSpeedKmh())));
-		GEngine->AddOnScreenDebugMessage(/*Key*/ 4711, /*Time*/ 0.f, FColor::White, Text, true, FVector2D(2.f, 2.f));
+		const FString SpeedText = FString::Printf(TEXT("%d km/h"), FMath::Abs(FMath::RoundToInt(GetSpeedKmh())));
+		GEngine->AddOnScreenDebugMessage(/*Key*/ 4711, /*Time*/ 0.f, FColor::White, SpeedText, true, FVector2D(2.f, 2.f));
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Arcade physics: four raycast wheels pushing on one box
+// ---------------------------------------------------------------------------------------------
+
+void AHasanCar::UpdatePhysics(float DeltaSeconds)
+{
+	UWorld* World = GetWorld();
+	if (!World || DeltaSeconds <= 0.f || !Chassis->IsSimulatingPhysics())
+	{
+		return;
+	}
+
+	const FTransform& BodyTransform = Chassis->GetComponentTransform();
+	const FVector Up = BodyTransform.GetUnitAxis(EAxis::Z);
+	const FVector Forward = BodyTransform.GetUnitAxis(EAxis::X);
+	const FVector RightDir = BodyTransform.GetUnitAxis(EAxis::Y);
+
+	const float MassPerWheel = MassKg / 4.f;
+	const float ForwardSpeed = FVector::DotProduct(Chassis->GetPhysicsLinearVelocity(), Forward);
+	const float MaxSpeed = FMath::Max(MaxSpeedKmh / 0.036f, 1.f);
+	const float MaxReverse = FMath::Max(MaxReverseKmh / 0.036f, 1.f);
+	const float SpeedRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) / MaxSpeed, 0.f, 1.f);
+
+	// Parked: nobody inside means the handbrake is on and the pedals are off
+	const bool bParked = (Driver == nullptr);
+	const float ThrottleNow = bParked ? 0.f : ThrottleInput;
+	const float BrakeNow = bParked ? 0.f : BrakeInput;
+
+	// ---- What the pedals ask for (acceleration in cm/s^2) ----
+	float DriveAccel = 0.f;  // pushes the rear wheels (rear-wheel drive)
+	float BrakeAccel = 0.f;  // slows all four wheels
+	if (ThrottleNow > 0.01f)
+	{
+		if (ForwardSpeed < -50.f)
+		{
+			BrakeAccel = BrakeDeceleration * ThrottleNow; // rolling backwards: gas brakes first
+		}
+		else
+		{
+			DriveAccel = Acceleration * ThrottleNow * (1.f - FMath::Clamp(ForwardSpeed / MaxSpeed, 0.f, 1.f));
+		}
+	}
+	if (BrakeNow > 0.01f)
+	{
+		if (ForwardSpeed > 50.f)
+		{
+			BrakeAccel = FMath::Max(BrakeAccel, BrakeDeceleration * BrakeNow);
+		}
+		else
+		{
+			// Stopped: S reverses
+			DriveAccel -= Acceleration * 0.6f * BrakeNow * (1.f - FMath::Clamp(-ForwardSpeed / MaxReverse, 0.f, 1.f));
+		}
+	}
+
+	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SpeedRatio);
+	const float RayLength = SuspensionRestLength + WheelRadius;
+
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarWheel), /*bTraceComplex*/ false, this);
+	if (Driver)
+	{
+		TraceParams.AddIgnoredActor(Driver);
+	}
+
+	for (int32 WheelIndex = 0; WheelIndex < WheelMounts.Num(); ++WheelIndex)
+	{
+		const bool bFront = WheelIndex < 2;
+		const FVector Mount = BodyTransform.TransformPosition(WheelMounts[WheelIndex]);
+
+		FHitResult Hit;
+		const bool bGrounded = World->LineTraceSingleByChannel(Hit, Mount, Mount - Up * RayLength, ECC_Visibility, TraceParams);
+		const float SpringLength = bGrounded ? FMath::Clamp(Hit.Distance - WheelRadius, 0.f, SuspensionRestLength) : SuspensionRestLength;
+
+		// Visual wheel follows the suspension and the steering
+		if (WheelHubs.IsValidIndex(WheelIndex) && WheelHubs[WheelIndex])
+		{
+			WheelHubs[WheelIndex]->SetRelativeLocationAndRotation(
+				WheelMounts[WheelIndex] - FVector(0.f, 0.f, SpringLength),
+				FRotator(0.f, bFront ? SteerDeg : 0.f, 0.f));
+		}
+
+		if (!bGrounded)
+		{
+			continue;
+		}
+
+		const FVector PointVelocity = Chassis->GetPhysicsLinearVelocityAtPoint(Mount);
+
+		// 1) Spring: push the body up, more the more it is squashed; damping stops the bouncing
+		const float Compression = SuspensionRestLength - SpringLength;
+		const float UpVelocity = FVector::DotProduct(PointVelocity, Up);
+		const float SpringForce = FMath::Max(0.f, SpringStrength * Compression - SpringDamping * UpVelocity);
+		Chassis->AddForceAtLocation(Up * SpringForce, Mount);
+
+		// A tyre can only grip as hard as it is pressed onto the road
+		const float MaxGripForce = SpringForce * 1.4f;
+
+		const FVector WheelForward = bFront ? Forward.RotateAngleAxis(SteerDeg, Up) : Forward;
+		const FVector WheelRight = bFront ? RightDir.RotateAngleAxis(SteerDeg, Up) : RightDir;
+
+		// 2) Side grip: cancel sideways sliding (less at the back with the handbrake = drift)
+		const bool bRearLocked = !bFront && (bHandbrake || bParked);
+		const float Grip = bRearLocked ? HandbrakeRearGrip : SideGrip;
+		const float SideVelocity = FVector::DotProduct(PointVelocity, WheelRight);
+		const float SideForce = FMath::Clamp(-SideVelocity * Grip * MassPerWheel, -MaxGripForce, MaxGripForce);
+
+		// 3) Along the wheel: engine, brakes, rolling resistance
+		const float RollVelocity = FVector::DotProduct(PointVelocity, WheelForward);
+		float LongForce = -RollVelocity * RollingResistance * MassPerWheel;
+
+		if (!bFront)
+		{
+			LongForce += DriveAccel * MassKg * 0.5f; // two driven wheels share the push
+		}
+
+		float WheelBrake = BrakeAccel;
+		if (bRearLocked || bParked)
+		{
+			WheelBrake = FMath::Max(WheelBrake, BrakeDeceleration);
+		}
+		if (WheelBrake > 0.f)
+		{
+			// Never brake harder than needed to stop, or the car would jitter back and forth
+			LongForce -= FMath::Clamp(RollVelocity / DeltaSeconds, -WheelBrake, WheelBrake) * MassPerWheel;
+		}
+		LongForce = FMath::Clamp(LongForce, -MaxGripForce, MaxGripForce);
+
+		Chassis->AddForceAtLocation(WheelRight * SideForce + WheelForward * LongForce, Mount);
 	}
 }
 
@@ -349,27 +425,34 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 
 void AHasanCar::Throttle(const FInputActionValue& Value)
 {
-	GetVehicleMovementComponent()->SetThrottleInput(Value.Get<float>());
+	ThrottleInput = FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
 }
 
 void AHasanCar::Brake(const FInputActionValue& Value)
 {
-	GetVehicleMovementComponent()->SetBrakeInput(Value.Get<float>());
+	BrakeInput = FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
 }
 
 void AHasanCar::Steer(const FInputActionValue& Value)
 {
-	GetVehicleMovementComponent()->SetSteeringInput(Value.Get<float>());
+	SteerInput = FMath::Clamp(Value.Get<float>(), -1.f, 1.f);
 }
 
 void AHasanCar::HandbrakeOn()
 {
-	GetVehicleMovementComponent()->SetHandbrakeInput(true);
+	bHandbrake = true;
 }
 
 void AHasanCar::HandbrakeOff()
 {
-	GetVehicleMovementComponent()->SetHandbrakeInput(false);
+	bHandbrake = false;
+}
+
+void AHasanCar::ClearInputs()
+{
+	ThrottleInput = 0.f;
+	BrakeInput = 0.f;
+	SteerInput = 0.f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -398,7 +481,8 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 	Driver->SetActorHiddenInGame(true);
 	Driver->AttachToActor(this, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 
-	GetVehicleMovementComponent()->SetHandbrakeInput(false);
+	ClearInputs();
+	bHandbrake = false;
 	PlayerController->Possess(this);
 
 	UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
@@ -422,10 +506,8 @@ void AHasanCar::ExitCar()
 	}
 
 	// Park the car
-	GetVehicleMovementComponent()->SetThrottleInput(0.f);
-	GetVehicleMovementComponent()->SetBrakeInput(0.f);
-	GetVehicleMovementComponent()->SetSteeringInput(0.f);
-	GetVehicleMovementComponent()->SetHandbrakeInput(true);
+	ClearInputs();
+	bHandbrake = true;
 
 	// Put Hasan next to the driver's door (left side, Swiss traffic)
 	AHasanCharacter* OldDriver = Driver;

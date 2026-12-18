@@ -31,14 +31,6 @@ void AAutoGameMode::StartPlay()
 		return;
 	}
 
-	// No car mesh means the Vehicle feature pack is missing: a car without a body would fall through the floor
-	const AHasanCar* DefaultCar = TestCarClass->GetDefaultObject<AHasanCar>();
-	if (!DefaultCar || !DefaultCar->HasCarMesh())
-	{
-		UE_LOG(LogAuto, Warning, TEXT("No test car: add the Vehicle feature pack, then restart the editor."));
-		return;
-	}
-
 	FTransform StartTransform = FTransform::Identity;
 	for (TActorIterator<APlayerStart> It(World); It; ++It)
 	{

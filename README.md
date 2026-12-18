@@ -37,4 +37,4 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Steer | A D or Left Right | Left stick |
 | Handbrake | Space | B / Circle |
 
-The car body comes from Epic's Vehicle feature pack (`/Game/Vehicles/SportsCar/`).
+The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed.
