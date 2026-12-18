@@ -67,6 +67,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SprintAction;
 
+	/** F: get into the nearest car */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InteractAction;
+
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float WalkSpeed = 380.f;
@@ -77,6 +81,10 @@ public:
 	// Hasan is not an athlete
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float JumpHeightVelocity = 420.f;
+
+	/** How close (cm) Hasan must be to a car to get in */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float EnterCarDistance = 450.f;
 
 	// Flip this if moving the mouse up makes the camera look down
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
@@ -94,7 +102,9 @@ private:
 	void Look(const FInputActionValue& Value);
 	void StartSprint();
 	void StopSprint();
+	void Interact();
 
 	bool bSprinting = false;
 	bool bBuiltDefaultInput = false;
+	float ControlChangedTime = -100.f;
 };
