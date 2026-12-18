@@ -1,0 +1,100 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "HasanCharacter.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class UStaticMeshComponent;
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+/**
+ * Hasan on foot: walk, sprint, jump, GTA San Andreas style camera.
+ *
+ * Input works out of the box: if no input assets are set in the editor, the character builds
+ * its own key layout in code (WASD, mouse, Shift, Space, and a gamepad).
+ * Later a Blueprint child (BP_Hasan) can set real IA_/IMC_ assets and they win.
+ */
+UCLASS()
+class AUTOMECHATRONIKER_API AHasanCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AHasanCharacter();
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void NotifyControllerChanged() override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+public:
+	// ---- Camera ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<USpringArmComponent> CameraBoom;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FollowCamera;
+
+	// ---- Placeholder body (simple shapes until Hasan has a real model) ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TObjectPtr<UStaticMeshComponent> PlaceholderHead;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	TObjectPtr<UStaticMeshComponent> PlaceholderNose;
+
+	// ---- Input (optional: leave empty to use the built-in key layout) ----
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputMappingContext> DefaultMappingContext;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> MoveAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SprintAction;
+
+	// ---- Tuning ----
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float WalkSpeed = 380.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float SprintSpeed = 680.f;
+
+	// Hasan is not an athlete
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float JumpHeightVelocity = 420.f;
+
+	// Flip this if moving the mouse up makes the camera look down
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	bool bInvertLookY = false;
+
+	UFUNCTION(BlueprintPure, Category = "Hasan")
+	bool IsSprinting() const { return bSprinting; }
+
+private:
+	/** Makes the input actions and key layout in code for anything not set in the editor. */
+	void EnsureDefaultInput();
+	void ApplyMappingContext();
+
+	void Move(const FInputActionValue& Value);
+	void Look(const FInputActionValue& Value);
+	void StartSprint();
+	void StopSprint();
+
+	bool bSprinting = false;
+	bool bBuiltDefaultInput = false;
+};
