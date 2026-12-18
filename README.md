@@ -25,3 +25,16 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Look | Mouse | Right stick |
 | Sprint (hold) | Left Shift | Left stick click |
 | Jump | Space | A / Cross |
+| Get into car | F | Y / Triangle |
+
+## Controls (driving)
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Get in / out | F | Y / Triangle |
+| Gas | W or Up | Right trigger |
+| Brake / reverse | S or Down | Left trigger |
+| Steer | A D or Left Right | Left stick |
+| Handbrake | Space | B / Circle |
+
+The car body comes from Epic's Vehicle feature pack (`/Game/Vehicles/SportsCar/`).

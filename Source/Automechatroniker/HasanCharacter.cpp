@@ -2,6 +2,7 @@
 
 #include "HasanCharacter.h"
 #include "Automechatroniker.h"
+#include "HasanCar.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -9,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -122,6 +124,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(LookAction, TEXT("IA_Look_Code"), EInputActionValueType::Axis2D);
 	MakeAction(JumpAction, TEXT("IA_Jump_Code"), EInputActionValueType::Boolean);
 	MakeAction(SprintAction, TEXT("IA_Sprint_Code"), EInputActionValueType::Boolean);
+	MakeAction(InteractAction, TEXT("IA_Interact_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Hasan_Code"));
 
@@ -165,6 +168,10 @@ void AHasanCharacter::EnsureDefaultInput()
 	Context->MapKey(SprintAction, EKeys::LeftShift);
 	Context->MapKey(SprintAction, EKeys::Gamepad_LeftThumbstick);
 
+	// Interact (get into a car): F / Y (Xbox) / Triangle (PlayStation)
+	Context->MapKey(InteractAction, EKeys::F);
+	Context->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Top);
+
 	DefaultMappingContext = Context;
 	UE_LOG(LogAuto, Log, TEXT("Hasan: no input assets set, using the built-in key layout"));
 }
@@ -192,6 +199,15 @@ void AHasanCharacter::ApplyMappingContext()
 void AHasanCharacter::NotifyControllerChanged()
 {
 	Super::NotifyControllerChanged();
+
+	// Remember when we got control, so the F press that got us out doesn't put us straight back in
+	if (GetWorld())
+	{
+		ControlChangedTime = GetWorld()->GetTimeSeconds();
+	}
+
+	// Coming back from the car: never stay stuck in sprint
+	StopSprint();
 
 	EnsureDefaultInput();
 	ApplyMappingContext();
@@ -227,6 +243,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(SprintAction, ETriggerEvent::Started, this, &AHasanCharacter::StartSprint);
 		Input->BindAction(SprintAction, ETriggerEvent::Completed, this, &AHasanCharacter::StopSprint);
+	}
+	if (InteractAction)
+	{
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AHasanCharacter::Interact);
 	}
 }
 
@@ -265,4 +285,38 @@ void AHasanCharacter::StopSprint()
 {
 	bSprinting = false;
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+}
+
+void AHasanCharacter::Interact()
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	{
+		return;
+	}
+
+	// Find the closest free car within EnterCarDistance
+	AHasanCar* Closest = nullptr;
+	float BestDistSq = FMath::Square(EnterCarDistance);
+
+	for (TActorIterator<AHasanCar> It(World); It; ++It)
+	{
+		AHasanCar* Car = *It;
+		if (!Car || Car->HasDriver())
+		{
+			continue;
+		}
+
+		const float DistSq = FVector::DistSquared(Car->GetActorLocation(), GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Closest = Car;
+		}
+	}
+
+	if (Closest)
+	{
+		Closest->EnterCar(this);
+	}
 }
