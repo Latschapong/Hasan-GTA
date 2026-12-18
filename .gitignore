@@ -1,0 +1,48 @@
+# Unreal Engine build output and caches (rebuilt on every PC)
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.sln
+*.suo
+*.sdf
+*.VC.db
+*.VC.opendb
+*.opensdf
+*.opendb
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.xcodeproj
+*.xcworkspace
+
+# Compiled files
+*.pdb
+*.dll
+*.exe
+*.lib
+*.obj
+*.o
+*.so
+*.dylib
+*.ipa
+*.apk
+
+# Editor junk
+*.tmp
+*.log
+Content/Developers/
+Content/Collections/
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
