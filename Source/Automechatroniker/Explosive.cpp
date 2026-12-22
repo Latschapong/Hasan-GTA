@@ -182,7 +182,9 @@ void AExplosive::Fly(float DeltaSeconds)
 	const double Into = FVector::DotProduct(Speed, Hit.Normal);
 	const FVector Along = Speed - Hit.Normal * Into;
 	SetActorLocation(Hit.Point + Hit.Normal * (Radius + 0.1));
-	Speed = Along * 0.72 - Hit.Normal * (Into * 0.36);
+	// It is no ball: every bounce and every bit of rolling costs a lot of speed
+	const bool bRolling = Into > -90.0;
+	Speed = Along * (bRolling ? FMath::Exp(-3.2 * DeltaSeconds) : 0.5) - Hit.Normal * (Into * 0.32);
 	SpinAxis = FVector::CrossProduct(Hit.Normal, Along).GetSafeNormal();
 	Spin = static_cast<float>(FMath::Min(25.0, Along.Size() / 14.0));
 	if (Into < -90.0)

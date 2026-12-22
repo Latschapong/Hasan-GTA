@@ -176,6 +176,7 @@ private:
 	FSwingingPart Bonnet;
 	FSwingingPart Bumpers[2];
 	bool bLampBroken[AutoModels::NumLamps] = {};
+	bool bBurnt = false;
 	/** All dents of the front and of the back added up (cm) */
 	float EndHurt[2] = {};
 	float Amount = 0.f;

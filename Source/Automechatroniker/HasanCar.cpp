@@ -235,7 +235,7 @@ void AHasanCar::TakeBlast(const FVector& Location, float Power, double Radius)
 	WakeUp(2.f);
 	const FVector Point = Car.TransformPosition(Nearest);
 	const FVector Away = (GetActorLocation() - Location).GetSafeNormal2D();
-	Chassis->AddImpulseAtLocation((Away * 330.0 + FVector(0.0, 0.0, 280.0)) * (MassKg * Strength * Strength), FMath::Lerp(GetActorLocation(), Point, 0.35));
+	Chassis->AddImpulseAtLocation((Away * 330.0 + FVector(0.0, 0.0, 330.0)) * (MassKg * Strength * Strength), FMath::Lerp(GetActorLocation(), Point, 0.35));
 
 	// Under or on top of the car there is no side: then it is the nearest one
 	FVector Inwards(-Nearest.X / Half.X, -Nearest.Y / Half.Y, 0.0);
@@ -301,10 +301,20 @@ void AHasanCar::BlowUp()
 	bRollingOn = false;
 
 	WakeUp(3.f);
-	SetBodyColor(FLinearColor(0.012f, 0.011f, 0.01f)); // burnt
+	AutoModels::Burn(BodyMesh, AutoModels::CarBody());
+	AutoModels::Burn(BonnetMesh, AutoModels::CarBonnet());
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		AutoModels::Burn(DoorMeshes[Side], AutoModels::CarDoor(Side));
+		AutoModels::Burn(BumperMeshes[Side], AutoModels::CarBumper(Side));
+	}
+	for (UProceduralMeshComponent* Wheel : WheelMeshes)
+	{
+		AutoModels::Burn(Wheel, AutoModels::CarWheel());
+	}
 	Damage->Wreck();
 	const FVector Here = GetActorLocation();
-	Chassis->AddImpulseAtLocation(FVector(0.0, 0.0, 400.0 * MassKg), Here + GetActorForwardVector() * FMath::FRandRange(-45.0, 45.0) + GetActorRightVector() * FMath::FRandRange(-25.0, 25.0));
+	Chassis->AddImpulseAtLocation(FVector(0.0, 0.0, 480.0 * MassKg), Here + GetActorForwardVector() * FMath::FRandRange(-45.0, 45.0) + GetActorRightVector() * FMath::FRandRange(-25.0, 25.0));
 	AExplosive::Explode(GetWorld(), Here, 0.9f, this);
 
 	UE_LOG(LogAuto, Log, TEXT("%s blew up"), *GetName());

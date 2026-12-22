@@ -519,6 +519,32 @@ ECarSurface UCarDamageComponent::Shoot(const UProceduralMeshComponent* Mesh, int
 void UCarDamageComponent::Wreck()
 {
 	ReadModels();
+	bBurnt = true;
+
+	// The big spoiler sinks down onto the tailgate: a wreck that lands on its roof would stick it into the road
+	constexpr double RoofHeight = 72.0;
+	FDentedPart& BodyPart = Parts[static_cast<int32>(ECarPart::Body)];
+	for (int32 SectionIndex = 0; SectionIndex < BodyPart.Sections.Num(); ++SectionIndex)
+	{
+		FDentedSection& Section = BodyPart.Sections[SectionIndex];
+		bool bChanged = false;
+		for (FVector& Rest : Section.RestPositions)
+		{
+			if (Rest.X < -138.0 && Rest.Z > RoofHeight - 6.0)
+			{
+				const double Above = Rest.Z - (RoofHeight - 6.0);
+				Rest.Z = RoofHeight - 6.0 + Above * 0.12 - 0.1 * (-138.0 - Rest.X);
+				bChanged = true;
+			}
+		}
+		if (bChanged)
+		{
+			Reshape(static_cast<int32>(ECarPart::Body), Section);
+			Relight(BodyPart, SectionIndex);
+			BodyPart.Mesh->UpdateMeshSection(SectionIndex, Section.Positions, Section.Normals, Section.bWindow ? TArray<FVector2D>() : Section.UVs, Section.Colors, TArray<FProcMeshTangent>());
+		}
+	}
+
 	for (FCarWindow& Window : Windows)
 	{
 		if (Window.Section >= 0 && !Window.bGone)
@@ -602,12 +628,12 @@ void UCarDamageComponent::BreakLamp(int32 Lamp)
 			{
 				BodyMesh->SetMeshSectionVisible(Section, false); // behind the glass: reflector, bulb and splinters
 			}
-			else
+			else if (!bBurnt)
 			{
 				AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(Lamp < 4 ? 0x2a0a0b : 0x2b1a0c));
 			}
 		}
-		else if (Lamp < 2 && Color == LampRings[Lamp])
+		else if (Lamp < 2 && !bBurnt && Color == LampRings[Lamp])
 		{
 			AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(0x4b4d50));
 		}

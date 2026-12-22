@@ -189,6 +189,30 @@ namespace AutoModels
 		}
 	}
 
+	void Burn(UProceduralMeshComponent* Target, const FAutoModel& Model)
+	{
+		for (int32 Section = 0; Target && Section < Model.NumSections; ++Section)
+		{
+			const uint32 Color = Model.Sections[Section].Color;
+			if (Color >= FirstWindowColor && Color < FirstWindowColor + NumWindows)
+			{
+				continue;
+			}
+			// A little of the old colour shines through, so the parts can still be told apart
+			const FLinearColor Old = ToLinear(Color);
+			const FLinearColor Soot(0.010f + 0.035f * Old.R, 0.009f + 0.03f * Old.G, 0.008f + 0.028f * Old.B);
+			UMaterialInterface* Material = IsBodywork(Color) ? AutoMaterials::CarPaint(Target, Soot) : nullptr;
+			if (Material)
+			{
+				Target->SetMaterial(Section, Material);
+			}
+			else
+			{
+				Paint(Target, Section, Soot);
+			}
+		}
+	}
+
 	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model)
 	{
 		if (!Target)
