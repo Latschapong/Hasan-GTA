@@ -85,8 +85,8 @@ namespace AutoModels
 	inline constexpr int32 NumWindows = 4;
 
 	/** Head lamps left and right, tail lamps left and right: each has its own colour too, so it can break by itself. */
-	inline constexpr int32 NumLamps = 4;
-	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14 };
+	inline constexpr int32 NumLamps = 6;
+	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14, 0xd98121, 0xd98122 };
 
 	/** Painted sheet metal of the car (paint, stripes, the grey fender)? The other sections are plastic, glass and so on. */
 	bool IsBodywork(uint32 Color);

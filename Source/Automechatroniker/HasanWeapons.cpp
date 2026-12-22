@@ -69,11 +69,11 @@ namespace
 	const FGunData Guns[] = {
 		{ TEXT("Dorfpolizist 9"), EGunSound::Pistol, 15, 0.15f, false, 1, 0.35f, 0.55f, 1.0f, 2.6f, 1.6f, false, 9000.f, 2600.f, 0.36f, 3.4f, 58.f,
 			FVector(15.6, 0.0, 6.1), FVector(3.9, 1.8, 6.8), { false, true, false, false, 0.f, FVector(1.0, -3.2, -1.5), FVector(-2.0, -1.0, -8.0) } },
-		{ TEXT("Feierabend MP"), EGunSound::Smg, 32, 0.072f, true, 1, 0.8f, 0.28f, 0.42f, 1.5f, 1.9f, false, 9000.f, 2200.f, 0.3f, 4.f, 58.f,
+		{ TEXT("Feierabend MP"), EGunSound::Smg, 32, 0.072f, true, 1, 0.8f, 0.28f, 0.27f, 1.5f, 1.9f, false, 9000.f, 2200.f, 0.3f, 4.f, 58.f,
 			FVector(31.8, 0.0, 6.4), FVector(4.0, 2.4, 7.2), { false, true, false, false, 0.f, FVector(18.4, -1.2, -2.2), FVector(11.0, 0.0, -9.0) } },
 		{ TEXT("Alpsegen 12"), EGunSound::Shotgun, 7, 0.95f, false, 9, 2.5f, 0.f, 3.0f, 5.5f, 0.62f, true, 5000.f, 1300.f, 0.16f, 9.f, 58.f,
 			FVector(62.3, 0.0, 6.9), FVector(8.0, 2.6, 6.2), { true, false, false, false, 32.f, FVector(24.0, 0.0, 1.6), FVector(8.0, 0.0, 1.0) } },
-		{ TEXT("Zeughaus 5.6"), EGunSound::Rifle, 30, 0.1f, true, 1, 0.25f, 0.22f, 0.55f, 2.1f, 2.2f, false, 20000.f, 4200.f, 0.45f, 5.f, 48.f,
+		{ TEXT("Zeughaus 5.6"), EGunSound::Rifle, 30, 0.1f, true, 1, 0.25f, 0.22f, 0.42f, 2.1f, 2.2f, false, 20000.f, 4200.f, 0.45f, 5.f, 48.f,
 			FVector(53.2, 0.0, 6.6), FVector(3.6, 2.4, 7.2), { true, false, false, false, 28.f, FVector(22.0, 0.0, 3.4), FVector(11.4, 0.0, -9.0) } },
 		{ TEXT("Knallfrosch"), EGunSound::Throw, 1, 0.5f, false, 1, 0.4f, 0.f, 0.f, 0.f, 1.f, false, 4000.f, 0.f, 0.f, 0.f, 62.f,
 			FVector::ZeroVector, FVector::ZeroVector, ThrownHold, EGunKind::Thrown, EExplosiveKind::Grenade },
@@ -496,7 +496,7 @@ void UHasanWeaponsComponent::UpdateRecoil(float DeltaTime)
 	const float Sideways = RecoilSide * Share;
 	RecoilUp = RecoilUp < 0.002f ? 0.f : RecoilUp - Up;
 	RecoilSide -= Sideways;
-	RecoilReturn += Up * 0.65f;
+	RecoilReturn += Up * 0.8f;
 	float Down = 0.f;
 	if (SinceShot > 0.09f)
 	{
@@ -771,7 +771,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		const bool bMetal = Surface == ECarSurface::Metal;
 		if (Effects && bMetal)
 		{
-			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 6);
+			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 7, 0.4f);
 		}
 		if (Surface != ECarSurface::Lamp)
 		{
@@ -787,7 +787,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Solid->AddImpulseAtLocation(Way * FMath::Min(Gun.Push, 1500.f), Hit.Point);
 		if (Effects)
 		{
-			Effects->AddSparks(Hit.Point, Bounce, FVector::ZeroVector, 4);
+			Effects->AddSparks(Hit.Point, Bounce, FVector::ZeroVector, 5, 0.4f);
 		}
 		return false;
 	}
@@ -795,7 +795,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	if (Effects)
 	{
 		Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, Gun.Pellets > 1 ? 7.f : 11.f);
-		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 2);
+		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 3, 0.4f);
 	}
 	if (Hit.Actor && Hit.Actor->IsA<AExplosive>())
 	{

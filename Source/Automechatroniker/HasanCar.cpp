@@ -1540,7 +1540,8 @@ void AHasanCar::BailOut()
 	AHasanCharacter* Jumper = Driver;
 	AController* Player = GetController();
 	const FVector CarVelocity = Chassis->GetPhysicsLinearVelocity();
-	const float ViewPitch = CarCameraPitch + CameraPitch;
+	const FVector ViewPlace = ChaseCamera->GetComponentLocation();
+	const FRotator View = ChaseCamera->GetComponentRotation();
 
 	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
 	ReleaseDriver();
@@ -1554,9 +1555,9 @@ void AHasanCar::BailOut()
 	if (Player)
 	{
 		Player->Possess(Jumper);
-		Player->SetControlRotation(FRotator(ViewPitch, GetActorRotation().Yaw + CameraYaw + CurveLook, 0.f));
+		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
 	}
-	Jumper->StartCameraFrom(CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
+	Jumper->StartCameraFrom(ViewPlace, Jump, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
 	Jumper->Tumble(Jump);
 
 	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt32(CarVelocity.Size() * 0.036));

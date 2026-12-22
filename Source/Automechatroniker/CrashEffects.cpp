@@ -26,7 +26,7 @@ namespace
 	/** Empty cases have a group of their own, so that a burst does not wipe away the splinters of a crash */
 	constexpr int32 CasingGroup = MaxChipGroups;
 	constexpr int32 MaxFlashes = 4;
-	constexpr int32 QuadsPerFlash = 3;
+	constexpr int32 QuadsPerFlash = 7;
 	constexpr int32 MaxTracers = 12;
 	constexpr int32 ShotQuads = MaxFlashes * QuadsPerFlash + MaxTracers;
 	constexpr float FlashLife = 0.045f;
@@ -143,7 +143,7 @@ void ACrashEffects::BeginPlay()
 		Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(11.f, 3.1f, 0.35f, 1.f)); // brighter than the sun on white, so it glows, but still orange
 		SparkMesh->SetMaterial(0, Glow);
 		UMaterialInstanceDynamic* Fire = UMaterialInstanceDynamic::Create(Puff, this);
-		Fire->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 6.5f, 1.6f, 1.f));
+		Fire->SetVectorParameterValue(TEXT("Color"), FLinearColor(11.f, 4.4f, 0.8f, 1.f));
 		ShotMesh->SetMaterial(0, Fire);
 		UMaterialInstanceDynamic* Soot = UMaterialInstanceDynamic::Create(Puff, this);
 		Soot->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.006f, 0.005f, 0.005f, 0.9f));
@@ -193,18 +193,19 @@ float ACrashEffects::FindGround(const FVector& Location) const
 		: static_cast<float>(Location.Z) - 600.f;
 }
 
-void ACrashEffects::AddSparks(const FVector& Location, const FVector& Away, const FVector& Along, int32 Count)
+void ACrashEffects::AddSparks(const FVector& Location, const FVector& Away, const FVector& Along, int32 Count, float Size)
 {
 	const float Ground = FindGround(Location);
 	for (int32 Index = 0; Index < FMath::Min(Count, MaxSparks); ++Index)
 	{
 		FCrashSpark& Spark = Sparks[NextSpark];
 		NextSpark = (NextSpark + 1) % MaxSparks;
-		Spark.Position = Location + FMath::VRand() * 6.0;
+		Spark.Position = Location + FMath::VRand() * (6.0 * Size);
 		Spark.Velocity = Along * FMath::FRandRange(0.15, 0.75) + (Away + FMath::VRand() * 0.9) * FMath::FRandRange(90.0, 480.0) + FVector(0.0, 0.0, FMath::FRandRange(40.0, 260.0));
 		Spark.Age = 0.f;
 		Spark.Life = FMath::FRandRange(0.25f, 0.95f);
 		Spark.GroundHeight = Ground;
+		Spark.Size = Size;
 	}
 	Flash->SetWorldLocation(Location + Away * 25.0 + FVector(0.0, 0.0, 15.0));
 	FlashPower = FMath::Min(1.f, FlashPower + Count / 90.f);
@@ -496,16 +497,25 @@ void ACrashEffects::UpdateShots(float DeltaSeconds, const FVector& Eye)
 		const double Size = Fire.Size * (1.0 - 0.5 * Fire.Age / FlashLife);
 		const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), Fire.Direction).GetSafeNormal();
 		const FVector UpDir = FVector::CrossProduct(Fire.Direction, Right);
-		// Two crossed flames along the barrel, and a round one that always faces the camera
+		// Two crossed flames along the barrel, and from behind a ragged star around a small bright core
 		for (int32 Flame = 0; Flame < 2; ++Flame)
 		{
 			const double Angle = Fire.Turn + Flame * 1.5708;
 			const FVector Across = Right * FMath::Cos(Angle) + UpDir * FMath::Sin(Angle);
-			SetQuad(Index * QuadsPerFlash + Flame, Fire.Position + Fire.Direction * (15.0 * Size), Fire.Direction * (24.0 * Size), Across * (7.0 * Size));
+			SetQuad(Index * QuadsPerFlash + Flame, Fire.Position + Fire.Direction * (15.0 * Size), Fire.Direction * (25.0 * Size), Across * (4.5 * Size));
 		}
 		const FVector ToEye = (Eye - Fire.Position).GetSafeNormal();
 		const FVector Side = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToEye).GetSafeNormal();
-		SetQuad(Index * QuadsPerFlash + 2, Fire.Position + Fire.Direction * (6.0 * Size), Side * (11.0 * Size), FVector::CrossProduct(ToEye, Side) * (11.0 * Size));
+		const FVector UpSide = FVector::CrossProduct(ToEye, Side);
+		const FVector Heart = Fire.Position + Fire.Direction * (6.0 * Size);
+		for (int32 Ray = 0; Ray < 4; ++Ray)
+		{
+			const double Angle = Fire.Turn + Ray * 0.785 + 0.25 * FMath::Sin(Fire.Turn * 7.0 + Ray * 2.1);
+			const double Length = 8.5 + 5.0 * FMath::Sin(Fire.Turn * 5.0 + Ray * 2.4);
+			const FVector Out = Side * FMath::Cos(Angle) + UpSide * FMath::Sin(Angle);
+			SetQuad(Index * QuadsPerFlash + 2 + Ray, Heart + Out * (0.25 * Length * Size), Out * (Length * Size), FVector::CrossProduct(ToEye, Out) * (2.6 * Size));
+		}
+		SetQuad(Index * QuadsPerFlash + 6, Heart, Side * (4.5 * Size), UpSide * (4.5 * Size));
 		Fire.Age += DeltaSeconds; // counted after drawing: even at 20 pictures per second it is seen once
 	}
 
@@ -571,8 +581,8 @@ void ACrashEffects::UpdateSparks(float DeltaSeconds, const FVector& Eye)
 
 		// A thin streak along the way it flies, turned to the camera
 		const float Left = FMath::Clamp(1.f - Spark.Age / Spark.Life, 0.f, 1.f);
-		const FVector Streak = Spark.Velocity * 0.032 * Left + Spark.Velocity.GetSafeNormal() * 5.0;
-		const FVector Side = FVector::CrossProduct(Streak, Eye - Spark.Position).GetSafeNormal() * (1.1 + 1.9 * Left);
+		const FVector Streak = Spark.Velocity * 0.032 * Left + Spark.Velocity.GetSafeNormal() * (5.0 * Spark.Size);
+		const FVector Side = FVector::CrossProduct(Streak, Eye - Spark.Position).GetSafeNormal() * ((1.1 + 1.9 * Left) * Spark.Size);
 		Positions[Index * 4] = Spark.Position - Side;
 		Positions[Index * 4 + 1] = Spark.Position + Side;
 		Positions[Index * 4 + 2] = Spark.Position + Side - Streak;

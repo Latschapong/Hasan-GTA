@@ -44,19 +44,22 @@ namespace
 		uint32 Color;
 	};
 	const FZoneBox ZoneBoxes[] = {
-		// The first four are the lamps, in the order of AutoModels::LampColors
+		// The first ones are the lamps, in the order of AutoModels::LampColors
 		{ ECarPart::Body, FVector(200.0, -60.0, -4.9), FVector(9.0, 9.0, 9.0), 0 },
 		{ ECarPart::Body, FVector(200.0, 60.0, -4.9), FVector(9.0, 9.0, 9.0), 0 },
 		{ ECarPart::Body, FVector(-199.0, -60.0, 2.6), FVector(6.0, 14.0, 10.0), 0 },
 		{ ECarPart::Body, FVector(-199.0, 60.0, 2.6), FVector(6.0, 14.0, 10.0), 0 },
-		{ ECarPart::Body, FVector(195.5, -72.0, -4.9), FVector(5.6, 4.6, 6.6), 0xd9811f },
-		{ ECarPart::Body, FVector(195.5, 72.0, -4.9), FVector(5.6, 4.6, 6.6), 0xd9811f },
+		{ ECarPart::Body, FVector(195.5, -72.0, -4.9), FVector(5.6, 4.6, 6.6), 0xd98121 },
+		{ ECarPart::Body, FVector(195.5, 72.0, -4.9), FVector(5.6, 4.6, 6.6), 0xd98122 },
 		{ ECarPart::Body, FVector(203.5, 0.0, -4.9), FVector(3.5, 48.5, 9.0), 0 }, // the grille
+		{ ECarPart::Body, FVector(-202.5, 22.0, 11.6), FVector(4.0, 34.0, 9.0), 0xb9bcc3 }, // the lettering
 		{ ECarPart::Body, FVector(-203.0, 48.0, -38.0), FVector(14.0, 8.0, 8.0), 0 },
 		{ ECarPart::BumperFront, FVector(212.5, 0.0, -24.4), FVector(2.4, 26.0, 7.0), 0 },
 		{ ECarPart::BumperRear, FVector(-212.5, 0.0, -24.4), FVector(2.4, 26.0, 7.0), 0 },
 	};
 	constexpr int32 NumZones = UE_ARRAY_COUNT(ZoneBoxes);
+	/** The chrome rings around the head lamps, left and right */
+	constexpr uint32 LampRings[] = { 0xb9bcc1, 0xb9bcc2 };
 	/** How far the second and third point of a zone are from its middle (cm) */
 	constexpr double ZoneArm = 8.0;
 
@@ -160,6 +163,11 @@ void UCarDamageComponent::ReadModels()
 			Section.bFolds = !bBumper && !Section.bWindow;
 
 			const bool bBodywork = !bBumper && AutoModels::IsBodywork(Color);
+			bool bOwnZone = false;
+			for (const FZoneBox& Box : ZoneBoxes)
+			{
+				bOwnZone |= Box.Color != 0 && Box.Color == Color;
+			}
 			for (int32 Vertex = 0; Vertex < Count; ++Vertex)
 			{
 				const FVector Rest = Section.RestPositions[Vertex] + Part.Offset;
@@ -169,7 +177,7 @@ void UCarDamageComponent::ReadModels()
 				{
 					const FZoneBox& Box = ZoneBoxes[Zone];
 					const FVector Away = Rest - Box.Middle;
-					if (Box.Part == Kind && (Box.Color == 0 ? Color != 0xd9811f : Box.Color == Color)
+					if (Box.Part == Kind && (bOwnZone ? Box.Color == Color : Box.Color == 0)
 						&& FMath::Abs(Away.X) <= Box.Half.X && FMath::Abs(Away.Y) <= Box.Half.Y && FMath::Abs(Away.Z) <= Box.Half.Z)
 					{
 						Section.Zones[Vertex] = static_cast<int8>(Zone);
@@ -587,17 +595,30 @@ void UCarDamageComponent::BreakLamp(int32 Lamp)
 	const FAutoModel& Model = AutoModels::CarBody();
 	for (int32 Section = 0; Section < Model.NumSections; ++Section)
 	{
-		if (Model.Sections[Section].Color == AutoModels::LampColors[Lamp])
+		const uint32 Color = Model.Sections[Section].Color;
+		if (Color == AutoModels::LampColors[Lamp])
 		{
-			AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(0x141416)); // an empty hole
+			if (Lamp < 2)
+			{
+				BodyMesh->SetMeshSectionVisible(Section, false); // behind the glass: reflector, bulb and splinters
+			}
+			else
+			{
+				AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(Lamp < 4 ? 0x2a0a0b : 0x2b1a0c));
+			}
+		}
+		else if (Lamp < 2 && Color == LampRings[Lamp])
+		{
+			AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(0x4b4d50));
 		}
 	}
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{
-		const bool bFront = Lamp < 2;
+		const bool bSignal = Lamp >= 4;
+		const bool bFront = Lamp < 2 || bSignal;
 		const FVector Away = Body.TransformVectorNoScale(FVector(bFront ? 0.5 : -0.5, 0.0, 0.5));
 		Effects->AddChips(Body.TransformPosition(ZoneBoxes[Lamp].Middle + Zones[Lamp].Move), Away, GetOwner()->GetVelocity() * 0.4,
-			bFront ? FLinearColor(0.7f, 0.72f, 0.65f) : FLinearColor(0.35f, 0.01f, 0.01f), 12, 1.8f);
+			bSignal ? FLinearColor(0.7f, 0.22f, 0.02f) : bFront ? FLinearColor(0.7f, 0.72f, 0.65f) : FLinearColor(0.35f, 0.01f, 0.01f), bSignal ? 6 : 12, 1.8f);
 	}
 }
 
@@ -606,11 +627,11 @@ void UCarDamageComponent::BreakLamps()
 	for (int32 Lamp = 0; Lamp < AutoModels::NumLamps; ++Lamp)
 	{
 		FStiffZone& Zone = Zones[Lamp];
-		if (!bLampBroken[Lamp] && Zone.Move.Size() > 6.0)
+		if (!bLampBroken[Lamp] && Zone.Move.Size() > 4.5)
 		{
 			BreakLamp(Lamp);
 		}
-		if (bLampBroken[Lamp])
+		if (bLampBroken[Lamp] && Lamp < 4)
 		{
 			// Dangles a bit crooked in its hole
 			Zone.Turn = Zone.Turn * FQuat(FVector(0.0, 1.0, 0.0), (Lamp < 2 ? 0.16 : -0.1) + 0.03 * Lamp) * FQuat(FVector(0.0, 0.0, 1.0), Lamp == 0 ? -0.18 : 0.12);

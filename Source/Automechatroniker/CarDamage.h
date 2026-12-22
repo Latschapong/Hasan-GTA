@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AutoModel.h"
 #include "Components/ActorComponent.h"
 #include "CarDamage.generated.h"
 
@@ -174,7 +175,7 @@ private:
 	TArray<FCarWindow> Windows;
 	FSwingingPart Bonnet;
 	FSwingingPart Bumpers[2];
-	bool bLampBroken[4] = {};
+	bool bLampBroken[AutoModels::NumLamps] = {};
 	/** All dents of the front and of the back added up (cm) */
 	float EndHurt[2] = {};
 	float Amount = 0.f;

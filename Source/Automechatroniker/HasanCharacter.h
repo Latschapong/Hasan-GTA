@@ -39,7 +39,7 @@ public:
 	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
 
 	/** The camera starts with these values and glides back to its normal place behind him. */
-	void StartCameraFrom(float ArmLength, float Rise, float FieldOfView, float Blur);
+	void StartCameraFrom(const FVector& Place, const FVector& Velocity, float ArmLength, float Rise, float FieldOfView, float Blur);
 
 protected:
 	virtual void BeginPlay() override;
@@ -188,6 +188,10 @@ private:
 	float CameraView = 75.f;
 	/** 0 = there, 1 = close over his shoulder */
 	float CameraZoom = 0.f;
+	float CameraZoomSpeed = 0.f;
+	/** Where the picture was before he jumped out of a car, seen from where his own camera is; glides to zero */
+	FVector CameraHop = FVector::ZeroVector;
+	float CameraHopAge = 0.f;
 	float ZoomView = 58.f;
 	float CameraShake = 0.f;
 	float ShakeTime = 0.f;

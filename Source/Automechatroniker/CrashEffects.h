@@ -18,6 +18,8 @@ struct FCrashSpark
 	float Age = 1.f;
 	float Life = 0.f;
 	float GroundHeight = 0.f;
+	/** 1 = off crushed metal, less = off a bullet */
+	float Size = 1.f;
 };
 
 /** One splinter of paint, plastic or glass that tumbles through the air. */
@@ -94,7 +96,7 @@ public:
 	static ACrashEffects* Get(UWorld* World);
 
 	/** Away: the way they fly off. Along: speed of the car, they take a part of it with them. */
-	void AddSparks(const FVector& Location, const FVector& Away, const FVector& Along, int32 Count);
+	void AddSparks(const FVector& Location, const FVector& Away, const FVector& Along, int32 Count, float Size = 1.f);
 	void AddChips(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, int32 Count, float Size);
 	/** Darkness: 0 = white steam, 1 = black smoke. */
 	void AddSmoke(const FVector& Location, const FVector& Along, float Darkness);
