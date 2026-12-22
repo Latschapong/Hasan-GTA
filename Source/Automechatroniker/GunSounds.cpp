@@ -48,7 +48,9 @@ namespace
 		{ 0.22f, 0.40f, 0.008f, 0.40f, 0.022f, 330.f, 190.f, 0.0f, 0.01f, 0.12f, 0.030f, 1700.f, 0.60f, 0.34f, 0.f },  // bounce
 		{ 0.12f, 0.00f, 0.010f, 0.00f, 0.010f, 100.f, 100.f, 0.0f, 0.01f, 0.45f, 0.040f, 2100.f, 0.50f, 0.30f, 0.f },  // beep
 		{ 1.30f, 1.40f, 0.040f, 0.90f, 0.080f, 210.f, 70.f, 0.35f, 0.30f, 0.00f, 0.01f, 0.f, 1.00f, 0.90f, 0.f },      // flashbang
-		{ 3.20f, 0.00f, 0.010f, 0.00f, 0.010f, 100.f, 100.f, 0.0f, 0.01f, 0.35f, 1.100f, 3900.f, 1.00f, 0.22f, 0.f }   // ringing
+		{ 3.20f, 0.00f, 0.010f, 0.00f, 0.010f, 100.f, 100.f, 0.0f, 0.01f, 0.35f, 1.100f, 3900.f, 1.00f, 0.22f, 0.f },  // ringing
+		{ 0.80f, 1.00f, 0.030f, 0.90f, 0.050f, 160.f, 60.f, 0.45f, 0.20f, 0.00f, 0.01f, 0.f, 0.75f, 0.60f, 0.f },      // tyre bang
+		{ 0.50f, 0.00f, 0.010f, 0.00f, 0.010f, 100.f, 100.f, 0.0f, 0.01f, 0.00f, 0.010f, 0.f, 0.50f, 0.26f, 0.f }      // squeal, see AddSqueal
 	};
 	static_assert(UE_ARRAY_COUNT(Recipes) == static_cast<int32>(EGunSound::Num));
 
@@ -83,13 +85,43 @@ namespace
 		}
 	}
 
+	/** Rubber that sticks and slips many hundred times a second: a few harsh tones that waver together, and some hiss. */
+	void AddSqueal(TArray<float>& Mix, FRandomStream& Random)
+	{
+		const float Step = 1.f / GunSounds::SampleRate;
+		const float Length = Mix.Num() * Step;
+		const float Tone = Random.FRandRange(720.f, 840.f);
+		float Phase = 0.f;
+		float Waver = 0.f;
+		float Hiss = 0.f;
+		for (int32 Index = 0; Index < Mix.Num(); ++Index)
+		{
+			const float Time = Index * Step;
+			const float Noise = Random.FRandRange(-1.f, 1.f);
+			Waver += (Noise - Waver) * 0.004f;
+			Hiss += (Noise - Hiss) * 0.25f;
+			Phase += Tone * (1.f + 1.1f * Waver + 0.015f * FMath::Sin(Time * 41.f)) * Step * UE_TWO_PI;
+			const float Tones = FMath::Sin(Phase) + 0.55f * FMath::Sin(Phase * 1.507f) + 0.35f * FMath::Sin(Phase * 2.02f) + 0.2f * FMath::Sin(Phase * 3.31f);
+			// Two pieces that overlap by half are always equally loud together
+			const float Shape = FMath::Square(FMath::Sin(Time / Length * UE_PI));
+			Mix[Index] += (0.42f * Tones * (0.75f + 6.f * FMath::Abs(Waver)) + 0.5f * Hiss) * Shape;
+		}
+	}
+
 	TArray<uint8> MakeSound(EGunSound Sound, int32 Version)
 	{
 		const FSoundRecipe& Recipe = Recipes[static_cast<int32>(Sound)];
 		FRandomStream Random(1000 + static_cast<int32>(Sound) * 10 + Version);
 		TArray<float> Mix;
 		Mix.Init(0.f, FMath::RoundToInt32(Recipe.Length * GunSounds::SampleRate));
-		AddLayer(Mix, Recipe, 0, 1.f, Random);
+		if (Sound == EGunSound::Squeal)
+		{
+			AddSqueal(Mix, Random);
+		}
+		else
+		{
+			AddLayer(Mix, Recipe, 0, 1.f, Random);
+		}
 		if (Recipe.Again > 0.f)
 		{
 			AddLayer(Mix, Recipe, FMath::RoundToInt32(Recipe.Again * GunSounds::SampleRate), 0.8f, Random);

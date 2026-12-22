@@ -81,7 +81,7 @@ public:
 	static FBulletHit Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored);
 
 	/** A sound somewhere in the world, quieter when it is far from Hasan. */
-	static void PlayAt(UWorld* World, EGunSound Sound, const FVector& Location);
+	static void PlayAt(UWorld* World, EGunSound Sound, const FVector& Location, float Volume = 1.f);
 
 protected:
 	virtual void BeginPlay() override;

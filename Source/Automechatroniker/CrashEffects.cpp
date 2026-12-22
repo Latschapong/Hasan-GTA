@@ -331,6 +331,17 @@ void ACrashEffects::AddFlame(const FVector& Location, const FVector& Along, floa
 	Fire.Strength = 1.2f;
 }
 
+void ACrashEffects::AddTyreSmoke(const FVector& Location, const FVector& Along, float Amount)
+{
+	FCrashPuff* Puff = SmokeMaterials.Num() > 0 ? &NewPuff(Location, Along + FMath::VRand() * 35.0 + FVector(0.0, 0.0, 45.0), FMath::FRandRange(0.9f, 1.6f), FMath::FRandRange(12.f, 18.f) + 8.f * Amount) : nullptr;
+	if (Puff)
+	{
+		Puff->Darkness = 0.f;
+		Puff->Strength = 0.35f + 0.5f * Amount;
+		Puff->Growth = 4.2f;
+	}
+}
+
 void ACrashEffects::AddTrail(const FVector& Location, const FVector& Away)
 {
 	FCrashPuff& Cloud = NewPuff(Location, Away * 120.0 + FMath::VRand() * 25.0, FMath::FRandRange(0.6f, 1.1f), FMath::FRandRange(9.f, 14.f));

@@ -100,6 +100,8 @@ public:
 	void AddChips(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, int32 Count, float Size);
 	/** Darkness: 0 = white steam, 1 = black smoke. */
 	void AddSmoke(const FVector& Location, const FVector& Along, float Darkness);
+	/** White smoke of rubber on the road. Amount: 0..1 */
+	void AddTyreSmoke(const FVector& Location, const FVector& Along, float Amount);
 	/** A short puff of stone dust where a bullet went in. */
 	void AddDust(const FVector& Location, const FVector& Away, float Size);
 	void AddMuzzleFlash(const FVector& Location, const FVector& Direction, float Size);

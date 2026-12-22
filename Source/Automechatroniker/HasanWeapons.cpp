@@ -94,7 +94,7 @@ namespace
 	constexpr float PumpTime = 0.4f;
 	/** Camera distance while he shoots without aiming, as a part of the way to the shoulder */
 	constexpr float HipZoom = 0.45f;
-	constexpr int32 NumVoices = 8;
+	constexpr int32 NumVoices = 12;
 	/** How long a throw takes, and when the thing leaves his hand (s) */
 	constexpr float ThrowLength = 0.62f;
 	constexpr float ThrowRelease = 0.29f;
@@ -835,13 +835,13 @@ void UHasanWeaponsComponent::PrepareVoices()
 	}
 }
 
-void UHasanWeaponsComponent::PlayAt(UWorld* World, EGunSound Sound, const FVector& Location)
+void UHasanWeaponsComponent::PlayAt(UWorld* World, EGunSound Sound, const FVector& Location, float Volume)
 {
 	for (TActorIterator<AHasanCharacter> It(World); It; ++It)
 	{
 		const double Far = (It->GetActorLocation() - Location).Size();
 		It->Weapons->PrepareVoices();
-		It->Weapons->Play(Sound, static_cast<float>(FMath::Clamp(1.15 - Far / 9000.0, 0.12, 1.0)));
+		It->Weapons->Play(Sound, static_cast<float>(FMath::Clamp(1.15 - Far / 9000.0, 0.12, 1.0)) * Volume);
 		return;
 	}
 }
