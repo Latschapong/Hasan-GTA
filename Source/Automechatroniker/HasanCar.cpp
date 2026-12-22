@@ -6,6 +6,7 @@
 #include "CarDamage.h"
 #include "CrashEffects.h"
 #include "Explosive.h"
+#include "GunSounds.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
@@ -57,6 +58,23 @@ namespace
 		FVector(75.0, -78.0, -42.0), FVector(75.0, 78.0, -42.0), FVector(-75.0, -78.0, -42.0), FVector(-75.0, 78.0, -42.0),
 		FVector(20.0, -60.0, 74.0), FVector(20.0, 60.0, 74.0), FVector(-135.0, -60.0, 72.0), FVector(-135.0, 60.0, 72.0)
 	};
+
+	// ---- Gears: top speed of each (km/h), where the next one follows, and how hard it pushes ----
+	constexpr int32 NumGears = 5;
+	constexpr float GearTop[NumGears] = { 58.f, 100.f, 146.f, 190.f, 260.f };
+	constexpr float GearUp[NumGears] = { 47.f, 88.f, 132.f, 172.f, 999.f };
+	constexpr float GearPush[NumGears] = { 1.42f, 1.2f, 1.1f, 1.04f, 1.f };
+	constexpr float ShiftLength = 0.17f;
+
+	// ---- Tyres ----
+	constexpr uint32 TyreColor = 0x17171a;
+	/** How much lower the car sits on a flat tyre, and on the bare rim (cm) */
+	constexpr float FlatDrop = 8.f;
+	constexpr float RimDrop = 11.f;
+	/** The rubber comes off after this way (cm) */
+	constexpr float RubberLasts = 70000.f;
+	/** The engine pushes below the middle of the car, so it squats when it pulls away, and dives when it brakes (cm) */
+	constexpr float PushDepth = 36.f;
 
 	/** Soft start and stop */
 	float Ease(float X)
@@ -180,6 +198,14 @@ void AHasanCar::BeginPlay()
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
 	}
+	for (int32 Section = 0; Section < AutoModels::CarWheel().NumSections; ++Section)
+	{
+		if (AutoModels::CarWheel().Sections[Section].Color == TyreColor)
+		{
+			TyreSection = Section;
+			AutoModels::ReadSection(AutoModels::CarWheel(), Section, TyrePoints, TyreNormals);
+		}
+	}
 }
 
 void AHasanCar::GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const
@@ -200,6 +226,12 @@ ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section,
 {
 	WakeUp(0.6f);
 	Chassis->AddImpulseAtLocation(Way * Push, Point);
+	const int32 Wheel = WheelMeshes.IndexOfByPredicate([Mesh](const TObjectPtr<UProceduralMeshComponent>& Other) { return Other == Mesh; });
+	if (Wheel != INDEX_NONE)
+	{
+		BurstTyre(Wheel);
+		return ECarSurface::Soft; // the engine does not mind
+	}
 	// Some thirty bullets, and it starts to burn. Then better run
 	BulletHurt += Power / 14.f;
 	if (BulletHurt >= 1.f && !bWrecked && BlowUpIn < 0.f)
@@ -235,13 +267,22 @@ void AHasanCar::TakeBlast(const FVector& Location, float Power, double Radius)
 	WakeUp(2.f);
 	const FVector Point = Car.TransformPosition(Nearest);
 	const FVector Away = (GetActorLocation() - Location).GetSafeNormal2D();
-	Chassis->AddImpulseAtLocation((Away * 330.0 + FVector(0.0, 0.0, 280.0)) * (MassKg * Strength * Strength), FMath::Lerp(GetActorLocation(), Point, 0.35));
+	Chassis->AddImpulseAtLocation((Away * 330.0 + FVector(0.0, 0.0, 330.0)) * (MassKg * Strength * Strength), FMath::Lerp(GetActorLocation(), Point, 0.35));
 
 	// Under or on top of the car there is no side: then it is the nearest one
 	FVector Inwards(-Nearest.X / Half.X, -Nearest.Y / Half.Y, 0.0);
 	Inwards = FMath::Abs(Inwards.X) > FMath::Abs(Inwards.Y) ? FVector(FMath::Sign(Inwards.X), 0.0, 0.0) : FVector(0.0, Inwards.Y < 0.0 ? -1.0 : 1.0, 0.0);
 	const FVector Side(Inwards.X != 0.0 ? -Inwards.X * Half.X : Nearest.X, Inwards.Y != 0.0 ? -Inwards.Y * Half.Y : Nearest.Y, FMath::Clamp(Nearest.Z, -20.0, 20.0));
 	Damage->Crash(Side, Inwards, 75.f, static_cast<float>(1900.0 * Strength));
+
+	// The wheels next to it do not survive that
+	for (int32 Wheel = 0; Wheel < 4; ++Wheel)
+	{
+		if (Power * (1.0 - (Local - WheelMounts[Wheel]).Size() / Radius) > 0.42)
+		{
+			BurstTyre(Wheel);
+		}
+	}
 
 	BlastHurt += static_cast<float>(Strength);
 	if (BlastHurt > 0.72f && !bWrecked && (BlowUpIn < 0.f || BlowUpIn > 0.6f))
@@ -301,13 +342,50 @@ void AHasanCar::BlowUp()
 	bRollingOn = false;
 
 	WakeUp(3.f);
-	SetBodyColor(FLinearColor(0.012f, 0.011f, 0.01f)); // burnt
+	AutoModels::Burn(BodyMesh, AutoModels::CarBody());
+	AutoModels::Burn(BonnetMesh, AutoModels::CarBonnet());
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		AutoModels::Burn(DoorMeshes[Side], AutoModels::CarDoor(Side));
+		AutoModels::Burn(BumperMeshes[Side], AutoModels::CarBumper(Side));
+	}
+	for (UProceduralMeshComponent* Wheel : WheelMeshes)
+	{
+		AutoModels::Burn(Wheel, AutoModels::CarWheel());
+	}
 	Damage->Wreck();
+	for (int32 Wheel = 0; Wheel < 4; ++Wheel)
+	{
+		BurstTyre(Wheel);
+	}
 	const FVector Here = GetActorLocation();
-	Chassis->AddImpulseAtLocation(FVector(0.0, 0.0, 400.0 * MassKg), Here + GetActorForwardVector() * FMath::FRandRange(-45.0, 45.0) + GetActorRightVector() * FMath::FRandRange(-25.0, 25.0));
+	Chassis->AddImpulseAtLocation(FVector(0.0, 0.0, 480.0 * MassKg), Here + GetActorForwardVector() * FMath::FRandRange(-45.0, 45.0) + GetActorRightVector() * FMath::FRandRange(-25.0, 25.0));
 	AExplosive::Explode(GetWorld(), Here, 0.9f, this);
 
 	UE_LOG(LogAuto, Log, TEXT("%s blew up"), *GetName());
+}
+
+void AHasanCar::BurstTyre(int32 Wheel)
+{
+	if (Wheels[Wheel].bBurst)
+	{
+		return;
+	}
+	Wheels[Wheel].bBurst = true;
+	WakeUp(1.5f); // a parked car sinks down on that corner
+	const FVector Place = WheelHubs[Wheel]->GetComponentLocation();
+	const FVector Out = GetActorRightVector() * (WheelMounts[Wheel].Y < 0.0 ? -1.0 : 1.0);
+	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::TyreBang, Place);
+	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+	{
+		Effects->AddChips(Place + Out * 12.0, Out + FVector(0.0, 0.0, 0.4), GetVelocity(), FLinearColor(0.012f, 0.012f, 0.013f), 9, 2.6f);
+		Effects->AddDust(Place + Out * 14.0 - FVector(0.0, 0.0, 12.0), Out, 20.f);
+	}
+}
+
+float AHasanCar::GetTyreRadius(int32 Wheel) const
+{
+	return WheelRadius - (Wheels[Wheel].bRubberGone ? RimDrop : FlatDrop * Wheels[Wheel].Flat);
 }
 
 float AHasanCar::GetSpeedKmh() const
@@ -360,6 +438,83 @@ void AHasanCar::Tick(float DeltaSeconds)
 // Arcade physics: four raycast wheels pushing on one box
 // ---------------------------------------------------------------------------------------------
 
+float AHasanCar::UpdateGears(float DeltaSeconds, float ForwardSpeed, float Pedal)
+{
+	const float Kmh = ForwardSpeed * 0.036f;
+	ShiftTime = FMath::Max(0.f, ShiftTime - DeltaSeconds);
+	if (Pedal > 0.f && ShiftTime <= 0.f && Kmh > GearUp[Gear])
+	{
+		++Gear;
+		ShiftTime = ShiftLength;
+	}
+	else if (Gear > 0 && Kmh < GearUp[Gear - 1] * 0.72f)
+	{
+		--Gear; // on the way down nobody notices
+	}
+	return GearPush[Gear] * (ShiftTime > 0.f ? 0.12f : 1.f);
+}
+
+void AHasanCar::ShowSlip(int32 WheelIndex, const FHitResult* Road, const FVector& Across, const FVector& Slide, float DeltaSeconds)
+{
+	FCarWheel& Wheel = Wheels[WheelIndex];
+	Wheel.NextPuff -= DeltaSeconds;
+	ATyreMarks* Marks = Wheel.Slip > 0.2f || Wheel.Track.bDrawing ? ATyreMarks::Get(GetWorld()) : nullptr;
+	if (Marks)
+	{
+		const float Strength = Road ? 1.25f * (Wheel.Slip - 0.2f) : 0.f;
+		Marks->Extend(Wheel.Track, Road ? FVector(Road->ImpactPoint) : FVector::ZeroVector, Road ? FVector(Road->ImpactNormal) : FVector(0.0, 0.0, 1.0), Across, Wheel.bRubberGone ? 3.5f : 9.f, Strength);
+	}
+	ACrashEffects* Effects = Road && Wheel.NextPuff <= 0.f && (Wheel.Slip > 0.4f || Wheel.bRubberGone) ? ACrashEffects::Get(GetWorld()) : nullptr;
+	if (!Effects)
+	{
+		return;
+	}
+	if (Wheel.bRubberGone)
+	{
+		// The rim grinds over the road
+		if (GetVelocity().Size() > 250.0)
+		{
+			Wheel.NextPuff = 0.05f;
+			Effects->AddSparks(Road->ImpactPoint, FVector(0.0, 0.0, 0.5) - GetVelocity().GetSafeNormal() * 0.4, GetVelocity() * 0.5, 3);
+		}
+		return;
+	}
+	Wheel.NextPuff = FMath::Lerp(0.13f, 0.06f, Wheel.Slip);
+	Effects->AddTyreSmoke(Road->ImpactPoint + FVector(0.0, 0.0, 8.0), Slide * -0.12 + GetVelocity() * 0.1, Wheel.Slip);
+}
+
+void AHasanCar::SquashTyre(int32 WheelIndex)
+{
+	const FCarWheel& Wheel = Wheels[WheelIndex];
+	if (TyreSection < 0 || Wheel.bRubberGone)
+	{
+		return;
+	}
+	// Seen from the hub: turn every point to where the wheel stands now, press it onto the road, turn it back
+	const FQuat Turn(FVector(0.0, 1.0, 0.0), Wheel.Turned);
+	const double Floor = -GetTyreRadius(WheelIndex);
+	TArray<FVector> Points;
+	Points.Reserve(TyrePoints.Num());
+	for (const FVector& Rest : TyrePoints)
+	{
+		FVector Point = Turn.RotateVector(Rest);
+		// Without air the walls bulge all around, most at the bottom
+		const double Below = Floor - Point.Z;
+		const double Wall = FMath::Clamp((31.0 - FMath::Sqrt(Point.X * Point.X + Point.Z * Point.Z)) / 6.0, 0.0, 1.0);
+		if (Below > 0.0)
+		{
+			Point.Z = Floor;
+			Point.Y *= 1.0 + 0.05 * Below;
+		}
+		else
+		{
+			Point.Y *= 1.0 + 0.45 * Wheel.Flat * Wall * FMath::Clamp(1.0 + Below / 9.0, 0.0, 1.0);
+		}
+		Points.Add(Turn.UnrotateVector(Point));
+	}
+	WheelMeshes[WheelIndex]->UpdateMeshSection(TyreSection, Points, TyreNormals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+}
+
 void AHasanCar::UpdatePhysics(float DeltaSeconds)
 {
 	UWorld* World = GetWorld();
@@ -384,6 +539,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float BrakeNow = bParked ? 0.f : BrakeInput;
 
 	// ---- What the pedals ask for (acceleration in cm/s^2) ----
+	const float GearFactor = UpdateGears(DeltaSeconds, ForwardSpeed, ThrottleNow);
 	float DriveAccel = 0.f;  // pushes the rear wheels (rear-wheel drive)
 	float BrakeAccel = 0.f;  // slows all four wheels
 	if (ThrottleNow > 0.01f)
@@ -394,7 +550,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		}
 		else
 		{
-			DriveAccel = Acceleration * ThrottleNow * (1.f - FMath::Clamp(ForwardSpeed / MaxSpeed, 0.f, 1.f));
+			DriveAccel = Acceleration * GearFactor * ThrottleNow * (1.f - FMath::Clamp(ForwardSpeed / MaxSpeed, 0.f, 1.f));
 		}
 	}
 	if (BrakeNow > 0.01f)
@@ -415,8 +571,19 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float Resistance = (ThrottleNow > 0.01f || BrakeNow > 0.01f) ? 0.02f : RollingResistance;
 
 	const float SteerRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) * 0.036f / FMath::Max(CalmSteerKmh, 1.f), 0.f, 1.f);
-	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio);
-	const float RayLength = SuspensionRestLength + WheelRadius;
+	// Both pedals at once: the front brakes hold the car and the rear wheels spin on the spot
+	const bool bBurnout = ThrottleNow > 0.5f && BrakeNow > 0.5f && FMath::Abs(ForwardSpeed) < 450.f;
+	if (bBurnout)
+	{
+		DriveAccel = 0.f;
+		BrakeAccel = BrakeDeceleration;
+	}
+
+	// A flat front tyre pulls to its side, and the wheel shakes in his hands
+	const float FlatPull = (Wheels[1].Flat - Wheels[0].Flat) * 1.1f + (Wheels[3].Flat - Wheels[2].Flat) * 0.35f;
+	const float FlatShake = FMath::Max(Wheels[0].Flat, Wheels[1].Flat) * 0.7f * FMath::Sin(Wheels[0].Turned);
+	const float Rolling = FMath::Clamp(ForwardSpeed / 800.f, -1.f, 1.f);
+	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio) + (FlatPull + FlatShake) * FMath::Abs(Rolling);
 
 	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarWheel), /*bTraceComplex*/ false, this);
 	if (Driver)
@@ -424,11 +591,23 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		TraceParams.AddIgnoredActor(Driver);
 	}
 
+	// How far the car points away from where it goes: 0 = less than 3 degrees, 1 = a real drift
+	const float SideSpeed = FMath::Abs(FVector::DotProduct(Chassis->GetPhysicsLinearVelocity(), RightDir));
+	const float TailOut = Ease((FMath::RadiansToDegrees(FMath::Atan2(SideSpeed, FMath::Max(FMath::Abs(ForwardSpeed), 100.f))) - 3.f) / DriftAngle);
+
 	float NeededLift = 0.f;
 	float WheelLength[4] = {};
 	for (int32 WheelIndex = 0; WheelIndex < WheelMounts.Num(); ++WheelIndex)
 	{
 		const bool bFront = WheelIndex < 2;
+		FCarWheel& Wheel = Wheels[WheelIndex];
+		if (Wheel.bBurst && Wheel.Flat < 1.f)
+		{
+			Wheel.Flat = FMath::Min(1.f, Wheel.Flat + DeltaSeconds / 0.45f);
+			SquashTyre(WheelIndex);
+		}
+		const float TyreRadius = GetTyreRadius(WheelIndex);
+		const float RayLength = SuspensionRestLength + TyreRadius;
 		const FVector Mount = BodyTransform.TransformPosition(WheelMounts[WheelIndex]);
 
 		FHitResult Hit;
@@ -438,24 +617,45 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const float Coming = FMath::Max(0.f, -UpVelocity * DeltaSeconds);
 		const bool bRoadBelow = World->LineTraceSingleByChannel(Hit, Mount, Mount - Up * (RayLength + Coming), ECC_Visibility, TraceParams);
 		const bool bGrounded = bRoadBelow && Hit.Distance <= RayLength;
-		const float SpringLength = bGrounded ? FMath::Clamp(Hit.Distance - WheelRadius, 0.f, SuspensionRestLength) : SuspensionRestLength;
+		const float SpringLength = bGrounded ? FMath::Clamp(Hit.Distance - TyreRadius, 0.f, SuspensionRestLength) : SuspensionRestLength;
 
 		// The visible wheel follows the road, but never further up than the wheel arch has room.
 		// If the road comes even closer, the whole car is shown that much higher
-		const float VisibleLength = bRoadBelow ? FMath::Min(Hit.Distance - WheelRadius - Coming, SuspensionRestLength) : SuspensionRestLength;
+		const float VisibleLength = bRoadBelow ? FMath::Min(Hit.Distance - TyreRadius - Coming, SuspensionRestLength) : SuspensionRestLength;
 		const float ShortestLength = -HasanCarShape::GroundHeight - WheelRadius + static_cast<float>(WheelMounts[WheelIndex].Z) - WheelTravelUp;
 		WheelLength[WheelIndex] = FMath::Max(VisibleLength, ShortestLength);
 		NeededLift = FMath::Max(NeededLift, ShortestLength - VisibleLength);
 
 		// ... and rolls. With the handbrake on, the rear wheels are locked
-		if (WheelMeshes.IsValidIndex(WheelIndex) && WheelMeshes[WheelIndex] && (bFront || !bHandbrake))
+		// Braked hard, a wheel turns slower than the road runs by
+		const bool bSkids = BrakeAccel > BrakeDeceleration * 0.85f && FMath::Abs(ForwardSpeed) > 500.f && !(bBurnout && !bFront);
+		const float RimSpeed = ForwardSpeed * (bSkids ? 0.35f : 1.f) + Wheel.Spin;
+		if (WheelMeshes.IsValidIndex(WheelIndex) && WheelMeshes[WheelIndex] && (bFront || !bHandbrake) && RimSpeed != 0.f)
 		{
-			WheelSpin[WheelIndex] = FMath::Fmod(WheelSpin[WheelIndex] + ForwardSpeed / FMath::Max(WheelRadius, 1.f) * DeltaSeconds, UE_TWO_PI);
-			WheelMeshes[WheelIndex]->SetRelativeRotation(FQuat(FVector(0.0, 1.0, 0.0), WheelSpin[WheelIndex]));
+			Wheel.Turned = FMath::Fmod(Wheel.Turned + RimSpeed / FMath::Max(TyreRadius, 1.f) * DeltaSeconds, UE_TWO_PI);
+			WheelMeshes[WheelIndex]->SetRelativeRotation(FQuat(FVector(0.0, 1.0, 0.0), Wheel.Turned));
+			if (Wheel.Flat > 0.f && !Wheel.bRubberGone)
+			{
+				SquashTyre(WheelIndex);
+				Wheel.FlatWay += FMath::Abs(RimSpeed) * DeltaSeconds;
+				if (Wheel.FlatWay > RubberLasts && TyreSection >= 0)
+				{
+					Wheel.bRubberGone = true;
+					WheelMeshes[WheelIndex]->SetMeshSectionVisible(TyreSection, false);
+					if (ACrashEffects* Effects = ACrashEffects::Get(World))
+					{
+						Effects->AddChips(WheelHubs[WheelIndex]->GetComponentLocation(), FVector(0.0, 0.0, 0.8), GetVelocity(), FLinearColor(0.012f, 0.012f, 0.013f), 16, 5.f);
+					}
+				}
+			}
 		}
 
 		if (!bGrounded)
 		{
+			// In the air the wheel turns as fast as the gas pedal wants
+			Wheel.Spin = bFront ? 0.f : FMath::FInterpTo(Wheel.Spin, 700.f * ThrottleNow, DeltaSeconds, 5.f);
+			Wheel.Slip = 0.f;
+			ShowSlip(WheelIndex, nullptr, RightDir, FVector::ZeroVector, DeltaSeconds);
 			continue;
 		}
 
@@ -477,7 +677,8 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 		// A tyre can only grip as hard as it is pressed onto the road
 		// An empty car has normal tyres: they scrub over the road when something crashes into it
-		const float MaxGripForce = TyreLoad * (Driver ? TyreGrip : EmptyCarGrip);
+		const float FlatGrip = 1.f - 0.42f * Wheel.Flat;
+		const float MaxGripForce = TyreLoad * (Driver ? TyreGrip : EmptyCarGrip) * FlatGrip;
 
 		const FVector WheelForward = bFront ? Forward.RotateAngleAxis(SteerDeg, Up) : Forward;
 		const FVector WheelRight = bFront ? RightDir.RotateAngleAxis(SteerDeg, Up) : RightDir;
@@ -486,7 +687,12 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const bool bRearLocked = !bFront && (bHandbrake || bParked);
 		const float Grip = bRearLocked ? HandbrakeRearGrip : SideGrip;
 		const float SideVelocity = FVector::DotProduct(PointVelocity, WheelRight);
-		const float SideForce = FMath::Clamp(-SideVelocity * Grip * MassPerWheel, -MaxGripForce, MaxGripForce);
+		// The rear tyres let go a little earlier than the front ones, more so when they spin. The further the tail
+		// hangs out, the better they hold again: it slides, but it does not spin round by itself
+		const float Spinning = FMath::Clamp(Wheel.Spin / 500.f, 0.f, 1.f);
+		const float Loose = RearGrip * (1.f - 0.25f * Spinning);
+		const float SideLimit = MaxGripForce * (!Driver || bFront || bRearLocked ? 1.f : FMath::Lerp(Loose, 1.f, TailOut)) * (bSkids ? 0.88f : 1.f);
+		const float SideForce = FMath::Clamp(-SideVelocity * Grip * MassPerWheel, -SideLimit, SideLimit);
 
 		// 3) Along the wheel: engine, brakes, rolling resistance
 		const float RollVelocity = FVector::DotProduct(PointVelocity, WheelForward);
@@ -502,15 +708,51 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 			// Never brake harder than needed to stop, or the car would jitter back and forth
 			LongForce -= FMath::Clamp(RollVelocity / DeltaSeconds, -WheelBrake, WheelBrake) * MassPerWheel;
 		}
+		if (Wheel.Flat > 0.f)
+		{
+			// It costs a lot of force to roll on a flat tyre
+			const float Drag = Wheel.Flat * (110.f + 0.06f * FMath::Abs(RollVelocity));
+			LongForce -= FMath::Clamp(RollVelocity / DeltaSeconds, -Drag, Drag) * MassPerWheel;
+		}
 		LongForce = FMath::Clamp(LongForce, -MaxGripForce, MaxGripForce);
 
 		if (!bFront)
 		{
-			// Two driven wheels share the push. More traction than real tyres have: it's an arcade car
-			LongForce += FMath::Clamp(DriveAccel * MassKg * 0.5f, -TyreLoad * 2.4f, TyreLoad * 2.4f);
+			// Two driven wheels share the push. If the engine wants more than the tyre can hold, it spins, and a spinning tyre pushes less
+			const float RestLoad = MassPerWheel * 980.f;
+			const float Hold = 2.f * MassPerWheel * FMath::Min(TyreLoad / RestLoad, 1.6f) * FlatGrip;
+			const float Wanted = bBurnout ? Acceleration * 1.5f * MassPerWheel * 2.f : DriveAccel * MassPerWheel * 2.f;
+			const float Room = FMath::Max(0.f, GearTop[Gear] / 0.036f - FMath::Abs(ForwardSpeed)); // the engine does not turn faster
+			const bool bBreaksLoose = Wanted > Hold * (Wheel.Spin > 40.f ? SpinningTraction : Traction);
+			const float More = bBreaksLoose ? (Wanted / (MassPerWheel * 2.f) - SpinningTraction * 0.6f) * 5.f : -2600.f;
+			Wheel.Spin = FMath::Clamp(Wheel.Spin + More * DeltaSeconds, 0.f, FMath::Min(Room, 950.f));
+			const float Limit = Hold * (Wheel.Spin > 40.f ? SpinningTraction : Traction);
+			LongForce += bBurnout ? 0.f : FMath::Clamp(Wanted, -TyreLoad * 2.4f, Limit);
 		}
 
-		Chassis->AddForceAtLocation(WheelRight * SideForce + WheelForward * LongForce, Mount);
+		// Straight on the car squats and dives. In a curve not, that would take the grip away from the steered wheels
+		Chassis->AddForceAtLocation(WheelForward * LongForce, Mount - Up * (PushDepth * FMath::Square(1.f - FMath::Abs(SteerInput))));
+		Chassis->AddForceAtLocation(WheelRight * SideForce, Mount);
+
+		// ---- What you see and hear of it ----
+		const float Sideways = (FMath::Abs(SideVelocity) - 160.f) / 520.f;
+		const float Locked = bSkids ? 0.55f : bRearLocked && !bParked ? FMath::Abs(RollVelocity) / 900.f : 0.f;
+		const float Wanted01 = FMath::Clamp(FMath::Max3(Sideways, Locked, Wheel.Spin / 700.f), 0.f, 1.f) * FMath::Clamp(TyreLoad / (MassPerWheel * 400.f), 0.f, 1.f);
+		Wheel.Slip = Driver || bRollingOn ? FMath::FInterpTo(Wheel.Slip, Wanted01, DeltaSeconds, 14.f) : 0.f;
+		ShowSlip(WheelIndex, &Hit, WheelRight, WheelForward * Wheel.Spin + WheelRight * SideVelocity, DeltaSeconds);
+	}
+
+	// ---- Squealing rubber, in short pieces that overlap ----
+	NextSqueal -= DeltaSeconds;
+	float Loudest = 0.f;
+	for (const FCarWheel& Wheel : Wheels)
+	{
+		Loudest = FMath::Max(Loudest, Wheel.bRubberGone ? 0.f : Wheel.Slip);
+	}
+	if (Loudest > 0.3f && NextSqueal <= 0.f)
+	{
+		NextSqueal = 0.24f;
+		UHasanWeaponsComponent::PlayAt(World, EGunSound::Squeal, GetActorLocation(), FMath::Min(1.f, 0.25f + Loudest * 0.75f));
 	}
 
 	NeededLift = FMath::Max(NeededLift, KeepBodyOffRoad(DeltaSeconds));

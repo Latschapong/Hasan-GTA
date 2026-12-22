@@ -84,7 +84,7 @@ namespace AutoModels
 	inline constexpr uint32 FirstWindowColor = 0x1c2a33;
 	inline constexpr int32 NumWindows = 4;
 
-	/** Head lamps left and right, tail lamps left and right: each has its own colour too, so it can break by itself. */
+	/** Head lamps, tail lamps and indicators, always left and right: each has its own colour too, so it can break by itself. */
 	inline constexpr int32 NumLamps = 6;
 	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14, 0xd98121, 0xd98122 };
 
@@ -99,6 +99,9 @@ namespace AutoModels
 
 	/** Gives the bodywork of a car part its paint, which can be scratched off (see AutoMaterials::CarPaint). */
 	void PaintBodywork(UProceduralMeshComponent* Target, const FAutoModel& Model, const FLinearColor& PaintColor);
+
+	/** After a fire: soot on everything but the glass. */
+	void Burn(UProceduralMeshComponent* Target, const FAutoModel& Model);
 
 	/** First visible triangle on the way from Start to End that is nearer than MaxDistance. Our models have no collision of their own. */
 	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit);

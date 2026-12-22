@@ -1099,13 +1099,13 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 		{
 			Way = Way.GetSafeNormal() * 250.0; // too close to look along the barrel
 		}
-		// A long gun rests on the front of his shoulder. One hand: as far out as the arm reaches, in front of the right eye
-		const FVector Grip = GunHold.bLong ? FVector(GunHold.Stock + 9.0, 4.0, 0.0) : GunHold.bOneHand ? FVector(75.0, -7.0, 0.0) : FVector(44.0, -3.0, 5.0);
+		// A long gun rests on the front of his shoulder. One hand: as far out as the arm reaches, level and a bit to the right, or the sleeve hides the gun from the player
+		const FVector Grip = GunHold.bLong ? FVector(GunHold.Stock + 9.0, 4.0, 0.0) : GunHold.bOneHand ? FVector(75.0, 14.0, -5.0) : FVector(44.0, -3.0, 5.0);
 		// First around the shoulder, then exactly from the gun to the target
 		const FQuat Look = FRotationMatrix::MakeFromXZ(Way, FVector(0.0, 0.0, 1.0)).ToQuat();
 		const FVector AimPlace = Pivot + Look.RotateVector(GunHold.bShoulder ? FVector(27.0, 13.0, -3.0) : Grip);
 		const FQuat Straight = FRotationMatrix::MakeFromXZ(Pivot + Way - AimPlace, FVector(0.0, 0.0, 1.0)).ToQuat();
-		const FQuat AimTurn = GunHold.bOneHand ? Straight * Tip(-38.f) : Straight; // top of the gun to the left
+		const FQuat AimTurn = GunHold.bOneHand ? Straight * Tip(-18.f) : Straight; // top of the gun to the left
 		const float Up = SmoothRamp(GunRaised);
 		if (GunHold.bThrown)
 		{

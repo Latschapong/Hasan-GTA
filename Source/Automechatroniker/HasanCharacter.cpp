@@ -31,7 +31,7 @@ namespace
 	constexpr float FieldOfViewOnFoot = 75.f;
 	/** Aiming: close behind his right shoulder (cm) */
 	constexpr float AimArm = 175.f;
-	constexpr float AimRise = 72.f;
+	constexpr float AimRise = 88.f;
 	constexpr float AimSide = 64.f;
 
 	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----

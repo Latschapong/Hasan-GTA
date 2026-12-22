@@ -27,6 +27,10 @@ enum class EGunSound : uint8
 	Flashbang,
 	/** What is left in the ears after a flashbang */
 	Ringing,
+	/** A tyre is shot */
+	TyreBang,
+	/** Half a second of squealing rubber, soft at both ends */
+	Squeal,
 	Num
 };
 

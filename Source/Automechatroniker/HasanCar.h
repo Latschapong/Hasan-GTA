@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "TyreMarks.h"
 #include "HasanCar.generated.h"
 
 class UBoxComponent;
@@ -105,6 +106,13 @@ public:
 	/** An explosion at Location. Dents, broken windows, a push; too much of it and the car blows up itself. */
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	bool IsWrecked() const { return bWrecked; }
+
+	/** Shot or blown up: the air goes out. Wheel: 0 front left, 1 front right, 2 rear left, 3 rear right. */
+	void BurstTyre(int32 Wheel);
+	/** 0 = full of air, 1 = flat */
+	float GetFlat(int32 Wheel) const { return Wheels[Wheel].Flat; }
+	/** How much a wheel slides or spins over the road: 0 = it rolls, 1 = smoke */
+	float GetSlip(int32 Wheel) const { return Wheels[Wheel].Slip; }
 
 	/** A bullet hits one of these meshes. Point and Way in the world, Push in kg cm/s, Power: 1 breaks a window. */
 	ECarSurface TakeBullet(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Point, const FVector& Way, float Push, float Power);
@@ -249,6 +257,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float TyreGrip = 2.0f;
 
+	/** The rear tyres hold a little less than the front ones: pushed hard, the tail steps out before the nose does. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float RearGrip = 0.76f;
+
+	/** ... until it hangs out about this far (degrees). Then the rear tyres hold again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float DriftAngle = 14.f;
+
+	/** The rear wheels start to spin when the engine pushes harder than this (cm/s^2), and then only push this much. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float Traction = 900.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float SpinningTraction = 700.f;
+
 	/** Tyre grip while nobody sits in the car: how hard it is to shove away in a crash. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float EmptyCarGrip = 1.05f;
@@ -366,8 +389,42 @@ private:
 	/** Wheel mount points in the car's local space: FL, FR, RL, RR. */
 	TArray<FVector> WheelMounts;
 
-	/** How far each wheel has rolled (radians). */
-	float WheelSpin[4] = { 0.f, 0.f, 0.f, 0.f };
+	struct FCarWheel
+	{
+		/** How far it has rolled (radians) */
+		float Turned = 0.f;
+		/** How much faster than the road it turns (cm/s) */
+		float Spin = 0.f;
+		/** 0 = it rolls, 1 = it slides or spins with smoke */
+		float Slip = 0.f;
+		/** 0 = full of air, 1 = flat */
+		float Flat = 0.f;
+		bool bBurst = false;
+		/** Driven on the flat tyre (cm). After a while the rubber is gone and the rim runs on the road */
+		float FlatWay = 0.f;
+		bool bRubberGone = false;
+		FTyreTrack Track;
+		float NextPuff = 0.f;
+	};
+	FCarWheel Wheels[4];
+
+	/** The rubber of a wheel as it was made, and where it is in the model */
+	TArray<FVector> TyrePoints;
+	TArray<FVector> TyreNormals;
+	int32 TyreSection = -1;
+
+	/** 0 = first gear. Every change is a short break in the push */
+	int32 Gear = 0;
+	float ShiftTime = 0.f;
+	float NextSqueal = 0.f;
+
+	/** Changes gear and returns how hard the engine pushes, 1 = like Acceleration says. */
+	float UpdateGears(float DeltaSeconds, float ForwardSpeed, float Pedal);
+	float GetTyreRadius(int32 Wheel) const;
+	/** Marks on the road, smoke, squealing, sparks from the rim. RoadPoint: null = in the air */
+	void ShowSlip(int32 Wheel, const FHitResult* Road, const FVector& Across, const FVector& Slide, float DeltaSeconds);
+	/** A flat tyre is pressed flat where it stands on the road. */
+	void SquashTyre(int32 Wheel);
 
 	float ThrottleInput = 0.f;
 	float BrakeInput = 0.f;
