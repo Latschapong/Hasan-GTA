@@ -22,7 +22,7 @@ namespace
 	constexpr int32 MaxScorches = 16;
 	/** Seconds until splinters are gone */
 	constexpr float ChipLife = 7.f;
-	constexpr double Gravity = 980.0;
+	constexpr double ChipGravity = 980.0;
 	/** Empty cases have a group of their own, so that a burst does not wipe away the splinters of a crash */
 	constexpr int32 CasingGroup = MaxChipGroups;
 	constexpr int32 MaxFlashes = 4;
@@ -570,7 +570,7 @@ void ACrashEffects::UpdateSparks(float DeltaSeconds, const FVector& Eye)
 		}
 		bAny = true;
 		Spark.Age += DeltaSeconds;
-		Spark.Velocity.Z -= Gravity * 0.8 * DeltaSeconds;
+		Spark.Velocity.Z -= ChipGravity * 0.8 * DeltaSeconds;
 		Spark.Velocity *= FMath::Max(0.0, 1.0 - 1.1 * DeltaSeconds);
 		Spark.Position += Spark.Velocity * DeltaSeconds;
 		if (Spark.Position.Z < Spark.GroundHeight + 1.0)
@@ -620,7 +620,7 @@ void ACrashEffects::UpdateChips(float DeltaSeconds)
 		for (int32 Index = 0; Index < Group.Chips.Num(); ++Index)
 		{
 			FCrashChip& Chip = Group.Chips[Index];
-			Chip.Velocity.Z -= Gravity * DeltaSeconds;
+			Chip.Velocity.Z -= ChipGravity * DeltaSeconds;
 			Chip.Position += Chip.Velocity * DeltaSeconds;
 			Chip.Angle += Chip.Spin * DeltaSeconds;
 			const double Floor = Group.GroundHeight + Chip.Shape.Z * 0.3;

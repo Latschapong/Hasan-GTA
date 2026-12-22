@@ -8,14 +8,14 @@ namespace
 {
 	constexpr int32 NumDistances = 4;
 
-	const FCameraDistance OnFoot[NumDistances] = {
+	const FCameraDistance OnFootDistances[NumDistances] = {
 		{ TEXT("near"), 260.f, 60.f },
 		{ TEXT("normal"), 380.f, 70.f },
 		{ TEXT("far"), 560.f, 90.f },
 		{ TEXT("very far"), 800.f, 120.f }
 	};
 
-	const FCameraDistance InCar[NumDistances] = {
+	const FCameraDistance InCarDistances[NumDistances] = {
 		{ TEXT("near"), 500.f, 125.f },
 		{ TEXT("normal"), 650.f, 150.f },
 		{ TEXT("far"), 900.f, 190.f },
@@ -30,12 +30,12 @@ UAutoPlayerSettings* UAutoPlayerSettings::Get()
 
 const FCameraDistance& UAutoPlayerSettings::GetCameraOnFoot() const
 {
-	return OnFoot[FMath::Clamp(CameraOnFoot, 0, NumDistances - 1)];
+	return OnFootDistances[FMath::Clamp(CameraOnFoot, 0, NumDistances - 1)];
 }
 
 const FCameraDistance& UAutoPlayerSettings::GetCameraInCar() const
 {
-	return InCar[FMath::Clamp(CameraInCar, 0, NumDistances - 1)];
+	return InCarDistances[FMath::Clamp(CameraInCar, 0, NumDistances - 1)];
 }
 
 void UAutoPlayerSettings::NextCameraOnFoot()
