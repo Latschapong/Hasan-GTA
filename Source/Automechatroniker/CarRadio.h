@@ -82,6 +82,8 @@ private:
 	double WantedStart = 0.0;
 	/** Files in a row that did not work: after a few it gives up */
 	int32 Failures = 0;
+	/** No player wanted the file: the next song comes with the next frame */
+	bool bCannotOpen = false;
 	FString Title;
 	FString Song;
 	float ShowTime = 0.f;

@@ -212,7 +212,8 @@ void UCarRadioComponent::PlayCurrent(double StartAt)
 	const FStation& Now = Stations[Station];
 	WantedStart = FMath::Max(0.0, StartAt);
 	Loudness = 0.f;
-	Player->OpenFile(Now.Songs[Now.Current]);
+	// Then nobody calls HandleOpenFailed
+	bCannotOpen = !Player->OpenFile(Now.Songs[Now.Current]);
 }
 
 void UCarRadioComponent::Leave()
@@ -269,6 +270,12 @@ void UCarRadioComponent::HandleOpenFailed(FString FailedUrl)
 		NextSong();
 		Show();
 	}
+	else if (bPower && Stations.IsValidIndex(Station))
+	{
+		// Not one of them works
+		Song = TEXT("These songs cannot be played");
+		ShowTime = RadioShowTime;
+	}
 }
 
 void UCarRadioComponent::HandleEnd()
@@ -288,6 +295,11 @@ void UCarRadioComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	if (!Sound || !Player)
 	{
 		return;
+	}
+	if (bCannotOpen)
+	{
+		bCannotOpen = false;
+		HandleOpenFailed(Stations.IsValidIndex(Station) ? Stations[Station].Songs[Stations[Station].Current] : FString());
 	}
 	const float Before = Loudness;
 	Loudness = FMath::FInterpConstantTo(Loudness, bPower && Station >= 0 ? 1.f : 0.f, DeltaTime, 1.f / RadioFadeTime);
