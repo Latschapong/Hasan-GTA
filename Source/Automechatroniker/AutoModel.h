@@ -17,7 +17,7 @@ struct FAutoModelSection
 };
 
 /**
- * A low-poly model stored in the code itself (see ModelData/*.inl, made by Tools/Blender).
+ * A low-poly model stored in the code itself (see the ModelData folder, made by Tools/Blender).
  * No Nanite, no textures, nothing to import in the editor.
  */
 struct FAutoModel
