@@ -338,9 +338,9 @@ def skin_hoodie(p):
     free = below_armpit(m[:, 2])
     blend = blend * (1 - free) * ramp(on_arm, 4.5, 1.5) + free * (on_arm < 1.75)
     arm = sided(p, lambda c: pair("Chest", "UpperArm" + c, blend))
-    fore = sided(p, lambda c: pair("UpperArm" + c, "Forearm" + c, ramp(e, -5.5, 5.5)))
+    fore = sided(p, lambda c: pair("UpperArm" + c, "Forearm" + c, ramp(e, -8.5, 8.5)))
     out = np.where((blend > 0.001)[:, None], arm, body)
-    return np.where(((e > -5.5) & (blend > 0.98))[:, None], fore, out)
+    return np.where(((e > -8.5) & (blend > 0.98))[:, None], fore, out)
 
 
 def skin_jeans(p):

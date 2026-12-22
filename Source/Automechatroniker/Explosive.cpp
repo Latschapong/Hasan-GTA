@@ -232,10 +232,10 @@ void AExplosive::Dazzle()
 	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
 	const FVector ToBang = Here - Eye;
 	const double Far = ToBang.Size();
-	const bool bHidden = UHasanWeaponsComponent::Trace(GetWorld(), Eye, Here - ToBang.GetSafeNormal() * 15.0, Player->GetPawn()).bHit;
+	const bool bBehindSomething = UHasanWeaponsComponent::Trace(GetWorld(), Eye, Here - ToBang.GetSafeNormal() * 15.0, Player->GetPawn()).bHit;
 	const double Facing = FVector::DotProduct(ToBang.GetSafeNormal(), Player->GetControlRotation().Vector());
 	const double Near = FMath::Clamp(1.35 - Far / 2200.0, 0.0, 1.0);
-	const float Blinded = static_cast<float>(Near * (bHidden ? 0.12 : FMath::Clamp(0.65 + 0.6 * Facing, 0.25, 1.0)));
+	const float Blinded = static_cast<float>(Near * (bBehindSomething ? 0.12 : FMath::Clamp(0.65 + 0.6 * Facing, 0.25, 1.0)));
 	Hud->Blind(Blinded);
 	if (Blinded > 0.35f)
 	{

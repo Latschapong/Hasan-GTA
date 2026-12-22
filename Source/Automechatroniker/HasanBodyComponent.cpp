@@ -1160,7 +1160,7 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 	if (Left > 0.f)
 	{
 		// Long guns lie in the open hand, a pistol is held from the left side
-		const FQuat Under = FRotationMatrix::MakeFromXZ(FVector(0.72, 0.68, 0.12), FVector(0.68, -0.72, 0.0)).ToQuat();
+		const FQuat Under = FRotationMatrix::MakeFromXZ(FVector(0.5, 0.85, 0.16), FVector(0.85, -0.5, 0.0)).ToQuat();
 		const FQuat Beside = FRotationMatrix::MakeFromXZ(FVector(0.93, 0.3, -0.2), FVector(0.0, 0.0, 1.0)).ToQuat();
 		FQuat LeftTurn = Turned * (GunHold.bLong ? Under : Beside);
 		FVector Palm = Place + Turned.RotateVector(GunHold.Support - FVector(GunPump, 0.0, 0.0));
@@ -1261,6 +1261,41 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 		HoldGun(BoneRotation, BonePosition);
 	}
 
+	// ---- Arms: a hand that turns takes the sleeve along little by little, not all of it in the elbow ----
+	struct FTwistedBone
+	{
+		FQuat Start;
+		FVector Axis;
+		double Length = 0.0;
+	};
+	FTwistedBone Twisted[FHasanPose::NumBones];
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		const int32 Fore = ForearmOf(Hand);
+		const int32 Upper = Fore - 1;
+		const FVector Joints[] = { FVector(AutoData_Hasan::Joints[Upper]), FVector(AutoData_Hasan::Joints[Fore]), WristJoints[Hand] };
+		for (int32 Part = 0; Part < 2; ++Part)
+		{
+			const int32 Bone = Upper + Part;
+			const int32 Before = Part == 0 ? static_cast<int32>(EHasanBone::Chest) : Upper;
+			FTwistedBone& Twist = Twisted[Bone];
+			Twist.Length = (Joints[Part + 1] - Joints[Part]).Size();
+			Twist.Axis = (Joints[Part + 1] - Joints[Part]) / Twist.Length;
+			// As if the joint had only bent, without any turning around the bone
+			Twist.Start = FQuat::FindBetweenNormals(BoneRotation[Before].RotateVector(Twist.Axis), BoneRotation[Bone].RotateVector(Twist.Axis)) * BoneRotation[Before];
+		}
+	}
+	auto TurnAt = [&BoneRotation, &Twisted](int32 Bone, const FVector& Place)
+	{
+		const FTwistedBone& Twist = Twisted[Bone];
+		if (Twist.Length <= 0.0)
+		{
+			return BoneRotation[Bone];
+		}
+		const double Along = FVector::DotProduct(Place - FVector(AutoData_Hasan::Joints[Bone]), Twist.Axis) / Twist.Length;
+		return FQuat::Slerp(Twist.Start, BoneRotation[Bone], FMath::Clamp(Along, 0.0, 1.0));
+	};
+
 	// ---- Skin: every vertex follows up to two bones ----
 	const TArray<FVector2D> NoUVs;
 	const TArray<FColor> NoColors;
@@ -1280,15 +1315,17 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			const int32 BoneB = Skin[Index * 3 + 1];
 			const double WeightB = Skin[Index * 3 + 2] / 255.0;
 
-			FVector Position = BonePosition[BoneA] + BoneRotation[BoneA].RotateVector(Rest.Positions[Index] - FVector(AutoData_Hasan::Joints[BoneA]));
-			FVector Normal = BoneRotation[BoneA].RotateVector(Rest.Normals[Index]);
+			// Both bones meet in the joint of the second one: turning around it keeps elbows, knees and shoulders full,
+			// a straight mix of two places would squash them flat
+			const int32 Pivot = WeightB > 0.0 ? BoneB : BoneA;
+			const FVector Arm = Rest.Positions[Index] - FVector(AutoData_Hasan::Joints[Pivot]);
+			FQuat Turn = TurnAt(BoneA, Rest.Positions[Index]);
 			if (WeightB > 0.0)
 			{
-				const FVector PositionB = BonePosition[BoneB] + BoneRotation[BoneB].RotateVector(Rest.Positions[Index] - FVector(AutoData_Hasan::Joints[BoneB]));
-				const FVector NormalB = BoneRotation[BoneB].RotateVector(Rest.Normals[Index]);
-				Position = FMath::Lerp(Position, PositionB, WeightB);
-				Normal = FMath::Lerp(Normal, NormalB, WeightB).GetSafeNormal();
+				Turn = FQuat::Slerp(Turn, TurnAt(BoneB, Rest.Positions[Index]), WeightB);
 			}
+			const FVector Position = BonePosition[Pivot] + Turn.RotateVector(Arm);
+			const FVector Normal = Turn.RotateVector(Rest.Normals[Index]);
 			BentPositions[Index] = Position;
 			BentNormals[Index] = Normal;
 		}
