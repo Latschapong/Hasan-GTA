@@ -54,6 +54,9 @@ namespace AutoModels
 	const FAutoModel& CarBody();
 	/** Side: 0 = driver's door (left), 1 = passenger door */
 	const FAutoModel& CarDoor(int32 Side);
+	const FAutoModel& CarBonnet();
+	/** End: 0 = front, 1 = back */
+	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();
 
 	/** Reads one section as arrays the procedural mesh component understands. */
@@ -63,11 +66,21 @@ namespace AutoModels
 	inline constexpr uint32 FirstWindowColor = 0x1c2a33;
 	inline constexpr int32 NumWindows = 4;
 
+	/** Head lamps left and right, tail lamps left and right: each has its own colour too, so it can break by itself. */
+	inline constexpr int32 NumLamps = 4;
+	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14 };
+
+	/** Painted sheet metal of the car (paint, stripes, the grey fender)? The other sections are plastic, glass and so on. */
+	bool IsBodywork(uint32 Color);
+
 	/** Fills a mesh component with a model: painted with its texture, or one flat colour per section. No collision. */
 	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model);
 
 	/** Gives one section a new colour (0xRRGGBB or linear). */
 	void Paint(UProceduralMeshComponent* Target, int32 SectionIndex, const FLinearColor& Color);
+
+	/** Gives the bodywork of a car part its paint, which can be scratched off (see AutoMaterials::CarPaint). */
+	void PaintBodywork(UProceduralMeshComponent* Target, const FAutoModel& Model, const FLinearColor& PaintColor);
 
 	FLinearColor ToLinear(uint32 HexColor);
 }

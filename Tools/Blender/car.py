@@ -19,11 +19,16 @@ PAINT_DARK = "#74160f"
 PRIMER, PLASTIC, INSIDE = "#77797c", "#24252a", "#35343a"
 SEAT, CHROME, LAMP, AMBER, TAIL = "#4a4552", "#b9bcc0", "#e9ecdf", "#d9811f", "#8e0f12"
 RUST, WHITE, BLACK, GAP = "#7a4426", "#ecebe6", "#121214", "#1a0f0e"
+ENGINE, ALLOY = "#3a3c40", "#8b8e92"
+# Every lamp that can break has its own shade too: head lamps left and right, tail lamps left and right
+HEAD_LEFT, HEAD_RIGHT, TAIL_LEFT, TAIL_RIGHT = "#e9ecde", "#d98120", "#8e0f13", "#8e0f14"
 # Every window has its own shade, so each becomes its own section and can break by itself (see AHasanCar)
 GLASS_FRONT, GLASS_REAR, GLASS_LEFT, GLASS_RIGHT = "#1c2a33", "#1c2a34", "#1c2a35", "#1c2a36"
 
 # The two doors: from their hinges (front) to the handle side
 DOOR_X, DOOR_Y = (-52, 52), 80
+# The bonnet, from its hinges to the front edge. It is a part of its own: it bends and opens in a crash
+BONNET_X = (81.5, 189.4)
 HANDLE_Z = 77
 # Glass house: bottom front, top front, bottom rear, top rear (x); half width at the belt and at the roof
 A0, A1, C0, C1, BELT_Y, ROOF_Y, BELT, ROOF = 78, 25, -184, -140, 73, 60.5, 88, 133
@@ -109,6 +114,7 @@ def body_row(x):
 def stations():
     out = {-202, -201, -199, -195.5, -190, -184, -176, -169, 169, 176, 184, 190, 195.5, 199, 201, 202, 80, 66, DOOR_X[0], DOOR_X[1], -70, 80}
     out |= {-36, -18, 0, 18, 36}
+    out |= {s * x for s in (1, -1) for x in (165.5, 172.5, 180, 187, 192.7)}      # finer where it folds
     for w in (WHEEL_X, -WHEEL_X):
         out |= {w + 37 * math.cos(math.radians(a)) for a in range(0, 181, 15)}
         out |= {w + 37.2, w - 37.2}
@@ -126,6 +132,8 @@ def door_faces(outside):
             x0, x1 = rows[r][0].x, rows[r + 1][0].x
             for i in range(k - 1):
                 if i >= SIDE - 1 + SHOULDER and x0 >= C0 and x1 <= 80:          # open under the glass house
+                    continue
+                if i >= SIDE - 1 + SHOULDER and x0 >= 80 and x1 <= 190:         # the bonnet lies here
                     continue
                 is_door = x0 >= DOOR_X[0] and x1 <= DOOR_X[1] and i >= 1
                 if is_door == outside:
@@ -169,6 +177,79 @@ def bumper(m, sign):
     m.loft(rings, PLASTIC, smooth=True)
 
 
+def trim(m, x0, x1, low, s):
+    """The inside of a door or side. Many small faces, so that it gives way together with the metal outside."""
+    n = max(2, round((x1 - x0) / 11))
+    m.patch([[(x0 + (x1 - x0) * i / n, 72 * s, low + (89 - low) * k / 6) for k in range(7)] for i in range(n + 1)], INSIDE, (0, -s, 0), smooth=False)
+
+
+def number_plate(m, sign):
+    x = 211.8 * sign
+    m.rbox((x, 0, 37), (1.2, 50, 12), WHITE, 0.5)
+    m.text("ZH HASAN", (x + sign * 1.3, 0, 37), 9.5, BLACK, yaw=0 if sign > 0 else 180)
+
+
+def build_bumper(sign):
+    m = Model("CarBumperFront" if sign > 0 else "CarBumperRear")
+    bumper(m, sign)
+    number_plate(m, sign)
+    return m
+
+
+def build_bonnet():
+    """Made of many small faces, so that it can fold. The stripes are painted on the same faces."""
+    m = Model("CarBonnet")
+    x0, x1 = BONNET_X
+    xs = [x0 + (x1 - x0) * i / 27 for i in range(28)]
+    # go-faster stripes, only on one side (ran out of tape)
+    stripes = ((-0.77, -0.57), (-0.465, -0.395))
+    fs = sorted({f for s in stripes for f in s} | {-1, -0.96, -0.885, -0.67, -0.52, -0.43, 1, 0.96} | {i / 12 for i in range(-3, 12)} | {-0.33})
+
+    def at(x, f, drop=0.0):
+        edge = body_row(x)[SIDE - 1 + SHOULDER]
+        return Vector((x, (edge.y - 0.5) * f, edge.z + 2.6 * min(1.0, max(0.0, (x - 60) / 30)) * (1 - f * f) - drop))
+
+    def color(r, c):
+        middle = (fs[c] + fs[c + 1]) / 2
+        return WHITE if 1 <= r < 26 and any(a < middle < b for a, b in stripes) else PAINT
+    m.patch([[at(x, f) for f in fs] for x in xs], color, (0, 0, 1))
+    m.patch([[at(x, f, 1.2) for f in fs[::2]] for x in xs], PAINT_DARK, (0, 0, -1))
+    for f in (1, -1):
+        m.patch([[at(x, f), at(x, f, 1.2)] for x in xs], PAINT_DARK, (0, f, 0))
+    m.patch([[at(x1, f), at(x1, f, 1.2)] for f in fs], PAINT_DARK, (1, 0, 0))
+    return m
+
+
+def engine_bay(m):
+    """Only seen when the bonnet bends or is gone."""
+    x0, x1 = 80, 190
+    xs = [x0 + (x1 - x0) * i / 12 for i in range(13)]
+    edges = [body_row(x)[SIDE - 1 + SHOULDER] for x in xs]
+    for s in (1, -1):
+        m.patch([[(p.x, p.y * s, p.z), (p.x, (p.y - 1.5) * s, p.z - 4), (p.x, (p.y - 9) * s, p.z - 5)] for p in edges], PAINT_DARK, (0, 0, 1))
+        m.patch([[(p.x, (p.y - 9) * s, p.z - 5), (p.x, (p.y - 9) * s, 27)] for p in edges], BLACK, (0, -s, 0))
+    front = [Vector((x1, y, body_row(x1)[SIDE - 1 + SHOULDER].z)) for y in (-60, -36, -12, 12, 36, 60)]
+    m.patch([[(p.x, p.y, p.z), (p.x - 1.5, p.y, p.z - 4), (p.x - 8, p.y, p.z - 5)] for p in front], PAINT_DARK, (0, 0, 1))
+    m.quad([(83.6, -70, 24), (83.6, 70, 24), (83.6, 70, 86), (83.6, -70, 86)], BLACK, (1, 0, 0))
+    m.box((136, 0, 26), (108, 2 * WELL_IN - 2, 3), BLACK)
+    m.rbox((126, 6, 50), (40, 50, 40), ENGINE, 4)
+    m.rbox((126, 6, 73), (24, 46, 8), ALLOY, 3)
+    m.rbox((126, 18, 77.6), (6, 6, 2), BLACK, 1)
+    for y in (-10, 0, 10, 20):
+        m.rbeam((146, y, 66), (152, y, 50), 5, 5, ALLOY, n=6)
+    m.rbox((98, -27, 66), (18, 24, 18), BLACK, 2)              # battery
+    m.rbox((98, -27, 76), (12, 20, 2), AMBER, 0.6)
+    m.rbox((102, 28, 71), (24, 18, 9), PLASTIC, 4)             # air filter
+    m.rbeam((112, 24, 72), (122, 12, 76), 7, 7, BLACK, n=8)
+    m.rbox((176, 0, 50), (5, 92, 40), BLACK, 1)                # radiator
+    for z in range(34, 68, 4):
+        m.box((173.2, 0, z), (0.6, 86, 1), ENGINE)
+    m.rbeam((174, 26, 66), (140, 18, 72), 5, 5, BLACK, n=8)
+    # the steel beam behind each bumper
+    for d in (1, -1):
+        m.rbeam((201.5 * d, -60, 38), (201.5 * d, 60, 38), 5, 10, PRIMER, n=8)
+
+
 def build_door(s):
     """One door: s = 1 left (driver), -1 right (passenger). Its origin is the front edge (the hinges) at road height."""
     m = Model("CarDoorLeft" if s > 0 else "CarDoorRight")
@@ -179,7 +260,7 @@ def build_door(s):
     # inner trim, edges, arm rest, window crank
     edge = [Vector((0, p.y, p.z)) for p in body_row(0)[1:SIDE + SHOULDER]]
     low = edge[0].z
-    m.quad([(x0, 72 * s, low), (x1, 72 * s, low), (x1, 72 * s, 89), (x0, 72 * s, 89)], INSIDE, (0, -s, 0))
+    trim(m, x0, x1, low, s)
     for x, f in ((x0, -1), (x1, 1)):
         m.quad([(x, 72 * s, low)] + [(x, p.y * s, p.z) for p in edge], PAINT_DARK, (f, 0, 0))
     m.quad([(x0, 72 * s, low), (x1, 72 * s, low), (x1, edge[0].y * s, low), (x0, edge[0].y * s, low)], PAINT_DARK, (0, 0, -1))
@@ -239,15 +320,12 @@ def build():
             m.quad([(x, 64 * s, frame[0].z)] + [(x, (p.y - 0.4) * s, p.z) for p in frame] + [(x, 64 * s, 88)], PAINT_DARK, (f, 0, 0))
         m.quad([(DOOR_X[0], 64 * s, 26), (DOOR_X[1], 64 * s, 26), (DOOR_X[1], frame[0].y * s, frame[0].z), (DOOR_X[0], frame[0].y * s, frame[0].z)], PAINT_DARK, (0, 0, 1))
 
-    # ---- panel gaps: doors, bonnet, tailgate ----
+    # ---- panel gaps: the doors ----
     for s in (1, -1):
         for x in DOOR_X:
             x += 0.5 if x > 0 else -0.5
             gap(m, [(p.x, p.y * s, p.z) for p in body_row(x)[1:SIDE + SHOULDER]], 0.8, (0, s, 0))
-        edge = [body_row(x)[SIDE - 1 + SHOULDER] for x in (82, 100, 120, 140, 160, 176, 188)]
-        gap(m, [(p.x, (p.y - 3) * s, p.z + 0.15) for p in edge], 0.8, (0, 0, 1))
-    front_edge = body_row(190)[SIDE - 1 + SHOULDER:]
-    gap(m, [(p.x, p.y * k, p.z) for k in (1,) for p in front_edge] + [(p.x, -p.y, p.z) for p in front_edge[-2::-1]], 0.8, (0, 0, 1))
+    engine_bay(m)
 
     # ---- inside: floor, side trims, dashboard, seats, steering wheel (left-hand drive) ----
     m.box((0, 0, 21), (330, 2 * WELL_IN - 2, 4), PLASTIC)
@@ -257,7 +335,7 @@ def build():
         m.box((x, 0, 26), (34, 118, 4), PLASTIC)
     for s in (1, -1):
         for xa, xb in ((-85, DOOR_X[0]), (DOOR_X[1], 78)):         # the doors have their own trim
-            m.quad([(xa, 72 * s, 23), (xb, 72 * s, 23), (xb, 72 * s, 89), (xa, 72 * s, 89)], INSIDE, (0, -s, 0))
+            trim(m, xa, xb, 23, s)
             xa = -184 if xa == -85 else xa
             m.rbox(((xa + xb) / 2, 73.5 * s, 88.6), (xb - xa, 7, 3.4), PLASTIC, 1.4)
     m.rbox((68, 0, 64), (30, 142, 50), INSIDE, 7)
@@ -304,7 +382,6 @@ def build():
         m.rbeam((A0 + 7, y, BELT + 3), (A0 - 14, y - 32, BELT + 21), 1.4, 1.4, BLACK, n=6)
 
     # ---- front ----
-    bumper(m, 1)
     m.rbox((202, 0, 56), (3, 96, 12), BLACK, 1.4)
     for z in (52.5, 59.5):
         m.rbox((203.6, 0, z), (1.2, 92, 1.2), PLASTIC, 0.5)
@@ -312,20 +389,13 @@ def build():
     for s in (1, -1):
         c = 60 * s
         m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((198, 8.4), (203.4, 8.4), (204.2, 7.9), (204.0, 7.1))], CHROME, smooth=True)
-        m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((203.5, 7.1), (204.9, 5.6), (205.7, 3.0), (205.9, 0.6))], LAMP if s > 0 else AMBER, smooth=True)
+        m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((203.5, 7.1), (204.9, 5.6), (205.7, 3.0), (205.9, 0.6))], HEAD_LEFT if s > 0 else HEAD_RIGHT, smooth=True)
         m.rbox((195.5, 72.0 * s, 56.5), (10, 8, 12), AMBER, 3)
     m.text("G", (205.0, 0, 56.5), 13, CHROME)
 
-    def on_bonnet(x, y):
-        edge = body_row(x)
-        return edge[SIDE - 1 + SHOULDER].z + 2.6 * min(1.0, max(0.0, (x - 60) / 30)) * (1 - (y / edge[SIDE - 1 + SHOULDER].y) ** 2) + 0.35
-    for y, half in ((-47, 7), (-30, 2.5)):  # go-faster stripes, only on one side (ran out of tape)
-        m.patch([[(x, y + half * k, on_bonnet(x, y + half * k)) for k in (-1, 0, 1)] for x in (86, 98, 107, 115, 125, 134, 144, 152, 161, 169, 176, 184, 188)], WHITE, (0, 0, 1))
-
     # ---- back: lamps, plates, badge, too much exhaust, too much spoiler ----
-    bumper(m, -1)
     for s in (1, -1):
-        m.rbox((-198.5, 60 * s, 64), (8, 26, 18), TAIL, 3)
+        m.rbox((-198.5, 60 * s, 64), (8, 26, 18), TAIL_LEFT if s > 0 else TAIL_RIGHT, 3)
         m.rbox((-202.3, 56 * s, 59), (1.6, 14, 5), LAMP, 0.8)
         # spoiler legs: from the back edge of the roof up into the wing
         m.rbeam((-133, 47 * s, 132), (-170, 47 * s, 157), 4, 13, PLASTIC, end=(4, 15))
@@ -335,10 +405,6 @@ def build():
     m.text("GÖPPEL GTI", (-202.4, -22, 73), 9, CHROME, yaw=180)
     m.loft([tube_ring((x, -48, z), (-1, 0, 0), r, r, 16, ref=(0, 1, 0)) for x, z, r in ((-190, 23, 5.5), (-208, 23.5, 6), (-215, 23.8, 7), (-215.6, 23.8, 6.4), (-214, 23.8, 5.6))], CHROME, smooth=True, cap1=False)
     m.quad(tube_ring((-213, -48, 23.8), (-1, 0, 0), 5.7, 5.7, 16, ref=(0, 1, 0)), BLACK, (-1, 0, 0))
-    for x, yaw in ((211.8, 0), (-211.8, 180)):
-        d = 1 if yaw == 0 else -1
-        m.rbox((x, 0, 37), (1.2, 50, 12), WHITE, 0.5)
-        m.text("ZH HASAN", (x + d * 1.3, 0, 37), 9.5, BLACK, yaw=yaw)
     return m
 
 

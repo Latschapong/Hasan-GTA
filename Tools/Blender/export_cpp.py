@@ -123,6 +123,9 @@ def main():
         export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
         export(car.build_door(1), 100, paint=car.PAINT)
         export(car.build_door(-1), 100, paint=car.PAINT)
+        export(car.build_bonnet(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
+        export(car.build_bumper(1), 100, offset=(0, 0, GROUND_IN_CAR))
+        export(car.build_bumper(-1), 100, offset=(0, 0, GROUND_IN_CAR))
         export(car.build_wheel(), 100)
     if "world" in parts:
         export_world()

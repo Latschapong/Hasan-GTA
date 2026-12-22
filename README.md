@@ -45,8 +45,9 @@ The camera has four distances (near, normal, far, very far), separate for walkin
 Above 20 km/h Hasan does not wait for the car to stop: he jumps out and rolls.
 Hasan gets in through the nearer door. From the passenger side he slides across to the wheel.
 
-The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed. Crashes dent the bodywork where it was hit,
-break windows and make a badly hurt engine smoke (`UCarDamageComponent`, `ACrashEffects`). The car always stays drivable.
+The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed. Crashes fold the metal where it was hit,
+scratch the paint, break lamps and windows, bend the bonnet open, tear bumpers off (`ALoosePart`) and make a badly hurt engine smoke
+(`UCarDamageComponent`, `ACrashEffects`). The car always stays drivable.
 
 ## The demo
 

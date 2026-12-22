@@ -8,6 +8,9 @@
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/CarBody.inl"
+#include "ModelData/CarBonnet.inl"
+#include "ModelData/CarBumperFront.inl"
+#include "ModelData/CarBumperRear.inl"
 #include "ModelData/CarDoorLeft.inl"
 #include "ModelData/CarDoorRight.inl"
 #include "ModelData/CarWheel.inl"
@@ -22,6 +25,16 @@ namespace AutoModels
 	const FAutoModel& CarDoor(int32 Side)
 	{
 		return Side == 0 ? AutoData_CarDoorLeft::Model : AutoData_CarDoorRight::Model;
+	}
+
+	const FAutoModel& CarBonnet()
+	{
+		return AutoData_CarBonnet::Model;
+	}
+
+	const FAutoModel& CarBumper(int32 End)
+	{
+		return End == 0 ? AutoData_CarBumperFront::Model : AutoData_CarBumperRear::Model;
 	}
 
 	const FAutoModel& CarWheel()
@@ -65,6 +78,32 @@ namespace AutoModels
 		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, Target);
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 		Target->SetMaterial(SectionIndex, Material);
+	}
+
+	bool IsBodywork(uint32 Color)
+	{
+		return Color == 0xa3241d || Color == 0x77797c || Color == 0xecebe6; // paint, primer and stripes in Tools/Blender/car.py
+	}
+
+	void PaintBodywork(UProceduralMeshComponent* Target, const FAutoModel& Model, const FLinearColor& PaintColor)
+	{
+		for (int32 Section = 0; Target && Section < Model.NumSections; ++Section)
+		{
+			const uint32 Color = Model.Sections[Section].Color;
+			if (!IsBodywork(Color))
+			{
+				continue;
+			}
+			const FLinearColor Wanted = Section == Model.PaintSection ? PaintColor : ToLinear(Color);
+			if (UMaterialInterface* Material = AutoMaterials::CarPaint(Target, Wanted))
+			{
+				Target->SetMaterial(Section, Material);
+			}
+			else
+			{
+				Paint(Target, Section, Wanted);
+			}
+		}
 	}
 
 	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model)

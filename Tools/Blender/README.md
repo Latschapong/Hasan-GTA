@@ -9,6 +9,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `bake.py` | Unfolds a sculpture and paints it into one texture |
 | `car.py` | The Göppel GTI, its two doors and its wheel |
 | `cracks.py` | The picture of cracked glass (run it alone) |
+| `scratches.py` | The picture of scratched paint: bright spots go first (run it alone) |
 | `world.py` | Garage Bünzli and the streets around it |
 | `lowpoly.py` | Modelling helpers |
 | `preview.py` | Renders a model to a picture |

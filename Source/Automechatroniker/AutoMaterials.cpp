@@ -17,9 +17,13 @@
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionFresnel.h"
+#include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionSaturate.h"
+#include "Materials/MaterialExpressionSubtract.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionVertexColor.h"
 #endif
 
 namespace
@@ -124,6 +128,69 @@ namespace
 	}
 
 	/**
+	 * Car paint. Where the red part of the vertex colour goes down, the paint comes off along the scratches of a picture
+	 * and shows bare metal. The green part darkens folds.
+	 */
+	UMaterialInterface* CarPaintParent()
+	{
+		static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+		if (!Parent.IsValid())
+		{
+			UMaterial* Material = BeginMaterial(TEXT("M_AutoCarPaint"));
+			UMaterialExpressionVectorParameter* Color = AddNode<UMaterialExpressionVectorParameter>(Material);
+			Color->ParameterName = TEXT("Color");
+			Color->DefaultValue = FLinearColor(0.37f, 0.018f, 0.012f);
+			UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+			Picture->ParameterName = TEXT("Picture");
+			Picture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+			Picture->SamplerType = SAMPLERTYPE_Color;
+			UMaterialExpressionVertexColor* Health = AddNode<UMaterialExpressionVertexColor>(Material);
+
+			// Bare = how much brighter the picture is than the paint is healthy, with a hard edge
+			UMaterialExpressionSubtract* Over = AddNode<UMaterialExpressionSubtract>(Material);
+			Over->A.Connect(1, Picture);
+			Over->B.Connect(1, Health);
+			UMaterialExpressionMultiply* Harder = AddNode<UMaterialExpressionMultiply>(Material);
+			Harder->A.Connect(0, Over);
+			Harder->ConstB = 7.f;
+			UMaterialExpressionSaturate* Bare = AddNode<UMaterialExpressionSaturate>(Material);
+			Bare->Input.Connect(0, Harder);
+
+			auto Blend = [Material, Bare](float Painted, float Scratched)
+			{
+				UMaterialExpressionLinearInterpolate* Node = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+				Node->ConstA = Painted;
+				Node->ConstB = Scratched;
+				Node->Alpha.Connect(0, Bare);
+				return Node;
+			};
+			UMaterialExpressionConstant3Vector* Metal = AddNode<UMaterialExpressionConstant3Vector>(Material);
+			Metal->Constant = FLinearColor(0.27f, 0.255f, 0.24f);
+			UMaterialExpressionLinearInterpolate* Surface = Blend(0.f, 0.f);
+			Surface->A.Connect(0, Color);
+			Surface->B.Connect(0, Metal);
+
+			UMaterialExpressionLinearInterpolate* Light = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+			Light->ConstA = 0.3f;
+			Light->ConstB = 1.f;
+			Light->Alpha.Connect(2, Health);
+			UMaterialExpressionMultiply* Shaded = AddNode<UMaterialExpressionMultiply>(Material);
+			Shaded->A.Connect(0, Surface);
+			Shaded->B.Connect(0, Light);
+
+			UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+			Inputs->BaseColor.Connect(0, Shaded);
+			Inputs->Metallic.Connect(0, Blend(0.f, 0.55f));
+			Inputs->Roughness.Connect(0, Blend(0.42f, 0.55f));
+			FinishMaterial(Material);
+			Parent.Reset(Material);
+		}
+#endif
+		return Parent.Get();
+	}
+
+	/**
 	 * Car windows: tinted, see-through from the front, mirroring the sky from the side.
 	 * Cracked: the bright lines of a picture lie on top and cannot be seen through.
 	 */
@@ -207,6 +274,20 @@ UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
 	UTexture2D* Texture = MakeTexture(MoveTemp(Pixels), Image.SizeX, true);
 	Loaded.Add(FileName, TStrongObjectPtr<UTexture2D>(Texture));
 	return Texture;
+}
+
+UMaterialInterface* AutoMaterials::CarPaint(UObject* Owner, const FLinearColor& Color)
+{
+	UMaterialInterface* Parent = CarPaintParent();
+	UTexture2D* Texture = LoadTexture(TEXT("T_Scratches.jpg"));
+	if (!Parent || !Texture)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
+	Material->SetVectorParameterValue(TEXT("Color"), Color);
+	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
+	return Material;
 }
 
 UMaterialInterface* AutoMaterials::Glass()

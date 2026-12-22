@@ -97,6 +97,15 @@ AHasanCar::AHasanCar()
 		DoorMeshes.Add(DoorMesh);
 	}
 
+	BonnetMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Bonnet"));
+	BumperMeshes.Add(CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BumperFront")));
+	BumperMeshes.Add(CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BumperRear")));
+	for (UProceduralMeshComponent* Part : { BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() })
+	{
+		Part->SetupAttachment(BodyMesh);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
@@ -157,13 +166,14 @@ void AHasanCar::BeginPlay()
 
 	// Build the model and paint it
 	AutoModels::Build(BodyMesh, AutoModels::CarBody());
-	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
-	for (int32 Door = 0; Door < 2; ++Door)
+	AutoModels::Build(BonnetMesh, AutoModels::CarBonnet());
+	for (int32 Side = 0; Side < 2; ++Side)
 	{
-		AutoModels::Build(DoorMeshes[Door], AutoModels::CarDoor(Door));
-		AutoModels::Paint(DoorMeshes[Door], AutoModels::CarDoor(Door).PaintSection, BodyColor);
+		AutoModels::Build(DoorMeshes[Side], AutoModels::CarDoor(Side));
+		AutoModels::Build(BumperMeshes[Side], AutoModels::CarBumper(Side));
 	}
-	Damage->Setup(BodyMesh, DoorMeshes[0], DoorMeshes[1]);
+	SetBodyColor(BodyColor);
+	Damage->Setup({ BodyMesh.Get(), DoorMeshes[0].Get(), DoorMeshes[1].Get(), BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() });
 	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
@@ -182,6 +192,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	HandleCrashes(DeltaSeconds);
+	Damage->Swing(DeltaSeconds, GetVelocity());
 	UpdateParking(DeltaSeconds);
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
@@ -594,17 +605,17 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 					Effects->AddChips(Place, Away, VelocityBefore * 0.4, bPlastic ? FLinearColor(0.02f, 0.02f, 0.023f) : BodyColor, FMath::RoundToInt32(4.f + Dent * 0.35f), 2.2f + Dent * 0.05f);
 				}
 			}
-			// The lamps are glass too
-			if (Dent > 9.f && Inwards.X < -0.7)
-			{
-				Effects->AddChips(Car.TransformPosition(FVector(208.0, Point.Y > 0.0 ? 60.0 : -60.0, -5.0)), Away, VelocityBefore * 0.4, FLinearColor(0.7f, 0.72f, 0.65f), 12, 1.8f);
-			}
 		}
 		else if (Now > NextSparkTime)
 		{
 			// Scraping along a wall
 			NextSparkTime = Now + 0.05f;
 			Effects->AddSparks(Car.TransformPosition(Point), Normal, Velocity, 5);
+			if (Now > NextScrapeTime)
+			{
+				NextScrapeTime = Now + 0.2f;
+				Damage->Scrape(Point, Inwards, HalfWidth);
+			}
 		}
 	}
 	NewHits.Reset();
@@ -890,12 +901,20 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 	ChaseCamera->PostProcessSettings.MotionBlurAmount = SpeedBlur * FMath::Clamp((SpeedKmh - 25.f) / 95.f, 0.f, 1.f);
 	if (ToCar < 1.f)
 	{
-		const FVector HasanPivot = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
+		// Hasan's own camera always trails a little behind him. Carry on exactly there, or the picture jumps
+		const FVector Hasan = Driver->GetActorLocation();
+		HasanCameraPivot = bHasHasanPivot ? FMath::VInterpTo(HasanCameraPivot, Hasan, DeltaSeconds, Driver->CameraBoom->CameraLagSpeed) : Hasan;
+		bHasHasanPivot = true;
+		const FVector HasanPivot = GetActorTransform().InverseTransformPosition(HasanCameraPivot);
 		Pivot = FMath::Lerp(HasanPivot, Pivot, ToCar);
 		Length = FMath::Lerp(Driver->CameraBoom->TargetArmLength, Length, ToCar);
 		Offset = FMath::Lerp(Driver->CameraBoom->SocketOffset, Offset, ToCar);
 		Pitch = FMath::Lerp(HasanViewPitch, Pitch, ToCar);
 		Fov = FMath::Lerp(Driver->FollowCamera->FieldOfView, Fov, ToCar);
+	}
+	else
+	{
+		bHasHasanPivot = false;
 	}
 	ChaseArm->SetRelativeLocation(Pivot);
 	ChaseArm->SetRelativeRotation(FRotator(Pitch, CameraYaw + CurveLook, 0.f));
@@ -903,20 +922,23 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 	ChaseArm->SocketOffset = Offset;
 	ChaseCamera->SetFieldOfView(Fov);
 
-	// The chase camera trails behind the car a bit, but not while it takes over from Hasan
-	ChaseArm->bEnableCameraLag = ToCar > 0.f;
-	ChaseArm->bEnableCameraRotationLag = ToCar > 0.f;
-	ChaseArm->CameraLagSpeed = FMath::Lerp(60.f, 7.f, ToCar);
-	ChaseArm->CameraRotationLagSpeed = FMath::Lerp(60.f, CarCameraSwing, ToCar);
+	// The chase camera trails behind the car a bit, but not while it takes over from Hasan. Dividing makes it
+	// start stiff at every frame rate: with a fixed speed the first pictures showed the direction the arm had before
+	const float Trailing = FMath::Pow(ToCar, 1.5f);
+	ChaseArm->bEnableCameraLag = Trailing > 0.001f;
+	ChaseArm->bEnableCameraRotationLag = Trailing > 0.001f;
+	ChaseArm->CameraLagSpeed = 7.f / FMath::Max(Trailing, 0.001f);
+	ChaseArm->CameraRotationLagSpeed = CarCameraSwing / FMath::Max(Trailing, 0.001f);
 }
 
 void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
 {
 	BodyColor = NewColor;
-	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
+	AutoModels::PaintBodywork(BodyMesh, AutoModels::CarBody(), BodyColor);
+	AutoModels::PaintBodywork(BonnetMesh, AutoModels::CarBonnet(), BodyColor);
 	for (int32 Door = 0; Door < DoorMeshes.Num(); ++Door)
 	{
-		AutoModels::Paint(DoorMeshes[Door], AutoModels::CarDoor(Door).PaintSection, BodyColor);
+		AutoModels::PaintBodywork(DoorMeshes[Door], AutoModels::CarDoor(Door), BodyColor);
 	}
 }
 
@@ -1084,6 +1106,10 @@ void AHasanCar::StartDoorAction(EDoorAction NewAction)
 			CameraBlend = 0.f;
 			bCameraToCar = true;
 			LastLookTime = GetWorld()->GetTimeSeconds();
+			// Where Hasan's camera is right now, without its distance: the point it looks past
+			const USpringArmComponent* Boom = Driver->CameraBoom;
+			HasanCameraPivot = Boom->GetUnfixedCameraPosition() + View.RotateVector(FVector(Boom->TargetArmLength, 0.0, 0.0) - Boom->SocketOffset);
+			bHasHasanPivot = true;
 			Player->Possess(this);
 		}
 		break;

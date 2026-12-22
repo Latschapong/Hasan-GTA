@@ -20,6 +20,9 @@ namespace AutoMaterials
 	/** A matt, lit material showing one texture. Null if something is missing (then use a flat colour). */
 	UMaterialInterface* Textured(UObject* Owner, const TCHAR* FileName);
 
+	/** Car paint that can be scratched down to the metal: the red part of the vertex colours is what is left of it. Null if missing. */
+	UMaterialInterface* CarPaint(UObject* Owner, const FLinearColor& Color);
+
 	/** Tinted car windows: see-through from the front, mirroring from the side. Null if missing. */
 	UMaterialInterface* Glass();
 

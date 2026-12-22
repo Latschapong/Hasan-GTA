@@ -119,6 +119,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TArray<TObjectPtr<UProceduralMeshComponent>> DoorMeshes;
 
+	/** Bends open in a crash. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> BonnetMesh;
+
+	/** Front and rear; they hang down or fall off. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TArray<TObjectPtr<UProceduralMeshComponent>> BumperMeshes;
+
 	/** Moves up/down with the suspension and turns with the steering (one per wheel). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TArray<TObjectPtr<USceneComponent>> WheelHubs;
@@ -361,6 +369,9 @@ private:
 	float CurveLookSpeed = 0.f;
 	/** Camera on its way between Hasan (0) and the car (1). */
 	float CameraBlend = 1.f;
+	/** The point Hasan's camera hangs on, in the world; it trails behind him */
+	FVector HasanCameraPivot = FVector::ZeroVector;
+	bool bHasHasanPivot = false;
 	bool bCameraToCar = true;
 	float HasanViewPitch = -10.f;
 
@@ -373,6 +384,7 @@ private:
 	TArray<FCarHit> NewHits;
 	FVector VelocityBefore = FVector::ZeroVector;
 	float NextSparkTime = 0.f;
+	float NextScrapeTime = 0.f;
 	float SmokeTime = 0.f;
 
 	bool bBuiltDefaultInput = false;
