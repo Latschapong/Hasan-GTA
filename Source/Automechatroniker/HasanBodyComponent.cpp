@@ -499,7 +499,7 @@ FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
 	FHasanPose Pose = FHasanPose::Idle(IdleTime);
 
 	// After standing around for a while he gets bored: phone, belly, stretching, and again
-	const bool bStanding = MoveAlpha < 0.05f && AirAlpha < 0.05f && BreathAlpha < 0.05f && Seated <= 0.f && Reach <= 0.f;
+	const bool bStanding = MoveAlpha < 0.05f && AirAlpha < 0.05f && BreathAlpha < 0.05f && Seated <= 0.f && Reach <= 0.f && !bCollapsed && !bAttentive;
 	StandingTime = bStanding ? StandingTime + DeltaTime : 0.f;
 	const float ActionLength = 3.6f;
 	const float Pause = 4.5f;
@@ -799,7 +799,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const FQuat Fall = Lean(-88.f * Down);
 		Pose[EHasanBone::Pelvis] = Fall * Pose[EHasanBone::Pelvis];
 		Pose.HipDropWeight = 0.f;
-		ApplyPose(Pose, 1.f - Down, FVector(-26.0, 0.0, 15.0 - AutoData_Hasan::Joints[0].Z) * Down);
+		ApplyPose(Pose, 1.f - Down, FVector(-26.0, 0.0, 15.0 - AutoData_Hasan::Joints[0].Z) * Down, Down);
 		return;
 	}
 
@@ -837,7 +837,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const FVector Middle(16.0, 0.0, 16.0);
 		const FVector Pelvis(AutoData_Hasan::Joints[0]);
 		const FVector Offset = FVector(0.0, 0.0, 44.0) - Roll.RotateVector(Middle) - Pelvis;
-		ApplyPose(Pose, (1.f - AirAlpha) * (1.f - Ball), Offset * Ball);
+		ApplyPose(Pose, (1.f - AirAlpha) * (1.f - Ball), Offset * Ball, Ball);
 		return;
 	}
 
@@ -1229,7 +1229,7 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 	Gun->SetRelativeLocationAndRotation(Place, Turned);
 }
 
-void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset)
+void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset, float OnRoad)
 {
 	const FAutoModel& Model = AutoData_Hasan::Model;
 	if (RestSections.Num() != Model.NumSections)
@@ -1270,9 +1270,21 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	// Walking and running know how high the hips are (both feet may be in the air). Never below the floor, though
 	const double OwnDrop = FMath::Max(-static_cast<double>(Pose.HipDrop), -LowestSole);
 	FVector Drop = Offset + FVector(0.0, 0.0, FMath::Lerp(-LowestSole, OwnDrop, static_cast<double>(Pose.HipDropWeight)) * GroundAlpha);
-	if (Offset.Z != 0.0)
+	if (OnRoad > 0.f)
 	{
-		Drop.Z += FMath::Max(0.0, -LowestSole - Drop.Z); // feet never dip into the road while rolling
+		// Rolling or lying: the shoulders, the back or the knees touch the road, whatever is lowest. A few hundred points are enough to know
+		double Lowest = LowestSole;
+		const TArray<FVector>& Skinned = RestSections[0].Positions;
+		for (int32 Index = 0; Index < Skinned.Num(); Index += 16)
+		{
+			const uint8* Skin = Model.Skin + Index * 3;
+			const int32 Bone = Skin[2] > 127 ? Skin[1] : Skin[0];
+			Lowest = FMath::Min(Lowest, BonePosition[Bone].Z + BoneRotation[Bone].RotateVector(Skinned[Index] - FVector(AutoData_Hasan::Joints[Bone])).Z);
+		}
+		const int32 Chest = static_cast<int32>(EHasanBone::Chest);
+		const FVector Behind = BoneRotation[Chest].RotateVector(FVector(-1.0, 0.0, 0.0));
+		Lowest -= BackLoad * FMath::Clamp(-Behind.Z * 1.6, 0.0, 1.0);
+		Drop.Z = FMath::Max(FMath::Lerp(Drop.Z, -Lowest, static_cast<double>(OnRoad)), -Lowest);
 	}
 
 	// The shoe has no toe joint: when he pushes off, the foot gives way instead of digging its tip into the floor

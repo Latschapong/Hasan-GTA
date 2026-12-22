@@ -254,6 +254,8 @@ private:
 	float CameraRise = 70.f;
 	float CameraView = 75.f;
 	/** 0 = there, 1 = close over his shoulder */
+	/** 0 = as always, 1 = lower and further back, because he rolls or lies on the road. */
+	float CameraLow = 0.f;
 	float CameraZoom = 0.f;
 	float CameraZoomSpeed = 0.f;
 	/** Where the picture was before he jumped out of a car, seen from where his own camera is; glides to zero */

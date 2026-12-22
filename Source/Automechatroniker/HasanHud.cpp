@@ -23,6 +23,7 @@ namespace
 	constexpr float HudWheelHole = 0.54f;
 
 	const FLinearColor HudWhite(1.f, 1.f, 1.f, 0.95f);
+	const FLinearColor HudDark(0.006f, 0.006f, 0.008f, 0.95f);
 	const FLinearColor HudGold(1.f, 0.62f, 0.06f, 1.f);
 	const FLinearColor HudRed(0.85f, 0.05f, 0.03f, 1.f);
 
@@ -178,7 +179,7 @@ void FHasanHud::MakePictures()
 // Small helpers
 // ---------------------------------------------------------------------------------------------
 
-void FHasanHud::Write(const FString& Text, const FLinearColor& Color, float X, float Y, float Size, EAlign Align)
+void FHasanHud::Write(const FString& Text, const FLinearColor& Color, float X, float Y, float Size, EAlign Align, bool bShadow)
 {
 	if (!Font || FontHeight <= 0.f || Text.IsEmpty())
 	{
@@ -190,7 +191,10 @@ void FHasanHud::Write(const FString& Text, const FLinearColor& Color, float X, f
 	Hud->GetTextSize(Text, TextWidth, TextHeight, Font, Scale);
 	const float Left = X * Unit - (Align == EAlign::Left ? 0.f : Align == EAlign::Middle ? 0.5f * TextWidth : TextWidth);
 	const float Shadow = FMath::Max(1.f, 0.06f * Size * Unit);
-	Hud->DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.75f * Color.A), Left + Shadow, Y * Unit + Shadow, Font, Scale);
+	if (bShadow)
+	{
+		Hud->DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.75f * Color.A), Left + Shadow, Y * Unit + Shadow, Font, Scale);
+	}
 	Hud->DrawText(Text, Color, Left, Y * Unit, Font, Scale);
 }
 
@@ -286,7 +290,13 @@ void FHasanHud::DrawGun(const UHasanWeaponsComponent& Weapons)
 	const FString Ammo = Bombs > 0 ? FString::Printf(TEXT("%d x G / D-pad down: boom"), Bombs)
 		: !Weapons.HasMagazine() ? FString()
 		: Weapons.IsReloading() ? FString(TEXT("...")) : FString::Printf(TEXT("%d / %d"), Weapons.GetAmmo(), Weapons.GetMagazine());
-	Picture(Icons[Weapons.GetHeldSlot()], Wide - 166.f, 14.f, 132.f, 132.f, HudWhite);
+	const int32 Held = Weapons.GetHeldSlot();
+	// With a dark edge, because the sky and the walls behind it can be bright too
+	for (const FVector2D& Side : { FVector2D(-2.0, 0.0), FVector2D(2.0, 0.0), FVector2D(0.0, -2.0), FVector2D(0.0, 2.0), FVector2D(3.0, 3.0) })
+	{
+		Picture(Icons[Held], Wide - 166.f + static_cast<float>(Side.X), 14.f + static_cast<float>(Side.Y), 132.f, 132.f, FLinearColor(0.f, 0.f, 0.f, 0.6f));
+	}
+	Picture(Icons[Held], Wide - 166.f, 14.f, 132.f, 132.f, HudWhite);
 	Write(Weapons.GetGunName(), HudWhite, Wide - 36.f, 134.f, 27.f, EAlign::Right);
 	Write(Ammo, bEmpty ? HudRed : HudGold, Wide - 36.f, 164.f, 34.f, EAlign::Right);
 }
@@ -314,10 +324,12 @@ void FHasanHud::DrawWheel(const UHasanWeaponsComponent& Weapons)
 		const float IconX = X - FMath::Sin(Turn) * Out;
 		const float IconY = Y + FMath::Cos(Turn) * Out;
 		const float Size = UHasanWeaponsComponent::IsLong(Slot) ? 126.f : Slot == 2 ? 106.f : 78.f;
-		Picture(Icons[Slot], IconX - 0.5f * Size, IconY - 0.5f * Size, Size, Size, FLinearColor(1.f, 1.f, 1.f, (bCarried ? 1.f : 0.22f) * Open));
+		// Dark on yellow, white on dark
+		const FLinearColor Ink = bPointed ? HudDark : HudWhite;
+		Picture(Icons[Slot], IconX - 0.5f * Size, IconY - 0.5f * Size, Size, Size, FLinearColor(Ink.R, Ink.G, Ink.B, (bCarried ? 1.f : bPointed ? 0.4f : 0.22f) * Open));
 		if (!bCarried)
 		{
-			Write(Weapons.GetPlace(Slot) == EWeaponPlace::InTrunk ? TEXT("in the trunk") : TEXT("not yours"), FLinearColor(1.f, 1.f, 1.f, 0.75f * Open), IconX, IconY + 20.f, 19.f, EAlign::Middle);
+			Write(Weapons.GetPlace(Slot) == EWeaponPlace::InTrunk ? TEXT("in the trunk") : TEXT("not yours"), FLinearColor(Ink.R, Ink.G, Ink.B, 0.85f * Open), IconX, IconY + 20.f, 19.f, EAlign::Middle, !bPointed);
 		}
 	}
 
@@ -363,12 +375,14 @@ void FHasanHud::DrawTrunk(const AHasanCharacter& Hasan)
 			Box(FLinearColor(1.f, 1.f, 1.f, 0.07f), Left, Y - 4.f, PanelWidth, Row - 4.f);
 			Box(FLinearColor(HudGold.R, HudGold.G, HudGold.B, 0.8f), X + 6.f, Y - 4.f, 0.5f * PanelWidth - 12.f, Row - 4.f);
 		}
+		const bool bChosen = Slot == Hasan.GetTrunkSlot();
+		const FLinearColor Ink = bChosen ? HudDark : HudWhite;
 		const float Size = UHasanWeaponsComponent::IsLong(Slot) || Slot == 2 ? 92.f : 60.f;
-		Picture(Icons[Slot], X + 60.f - 0.5f * Size, Y + 31.f - 0.5f * Size, Size, Size, HudWhite);
-		Write(UHasanWeaponsComponent::GetName(Slot), HudWhite, X + 114.f, Y + 6.f, 26.f, EAlign::Left);
+		Picture(Icons[Slot], X + 60.f - 0.5f * Size, Y + 31.f - 0.5f * Size, Size, Size, Ink);
+		Write(UHasanWeaponsComponent::GetName(Slot), Ink, X + 114.f, Y + 6.f, 26.f, EAlign::Left, !bChosen);
 		if (UHasanWeaponsComponent::IsLong(Slot))
 		{
-			Write(TEXT("long gun"), FLinearColor(1.f, 1.f, 1.f, 0.6f), X + 114.f, Y + 35.f, 18.f, EAlign::Left);
+			Write(TEXT("long gun"), FLinearColor(Ink.R, Ink.G, Ink.B, 0.7f), X + 114.f, Y + 35.f, 18.f, EAlign::Left, !bChosen);
 		}
 	}
 

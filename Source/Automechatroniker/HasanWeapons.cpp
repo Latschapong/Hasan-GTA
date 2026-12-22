@@ -8,6 +8,7 @@
 #include "DemoStreet.h"
 #include "Explosive.h"
 #include "GunSounds.h"
+#include "GunStrap.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -110,8 +111,6 @@ namespace
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(5.0, 0.0, 9.0) };
 	const FVector GunBalance[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 5.0), FVector(17.0, 0.0, 6.0),
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(14.0, 0.0, 13.0) };
-	/** Half as thick as the gun, plus the strap */
-	const double GunDepths[] = { 0.0, 0.0, 3.4, 2.8, 0.0, 0.0, 0.0, 6.2 };
 
 	/** Clockwise from the bottom: small guns on the left, long ones at the top, things to throw on the right */
 	const int32 WheelOrder[] = { 0, 1, 2, 3, 4, 8, 5, 6, 7 };
@@ -166,6 +165,11 @@ void UHasanWeaponsComponent::BeginPlay()
 		Spare->SetVisibility(false);
 		SpareMeshes.Add(Spare);
 	}
+	Strap = NewObject<UGunStrapComponent>(GetOwner());
+	Strap->SetupAttachment(Body);
+	Strap->RegisterComponent();
+	Strap->SetVisibility(false);
+	Strap->Prepare(*Body);
 	ShowTrunk();
 }
 
@@ -251,6 +255,7 @@ bool UHasanWeaponsComponent::MoveTo(int32 OfSlot, EWeaponPlace NewPlace)
 		return false;
 	}
 	Places[OfSlot] = NewPlace;
+	NoticeTime = 0.f; // whatever was wrong before is solved
 	if (NewPlace != EWeaponPlace::OnHasan)
 	{
 		WantedSlot = WantedSlot == OfSlot ? 0 : WantedSlot;
@@ -315,6 +320,8 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 			Spare.Slot = 0;
 		}
 	}
+	const bool bPair = Count == 2;
+	const int32 ForHand = !bPair ? 0 : Others[1] == LastLongGun ? Others[1] : Others[0];
 	for (const int32 Wanted : Others)
 	{
 		if (Wanted == 0 || Wanted == Spares[0].Slot || Wanted == Spares[1].Slot)
@@ -322,17 +329,32 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 			continue;
 		}
 		const int32 Free = Spares[0].Slot == 0 ? 0 : 1;
-		Spares[Free].Slot = Wanted;
-		Spares[Free].InHand = 0.f;
+		FSpareGun& Spare = Spares[Free];
+		Spare.Slot = Wanted;
+		// Out of the right hand past his hip into the left one, or straight onto his back
+		Spare.InHand = Wanted == ForHand ? 1.f : 0.f;
+		Spare.Beside = Spare.InHand;
+		const FAutoModel& Model = AutoModels::Weapon(Wanted - 1);
 		SpareMeshes[Free]->ClearAllMeshSections();
-		AutoModels::Build(SpareMeshes[Free], AutoModels::Weapon(Wanted - 1));
+		AutoModels::Build(SpareMeshes[Free], Model);
+
+		FBox Bounds(ForceInit);
+		const FAutoModelSection& Last = Model.Sections[Model.NumSections - 1];
+		for (int32 Vertex = 0; Vertex < Last.FirstVertex + Last.NumVertices; ++Vertex)
+		{
+			Bounds += FVector(Model.Positions[3 * Vertex], Model.Positions[3 * Vertex + 1], Model.Positions[3 * Vertex + 2]) * Model.Scale;
+		}
+		Spare.Depth = -Bounds.Min.Y;
+		const double Height = GunMiddles[Wanted - 1].Z;
+		Spare.StrapTop = FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, 0.74), 0.0, Height + 1.0);
+		Spare.StrapBottom = FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, 0.12), 0.0, Height - 2.0);
 	}
 
-	// ---- Two and no long gun in use: one hangs in his left hand, unless he needs that hand ----
-	const bool bHandFree = Count == 2 && !Body->IsBusyWithCar() && !Body->IsTumbling() && !bReloading && AwayTime <= 0.f && Hasan->GetController();
-	const int32 ForHand = !bHandFree ? 0 : Others[1] == LastLongGun ? Others[1] : Others[0];
+	// ---- Never two on his back: the second one is in his left hand. If he needs that hand, it hangs beside him ----
+	const bool bHandBusy = Body->IsLeftHandBusy() || Body->IsTumbling() || (bReloading && HasGun()) || !Hasan->GetController();
 	float Carry = 0.f;
-	int32 Behind = 0;
+	float OnBack = 0.f;
+	bool bStrap = false;
 	for (int32 Index = 0; Index < MaxLongGuns; ++Index)
 	{
 		FSpareGun& Spare = Spares[Index];
@@ -343,40 +365,61 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 		{
 			Mesh->SetVisibility(bShow);
 		}
-		Spare.InHand = FMath::FInterpConstantTo(Spare.InHand, Spare.Slot > 0 && Spare.Slot == ForHand ? 1.f : 0.f, DeltaTime, 1.f / 0.35f);
 		if (Spare.Slot == 0)
 		{
 			continue;
 		}
+		Spare.InHand = FMath::FInterpConstantTo(Spare.InHand, Spare.Slot == ForHand ? 1.f : 0.f, DeltaTime, 1.f / 0.35f);
+		Spare.Beside = FMath::FInterpConstantTo(Spare.Beside, bHandBusy ? 1.f : 0.f, DeltaTime, 1.f / 0.25f);
 
-		// ---- On his back: muzzle over the left shoulder, a second one crosswise over it ----
+		// ---- On his back: flat on the hoodie, nearly upright, muzzle a bit to the left ----
 		const int32 Kind = Spare.Slot - 1;
-		const double Way = Behind == 0 ? -1.0 : 1.0;
-		const double Depth = -18.2 - GunDepths[Kind] - (Behind == 0 ? 0.0 : 6.5);
-		const FQuat Across = FRotationMatrix::MakeFromXZ(FVector(0.0, 0.5 * Way, 0.87), FVector(0.0, -0.87 * Way, 0.5)).ToQuat();
-		const FTransform& Chest = Body->GetChestMove();
-		const FQuat BackTurn = Chest.GetRotation() * Across;
-		const FVector BackPlace = Chest.TransformPosition(FVector(Depth, 0.0, 119.0)) - BackTurn.RotateVector(GunMiddles[Kind]);
+		const FTransform Back = Strap->FindBack(*Body);
+		const FQuat BackTurn = Back.GetRotation() * FQuat(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(-9.0));
+		const FVector BackPlace = Back.TransformPosition(FVector(-1.0, Spare.Depth - 0.4, 0.0)) - BackTurn.RotateVector(FVector(GunMiddles[Kind].X, 0.0, GunMiddles[Kind].Z));
+		FVector Place = BackPlace;
+		FQuat Turned = BackTurn;
 		if (Spare.InHand > 0.f)
 		{
-			const float Part = Spare.InHand * Spare.InHand * (3.f - 2.f * Spare.InHand);
-			Carry = Part;
-			Body->SetLeftCarry(GunBalance[Kind], Part);
+			const auto Smooth = [](float Part) { return Part * Part * (3.f - 2.f * Part); };
+			const float Part = Smooth(Spare.InHand);
+			const float Beside = Smooth(Spare.Beside);
+			Carry = Part * (1.f - Beside);
+			Body->SetLeftCarry(GunBalance[Kind], Carry);
 			const FTransform& Hand = Body->GetLeftCarryPlace();
-			// On the way he swings it around his side, not through his belly
-			const FVector Around(-6.0, -34.0 * FMath::Sin(Part * UE_PI), 0.0);
-			Mesh->SetRelativeLocationAndRotation(FMath::Lerp(BackPlace, Hand.GetLocation(), static_cast<double>(Part)) + (Part < 1.f ? Around * FMath::Sin(Part * UE_PI) : FVector::ZeroVector),
-				FQuat::Slerp(BackTurn, Hand.GetRotation(), Part));
+			// Beside him: muzzle down along his left leg
+			const FTransform& Chest = Body->GetChestMove();
+			const FQuat DownTurn = Chest.GetRotation() * FRotationMatrix::MakeFromXZ(FVector(0.12, -0.1, -1.0), FVector(1.0, 0.0, 0.12)).ToQuat();
+			const FVector DownPlace = Chest.TransformPosition(FVector(-5.0, -24.0 - Spare.Depth, 104.0)) - DownTurn.RotateVector(GunMiddles[Kind]);
+			Place = FMath::Lerp(Hand.GetLocation(), DownPlace, static_cast<double>(Beside));
+			Turned = FQuat::Slerp(Hand.GetRotation(), DownTurn, Beside);
+			// Rolling he hugs it, muzzle to the left: like that it turns with him and never digs into the road
+			const float Hug = Smooth(Body->GetBall());
+			if (Hug > 0.f)
+			{
+				const FQuat HugTurn = Chest.GetRotation() * FRotationMatrix::MakeFromXZ(FVector(0.0, -1.0, 0.0), FVector(0.3, 0.0, 1.0)).ToQuat();
+				const FVector HugPlace = Chest.TransformPosition(FVector(33.0, 0.0, 112.0)) - HugTurn.RotateVector(GunMiddles[Kind]);
+				Place = FMath::Lerp(Place, HugPlace, static_cast<double>(Hug));
+				Turned = FQuat::Slerp(Turned, HugTurn, Hug);
+			}
+			// On the way to his back he swings it around his side, not through his belly
+			const FVector Around = FVector(-6.0, -34.0, 0.0) * FMath::Sin(Part * UE_PI);
+			Place = FMath::Lerp(BackPlace, Place, static_cast<double>(Part)) + (Part < 1.f ? Around : FVector::ZeroVector);
+			Turned = FQuat::Slerp(BackTurn, Turned, Part);
 		}
-		else
+		else if (bShow)
 		{
-			Mesh->SetRelativeLocationAndRotation(BackPlace, BackTurn);
+			bStrap = true;
+			OnBack = 2.f * Spare.Depth;
+			Strap->Follow(*Body, Place + Turned.RotateVector(Spare.StrapTop), Place + Turned.RotateVector(Spare.StrapBottom));
 		}
-		if (Spare.Slot != ForHand)
-		{
-			++Behind;
-		}
+		Mesh->SetRelativeLocationAndRotation(Place, Turned);
 	}
+	if (Strap->IsVisible() != bStrap)
+	{
+		Strap->SetVisibility(bStrap);
+	}
+	Body->SetBackLoad(OnBack);
 	if (Carry <= 0.f)
 	{
 		Body->SetLeftCarry(FVector::ZeroVector, 0.f);
