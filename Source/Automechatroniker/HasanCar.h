@@ -213,6 +213,15 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CameraAction;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NextStationAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LastStationAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NextSongAction;
+
 	/** G: sets off the sticky bombs, also from the driver's seat */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -348,6 +357,9 @@ private:
 	void UpdateCamera(float DeltaSeconds);
 	/** Nearer or further away, see UAutoPlayerSettings. */
 	void ChangeCamera();
+	void NextStation();
+	void LastStation();
+	void NextSong();
 	void SetOffBombs();
 	void HandbrakeOn();
 	void HandbrakeOff();

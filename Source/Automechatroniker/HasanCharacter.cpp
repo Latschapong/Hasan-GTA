@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "CarRadio.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
@@ -113,6 +114,7 @@ AHasanCharacter::AHasanCharacter()
 
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
+	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
 
 void AHasanCharacter::BeginPlay()

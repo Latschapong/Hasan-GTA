@@ -11,6 +11,7 @@ class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
 class UHasanHealthComponent;
+class UCarRadioComponent;
 class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -83,6 +84,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
+
+	/** The car radio. It stays with him from car to car. */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UCarRadioComponent> Radio;
 
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")

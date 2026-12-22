@@ -5,6 +5,7 @@
 #include "AutoModel.h"
 #include "Explosive.h"
 #include "HasanBodyComponent.h"
+#include "CarRadio.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 
@@ -244,6 +245,10 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 			DrawWheel(*Hasan.Weapons);
 		}
 	}
+	else
+	{
+		DrawRadio(Hasan);
+	}
 	DrawNotes(Hasan);
 	DrawKnockout(Hasan);
 	Hud = nullptr;
@@ -390,6 +395,17 @@ void FHasanHud::DrawTrunk(const AHasanCharacter& Hasan)
 	const int32 Long = Weapons.CountLongGuns();
 	Write(FString::Printf(TEXT("Long guns on Hasan: %d of %d"), Long, UHasanWeaponsComponent::MaxLongGuns), Long >= UHasanWeaponsComponent::MaxLongGuns ? HudGold : HudWhite, Left + 20.f, Below, 23.f, EAlign::Left);
 	Write(TEXT("Up / down: choose    A / Space: move it    B / E: close"), FLinearColor(1.f, 1.f, 1.f, 0.7f), Left + 20.f, Below + 32.f, 20.f, EAlign::Left);
+}
+
+void FHasanHud::DrawRadio(const AHasanCharacter& Hasan)
+{
+	const UCarRadioComponent& Radio = *Hasan.Radio;
+	const float Shown = FMath::Clamp(Radio.GetShowTime() / 0.5f, 0.f, 1.f);
+	if (Shown > 0.f)
+	{
+		Write(Radio.GetTitle(), FLinearColor(HudGold.R, HudGold.G, HudGold.B, Shown), 0.5f * Wide, 46.f, 46.f, EAlign::Middle);
+		Write(Radio.GetSong(), FLinearColor(1.f, 1.f, 1.f, 0.9f * Shown), 0.5f * Wide, 100.f, 27.f, EAlign::Middle);
+	}
 }
 
 void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)

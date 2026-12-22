@@ -68,6 +68,12 @@ too much blows up and burns out, and so does one that is shot too often (`AExplo
 | Handbrake | Space | RB / R1 |
 | Look around | Mouse | Right stick |
 | Camera distance | V | View / Share |
+| Radio: next / last station | E / Q | D-pad right / left |
+| Radio: another song | R | D-pad up |
+
+The radio (`UCarRadioComponent`) plays the songs from the folder `Music/Hasan GTA` of the PC. Every folder in it is a station
+with that name; MP3, WAV, M4A and WMA work. New songs are found every time he gets into a car.
+The songs are not part of the project: never put them into Git.
 
 The camera has four distances (near, normal, far, very far), separate for walking and driving. The game remembers them.
 

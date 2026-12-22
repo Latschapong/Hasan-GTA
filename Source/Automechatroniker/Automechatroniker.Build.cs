@@ -22,6 +22,11 @@ public class Automechatroniker : ModuleRules
 			"ProceduralMeshComponent"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		// The car radio plays the songs from the PC
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"MediaAssets",
+			"AudioMixer"
+		});
 	}
 }

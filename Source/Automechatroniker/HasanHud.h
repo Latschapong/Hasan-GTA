@@ -33,6 +33,7 @@ private:
 	void DrawGun(const UHasanWeaponsComponent& Weapons);
 	void DrawWheel(const UHasanWeaponsComponent& Weapons);
 	void DrawTrunk(const AHasanCharacter& Hasan);
+	void DrawRadio(const AHasanCharacter& Hasan);
 	void DrawNotes(const AHasanCharacter& Hasan);
 	void DrawKnockout(const AHasanCharacter& Hasan);
 
