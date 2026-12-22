@@ -213,7 +213,9 @@ def build():
     for s in (1, -1):
         m.box((-200, 65 * s, 63), (4, 26, 17), TAIL)
         m.box((-201, 60 * s, 58), (4, 14, 5), LAMP)
-        m.box((-168, 48 * s, 146), (10, 4, 20), PLASTIC)
+        # spoiler legs: from the back edge of the roof up into the wing
+        m.loft([[(x, y * s, z) for x, y, z in ((-128, 46, 134), (-128, 50, 134), (-143, 50, 132), (-143, 46, 132))],
+                [(x, y * s, z) for x, y, z in ((-162, 46, 157), (-162, 50, 157), (-182, 50, 156), (-182, 46, 156))]], PLASTIC, smooth=False)
     m.box((-174, 0, 157), (30, 138, 3), PAINT, pitch=-8)
     m.text("GÖPPEL GTI", (-200.6, -22, 73), 9, CHROME, yaw=180)
     m.loft([tube_ring((-190, -48, 25), (-1, 0, 0), 6, 6, 10, ref=(0, 1, 0)), tube_ring((-214, -48, 26), (-1, 0, 0), 7, 7, 10, ref=(0, 1, 0))],

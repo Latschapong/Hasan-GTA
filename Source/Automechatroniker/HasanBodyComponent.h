@@ -94,6 +94,8 @@ private:
 
 	FHasanPose MakeIdlePose(float DeltaTime);
 
+	/** How far the character hovers over the floor (cm). */
+	float FloorGap = 0.f;
 	bool bTumbling = false;
 	/** 0 = on his feet, 1 = rolling */
 	float TumbleAlpha = 0.f;

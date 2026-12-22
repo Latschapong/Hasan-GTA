@@ -15,6 +15,9 @@ namespace
 
 	/** Height of the ankle joint when the foot stands flat on the floor. */
 	constexpr double AnkleHeight = 9.0;
+	/** Heel and ball of the foot under the shoe, seen from the ankle. */
+	const FVector SoleHeel(-9.0, 0.0, -AnkleHeight);
+	const FVector SoleBall(11.0, 0.0, -AnkleHeight);
 
 	/** Positive = the arm or leg swings forward. */
 	FQuat Swing(float Degrees)
@@ -352,6 +355,18 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		bInAir = Character->GetCharacterMovement() && Character->GetCharacterMovement()->IsFalling();
 	}
 
+	// Unreal keeps a character about 2 cm above the floor. He should stand on it, not hover
+	float WantedGap = 0.f;
+	if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
+	{
+		const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement();
+		if (MoveComp && MoveComp->IsMovingOnGround() && MoveComp->CurrentFloor.IsWalkableFloor())
+		{
+			WantedGap = FMath::Clamp(MoveComp->CurrentFloor.GetDistanceToFloor(), 0.f, 6.f);
+		}
+	}
+	FloorGap = FMath::FInterpTo(FloorGap, WantedGap, DeltaTime, 15.f);
+
 	// Speeds in cm/s: standing below 20, a normal walk is 380, sprinting is 680
 	MoveAlpha = FMath::FInterpTo(MoveAlpha, FMath::Clamp((Speed - 20.f) / 130.f, 0.f, 1.f), DeltaTime, 10.f);
 	RunAlpha = FMath::FInterpTo(RunAlpha, FMath::Clamp((Speed - 400.f) / 230.f, 0.f, 1.f), DeltaTime, 7.f);
@@ -469,15 +484,22 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 		}
 	}
 
-	// ---- Put the lower foot on the floor ----
-	const double LowerAnkle = FMath::Min(
-		BonePosition[static_cast<int32>(EHasanBone::FootL)].Z,
-		BonePosition[static_cast<int32>(EHasanBone::FootR)].Z);
-	FVector Drop = Offset + FVector(0.0, 0.0, (AnkleHeight - LowerAnkle) * GroundAlpha);
+	// ---- Put the lowest heel or ball of the foot on the floor ----
+	double LowestSole = UE_BIG_NUMBER;
+	for (const EHasanBone Foot : { EHasanBone::FootL, EHasanBone::FootR })
+	{
+		const int32 Bone = static_cast<int32>(Foot);
+		for (const FVector& Sole : { SoleHeel, SoleBall })
+		{
+			LowestSole = FMath::Min(LowestSole, BonePosition[Bone].Z + BoneRotation[Bone].RotateVector(Sole).Z);
+		}
+	}
+	FVector Drop = Offset - FVector(0.0, 0.0, LowestSole * GroundAlpha);
 	if (Offset.Z != 0.0)
 	{
-		Drop.Z += FMath::Max(0.0, AnkleHeight - 2.0 - LowerAnkle - Drop.Z); // feet never dip into the road while rolling
+		Drop.Z += FMath::Max(0.0, -LowestSole - Drop.Z); // feet never dip into the road while rolling
 	}
+	Drop.Z -= FloorGap;
 	for (FVector& Position : BonePosition)
 	{
 		Position += Drop;

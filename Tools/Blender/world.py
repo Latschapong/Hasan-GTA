@@ -116,13 +116,15 @@ def build():
     m = w.m
 
     # ---- ground ----
-    m.quad([(-60000, -60000, -6), (60000, -60000, -6), (60000, 60000, -6), (-60000, 60000, -6)], GRASS, (0, 0, 1))
+    # Solid ground is at exactly 0 everywhere (see ADemoStreet), so nothing you can walk on may lie much
+    # lower, or Hasan seems to float. A few millimetres are enough to keep the layers apart
+    m.quad([(-60000, -60000, -1), (60000, -60000, -1), (60000, 60000, -1), (-60000, 60000, -1)], GRASS, (0, 0, 1))
     for i, (x, y) in enumerate(((-9000, -14000), (3000, 15000), (18000, -9000), (19000, 7000), (-11000, 9000))):
-        w.flat(x - 3500, x + 3500, y - 2500, y + 2500, -4, FIELD if i % 2 else "#a39b55")
+        w.flat(x - 3500, x + 3500, y - 2500, y + 2500, -0.7, FIELD if i % 2 else "#a39b55")
     x0, x1, y0, y1 = RX0 - HALF, RX1 + HALF, RY0 - HALF, RY1 + HALF
     pave = 220
     # pavement ring, then asphalt on top, as four strips each
-    for g, z, col in ((pave, -2.5, PAVING), (0, 0, ASPHALT)):
+    for g, z, col in ((pave, -0.5, PAVING), (0, 0, ASPHALT)):
         i = 2 * HALF + g
         for a in ((x0 - g, x0 + i, y0 - g, y1 + g), (x1 - i, x1 + g, y0 - g, y1 + g),
                   (x0 + i, x1 - i, y0 - g, y0 + i), (x0 + i, x1 - i, y1 - i, y1 + g)):
@@ -138,7 +140,7 @@ def build():
         w.flat(RX0 - 360 + k * 110, RX0 - 300 + k * 110, 700, 1100, 1.2, ZEBRA)
 
     # ---- Garage Bünzli AG (left of the start) ----
-    w.flat(-1500, x0 - 0, -1500, 1000, -1, "#5b5a5a")
+    w.flat(-1500, x0 - 0, -1500, 1000, -0.3, "#5b5a5a")
     gx, gy, gw, gd, gh = 350, 1750, 2100, 1300, 520
     front = gy - gd / 2
     # three walls and a roof, so the workshop is a real room
