@@ -7,6 +7,8 @@
 #include "HasanCar.generated.h"
 
 class UBoxComponent;
+class UPrimitiveComponent;
+class UCarDamageComponent;
 class USceneComponent;
 class UProceduralMeshComponent;
 class USpringArmComponent;
@@ -15,6 +17,7 @@ class UInputAction;
 class UInputMappingContext;
 class AHasanCharacter;
 struct FInputActionValue;
+struct FHitResult;
 
 /** Sizes that the 3D model and the physics must agree on (cm). Also in Tools/Blender/car.py. */
 namespace HasanCarShape
@@ -51,6 +54,14 @@ enum class EDoorAction : uint8
 	StandUp,
 	CloseFromOutside,
 	JumpOut
+};
+
+/** Something hard touched the car during the last physics step. */
+struct FCarHit
+{
+	TWeakObjectPtr<const UBoxComponent> Other;
+	FVector Point = FVector::ZeroVector;
+	FVector Normal = FVector::ZeroVector;
 };
 
 /**
@@ -110,6 +121,10 @@ public:
 	/** The visible wheel inside each hub; spins with speed. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TArray<TObjectPtr<UProceduralMeshComponent>> WheelMeshes;
+
+	/** Dents, broken windows, engine smoke. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UCarDamageComponent> Damage;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
@@ -259,6 +274,11 @@ private:
 	void HandbrakeOff();
 	void ClearInputs();
 
+	UFUNCTION()
+	void OnChassisHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);
+	/** Turns the hits of the last frame into dents, sparks and splinters. */
+	void HandleCrashes(float DeltaSeconds);
+
 	void UpdatePhysics(float DeltaSeconds);
 	/** Bumpers, sills and roof do not sink into the road after a jump or a rollover. Returns how deep they are (cm). */
 	float KeepBodyOffRoad(float DeltaSeconds);
@@ -322,6 +342,11 @@ private:
 	/** The body scrapes over the road: how fast and where (0 = not at all). */
 	float ScrapeSpeed = 0.f;
 	FVector ScrapePoint = FVector::ZeroVector;
+
+	TArray<FCarHit> NewHits;
+	FVector VelocityBefore = FVector::ZeroVector;
+	float NextSparkTime = 0.f;
+	float SmokeTime = 0.f;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

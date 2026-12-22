@@ -13,6 +13,7 @@ B = {b: i for i, b in enumerate(BONES)}
 
 SHOULDER, ELBOW, WRIST = V(-0.5, 21, 137), V(-1.5, 28.2, 110.5), V(1.5, 32.6, 87.5)
 HIP, KNEE, ANKLE = V(0, 9.8, 88), V(0.8, 10.8, 49), V(-1, 11.4, 9)
+EAR = V(-1.3, 8.35, 165.6)
 EYE, EYE_R = V(7.55, 3.35, 168.3), 1.42
 HEAD_SCALE, HEAD_PIVOT = 0.90, V(-1, 0, 150)        # the head is modelled larger than life; see scaled()
 
@@ -66,9 +67,14 @@ def head(p):
     d = carve(d, np.maximum(np.abs(m[..., 2] - mouth_line(m)) - 0.05, np.maximum(7.6 - m[..., 0], m[..., 1] - 3.1)), 0.25)
     d = carve(d, ellipsoid(m, (9.6, 0, 157.9), (0.7, 1.9, 0.5)), 0.9)        # dip under the lip
     # ears
-    ear = ellipsoid(m, (-1.4, 7.9, 166.9), (2.0, 0.9, 3.1))
-    ear = carve(ear, ellipsoid(m, (-0.9, 8.8, 167.2), (1.2, 0.7, 1.9)), 0.4)
-    return join(d, ear, 0.6)
+    # tilted back a little, the rear edge stands off the head
+    q = m - EAR
+    q = np.stack([q[..., 0] + 0.22 * q[..., 2], q[..., 1] + 0.38 * q[..., 0], q[..., 2]], -1)
+    shell = join(ellipsoid(q, (-0.2, 0, 0.9), (2.0, 0.62, 2.3)), ellipsoid(q, (0.3, 0, -1.9), (1.15, 0.6, 1.4)), 0.8)
+    bowl = join(ellipsoid(q, (0.1, 0.75, 1.0), (1.35, 0.75, 1.65)), ellipsoid(q, (0.7, 0.6, -0.7), (0.8, 0.8, 1.0)), 0.4)
+    ear = carve(shell, bowl, 0.3)
+    ear = join(ear, ellipsoid(q, (1.35, 0.1, -0.2), (0.45, 0.45, 0.7)), 0.4)
+    return join(d, ear, 0.5)
 
 
 def lids(q):
@@ -87,7 +93,7 @@ def hair_line(m):
     """How far the hair starts behind the face: high forehead with a peak in the middle, long at the back."""
     y, z = m[..., 1], m[..., 2]
     top = 7.8 - 0.050 * y ** 2                                   # on the forehead
-    side = 1.8 - 4.1 * ramp(z, 170, 163.5) - 0.8 * ramp(z, 163, 157)
+    side = 1.9 - 5.6 * ramp(z, 170.2, 168.2) - 0.4 * ramp(z, 163, 157)      # short in front of the ear, then behind it
     start = 174.6 - 0.060 * y ** 2 + 1.1 * np.exp(-((y - 4.6) / 1.8) ** 2) - 0.8 * np.exp(-(y / 1.2) ** 2)
     return side + (top - side) * ramp(z, start - 1.6, start + 1.6)
 
@@ -97,18 +103,20 @@ def hair(p):
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
     behind = hair_line(m) - x + 0.35 * noise(p * V(0.2, 1, 1), 0.8, 71, 2)
     # grows out of the skin at the hairline and gains volume on its way back
-    volume = 0.12 + 1.15 * ramp(behind, 0.0, 2.2) + 1.35 * ramp(behind, 1.5, 7.5) * ramp(z, 158, 168)
+    volume = 0.02 + 1.05 * ramp(behind, -0.2, 4.2) + 1.25 * ramp(behind, 1.5, 7.5) * ramp(z, 158, 173)
     # rolls away from the centre parting, fullest above the forehead
-    volume = volume + 0.95 * np.exp(-((y - 3.8) / 2.9) ** 2) * ramp(behind, 0.0, 2.6) * ramp(x, -6, 3) * ramp(z, 172, 177)
-    volume = volume + 0.30 * np.sin(z * 0.62 + x * 0.35 + 0.8) * ramp(y, 5, 8) * ramp(behind, 0.5, 3)        # soft waves at the sides
+    volume = volume + 0.45 * np.exp(-((y - 4.4) / 2.9) ** 2) * ramp(behind, 0.0, 3.2) * ramp(x, -6, 3) * ramp(z, 172, 177)
+    volume = volume + 0.5 * np.exp(-((z - 174.0) / 3.4) ** 2) * ramp(y, 3.5, 7) * ramp(behind, 0.3, 4)      # broad above the ears, not pointed
+    volume = volume + 0.42 * np.sin(z * 0.62 + x * 0.35 + 0.8) * ramp(y, 5, 8) * ramp(behind, 0.5, 3)        # soft waves at the sides
     d = skull(m) - volume
     d = join(d, ellipsoid(m, (-4.9, 0, 164.2), (7.6, 8.6, 9.0)), 2.5)                       # down to the collar
-    d = join(d, chain(m, [(-1.6, 7.7, 168.5), (-2.8, 8.0, 162.5), (-4.6, 6.9, 157.2)], [1.3, 1.35, 1.0], .5), 1.8)     # tucked behind the ears
+    d = join(d, chain(m, [(-3.4, 7.8, 169.2), (-4.9, 7.9, 163.5), (-5.3, 7.6, 157.6), (-4.6, 8.4, 154.6)], [1.2, 1.35, 1.1, 0.6], .5), 1.8)     # tucked behind the ears
     d = np.maximum(d, -behind * 0.8)
-    ends = 155.4 + 0.35 * noise(p * V(1, 1, 0), 1.4, 72, 2)
+    d = carve(d, ellipsoid(m, tuple(EAR + V(0.5, 0.6, -0.2)), (2.5, 2.2, 3.3)), 0.5)          # the ear stays free
+    ends = 154.8 + 1.5 * noise(p * V(1, 1, 0), 1.5, 72, 2)                                   # locks of different length
     d = -join(-d, -(ends - z) * 0.9, 0.8)
     d = d + 0.45 * np.exp(-(p[..., 1] / 0.6) ** 2) * ramp(z, 175, 178) * ramp(x, -8, -1)    # parting
-    return d - (0.26 * strands(p, 1.5) + 0.10 * strands(p, 0.6)) * ramp(behind, 0.2, 2.0)
+    return d - (0.42 * strands(p, 1.5) + 0.14 * strands(p, 0.6)) * ramp(behind, 0.2, 2.0)
 
 
 def strands(p, width, seed=0, n=None):
@@ -431,7 +439,7 @@ def paint_head(p, n):
     col = lay(col, ginger, np.clip(beard * (0.95 + 0.6 * fine), 0, 0.96))
     col = lay(col, ginger, np.clip(tache * (0.70 + 0.7 * fine), 0, 0.9))
     behind = hair_line(m) - x + 0.35 * noise(p * V(0.2, 1, 1), 0.8, 71, 2)
-    roots = ramp(behind + 0.5 * noise(p * V(.4, 1.6, .4), 0.35, 14, 2), -0.75, 0.25) * ramp(z, 160, 164)
+    roots = ramp(behind + 0.5 * noise(p * V(.4, 1.6, .4), 0.35, 14, 2), -0.75, 0.25) * ramp(z, 160, 164) * ramp(ellipsoid(m, tuple(EAR), (2.6, 1.6, 3.3)), 0.0, 0.5)
     col = lay(col, rgb("#3d2b1f"), 0.85 * roots)
     return lay(col, rgb("#341a15"), ramp(np.linalg.norm((m - V(10.3, 0.72, 163.4)) / V(1.0, .42, .42), axis=-1), 1.25, 0.7))
 
@@ -439,9 +447,13 @@ def paint_head(p, n):
 def paint_hair(p, n):
     p = head_space(p)
     wide, thin, hairline = strands(p, 1.5, 0, n), strands(p, 0.45, 3, n), strands(p, 0.16, 6, n)
-    t = 0.48 + 0.30 * wide + 0.26 * thin + 0.20 * hairline + 0.08 * noise(p, 5, 13)
+    t = 0.46 + 0.40 * wide + 0.34 * thin + 0.24 * hairline + 0.08 * noise(p, 5, 13)
     col = lay(np.broadcast_to(rgb("#2f2017"), p.shape), rgb("#7d5d42"), t)
-    col = lay(col, rgb("#a5815c"), 0.55 * ramp(t, 0.68, 1.05) * ramp(p[..., 2], 160, 175))
+    col = lay(col, rgb("#b8926a"), 0.62 * ramp(t, 0.68, 1.05) * ramp(p[..., 2], 160, 175))
+    # thin at the hairline: the skin shows between the strands
+    m = mirror(p)
+    behind = hair_line(m) - p[..., 0]
+    col = lay(col, rgb("#b98a70"), 0.75 * ramp(behind, 1.5, 0.0) * ramp(thin + hairline, 0.25, -0.35) * ramp(p[..., 2], 168, 171))
     # the shine band of combed hair
     col = col * (1 + 0.35 * np.exp(-((n[..., 2] - 0.72) / 0.16) ** 2) * (0.7 + 0.6 * thin))[..., None]
     return lay(col, rgb("#6a4a3a"), 0.45 * np.exp(-(p[..., 1] / 0.22) ** 2) * ramp(p[..., 0], -7, -1) * ramp(p[..., 2], 176, 179))

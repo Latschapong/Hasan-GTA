@@ -101,7 +101,7 @@ def body_row(x):
         row.append(Vector((x, y0 - 8.5 * (1 - math.cos(a)), knee + 7 * math.sin(a))))
     y1 = row[-1].y
     crown = 2.6 * min(1.0, max(0.0, (x - 60) / 30)) if x > 0 else 1.0
-    for f in (0.8, 0.6, 0.4, 0.2, 0.0):
+    for f in (0.88, 0.75, 0.62, 0.5, 0.38, 0.25, 0.12, 0.0):
         row.append(Vector((x, y1 * f, top + crown * (1 - f * f))))
     return row
 
@@ -225,13 +225,14 @@ def build():
         for w in (WHEEL_X, -WHEEL_X):
             ring = well_ring(w)
             lip = [(w + 37 * math.cos(math.radians(a)), WHEEL_R + 37 * math.sin(math.radians(a))) for a in range(-18, 199, 12)]
-            m.patch([[(x, WELL_OUT * s, z), (x, WELL_IN * s, z)] for x, z in ring], BLACK, (0, 0, -1))
+            edge = [min(WELL_OUT, side_y(x, max(z, 24)) - 1.4) for x, z in ring]
+            m.patch([[(x, y * s, z), (x, WELL_IN * s, z)] for (x, z), y in zip(ring, edge)], BLACK, (0, 0, -1))
             m.quad([(x, WELL_IN * s, z) for x, z in ring], BLACK, (0, s, 0))
             # back of the fender skin, and the edge of the opening
-            m.patch([[(x, WELL_OUT * s, z), (u, WELL_OUT * s, v)] for (x, z), (u, v) in zip(ring, lip)], BLACK, (0, -s, 0))
+            m.patch([[(x, y * s, z), (u, WELL_OUT * s, v)] for (x, z), (u, v), y in zip(ring, lip, edge)], BLACK, (0, -s, 0))
             m.patch([[(u, WELL_OUT * s, v), (u, side_y(u, max(v, 24)) * s, v)] for u, v in lip[2:-2]], BLACK, (0, 0, -1))
             # the same hump seen from the cabin
-            m.patch([[(x, (WELL_OUT - 1) * s, z + 0.6), (x, (WELL_IN - 0.6) * s, z + 0.6)] for x, z in ring], INSIDE, (0, 0, 1))
+            m.patch([[(x, (y - 1) * s, z + 0.6), (x, (WELL_IN - 0.6) * s, z + 0.6)] for (x, z), y in zip(ring, edge)], INSIDE, (0, 0, 1))
             m.quad([(x, (WELL_IN - 0.6) * s, z + 0.6) for x, z in ring], INSIDE, (0, -s, 0))
     # door frame on the driver's side
     frame = body_row(0)[1:SIDE + SHOULDER]
@@ -328,9 +329,9 @@ def build():
 
     def on_bonnet(x, y):
         edge = body_row(x)
-        return edge[SIDE - 1 + SHOULDER].z + 2.6 * min(1.0, max(0.0, (x - 60) / 30)) * (1 - (y / edge[SIDE - 1 + SHOULDER].y) ** 2) + 0.2
+        return edge[SIDE - 1 + SHOULDER].z + 2.6 * min(1.0, max(0.0, (x - 60) / 30)) * (1 - (y / edge[SIDE - 1 + SHOULDER].y) ** 2) + 0.35
     for y, half in ((-47, 7), (-30, 2.5)):  # go-faster stripes, only on one side (ran out of tape)
-        m.patch([[(x, y + half * k, on_bonnet(x, y + half * k)) for k in (-1, 0, 1)] for x in (86, 100, 115, 130, 145, 160, 175, 188)], WHITE, (0, 0, 1))
+        m.patch([[(x, y + half * k, on_bonnet(x, y + half * k)) for k in (-1, 0, 1)] for x in (86, 98, 107, 115, 125, 134, 144, 152, 161, 169, 176, 184, 188)], WHITE, (0, 0, 1))
 
     # ---- back: lamps, plates, badge, too much exhaust, too much spoiler ----
     bumper(m, -1)
@@ -348,7 +349,7 @@ def build():
     for x, yaw in ((211.8, 0), (-211.8, 180)):
         d = 1 if yaw == 0 else -1
         m.rbox((x, 0, 37), (1.2, 50, 12), WHITE, 0.5)
-        m.text("ZH HASAN", (x + d * 0.9, 0, 37), 9.5, BLACK, yaw=yaw)
+        m.text("ZH HASAN", (x + d * 1.3, 0, 37), 9.5, BLACK, yaw=yaw)
     return m
 
 

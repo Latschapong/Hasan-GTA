@@ -307,8 +307,8 @@ FHasanPose FHasanPose::Drive(float Steer)
 		Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-15.f);
 		Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(-25.f);
 		// One hand goes up while the other goes down
-		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(10.f, Side) * Swing(48.f + 16.f * Steer * -Side);
-		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(42.f);
+		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Turn(-Side * 13.f) * Spread(2.f, Side) * Swing(52.f + 7.f * Steer * -Side);
+		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(30.f);
 	}
 	return Pose;
 }

@@ -38,7 +38,10 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Handbrake | Space | RB / R1 |
 | Look around | Mouse | Right stick |
 
-The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed.
+Above 20 km/h Hasan does not wait for the car to stop: he jumps out and rolls.
+
+The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed. Crashes dent the bodywork where it was hit,
+break windows and make a badly hurt engine smoke (`UCarDamageComponent`, `ACrashEffects`). The car always stays drivable.
 
 ## The demo
 
@@ -48,5 +51,7 @@ Your own maps are not touched. To switch it off, untick `Build Demo Street` in t
 
 ## Art
 
-Hasan, his car (the "Göppel GTI") and the street are low-poly models made by scripts in `Tools/Blender`
-and stored as C++ data in `Source/Automechatroniker/ModelData`. Nothing has to be imported in the editor.
+Hasan, his car (the "Göppel GTI") and the street are models made by scripts in `Tools/Blender`
+and stored as C++ data in `Source/Automechatroniker/ModelData`. Painted textures are pictures in `Art/Textures`.
+Nothing has to be imported in the editor: `AutoMaterials` loads the pictures and builds the materials when the game starts.
+That only works in the editor, so before we make a standalone game the materials must be saved as real assets.

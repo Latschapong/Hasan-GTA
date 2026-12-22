@@ -3,6 +3,8 @@
 #include "HasanCar.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
+#include "CarDamage.h"
+#include "CrashEffects.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 
@@ -91,6 +93,8 @@ AHasanCar::AHasanCar()
 	DoorMesh->SetRelativeLocation(HasanCarShape::DoorHinge);
 	DoorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
+
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
 	WheelMounts.Append(HasanCarShape::WheelMounts, 4);
 
@@ -136,6 +140,7 @@ void AHasanCar::BeginPlay()
 {
 	Super::BeginPlay();
 
+	Chassis->OnComponentHit.AddDynamic(this, &AHasanCar::OnChassisHit);
 	Chassis->SetMassOverrideInKg(NAME_None, MassKg, true);
 	// Metal crumples, it does not bounce like a ball
 	UPhysicalMaterial* Metal = NewObject<UPhysicalMaterial>(this);
@@ -151,6 +156,7 @@ void AHasanCar::BeginPlay()
 	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
 	AutoModels::Build(DoorMesh, AutoModels::CarDoor());
 	AutoModels::Paint(DoorMesh, AutoModels::CarDoor().PaintSection, BodyColor);
+	Damage->Setup(BodyMesh, DoorMesh, HasanCarShape::DoorHinge);
 	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
@@ -168,6 +174,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	HandleCrashes(DeltaSeconds);
 	UpdateParking(DeltaSeconds);
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
@@ -426,6 +433,11 @@ float AHasanCar::KeepBodyOffRoad(float DeltaSeconds)
 		const double Damping = 0.45 * Share / FMath::Max(DeltaSeconds, 1.f / 90.f);
 		const double Push = FMath::Max(0.0, Stiffness * Depth + Damping * Closing);
 
+		if (Corner.Z > 0.0 && Closing > 200.0)
+		{
+			Damage->Crash(Corner, BodyTransform.InverseTransformVectorNoScale(Normal), 25.f, static_cast<float>(Closing));
+		}
+
 		// Scraping over the road slows the car a little
 		const FVector Slide = Velocity + Normal * Closing;
 		const FVector Drag = Slide.GetSafeNormal() * -FMath::Min(Push * 0.25, Share * Slide.Size() / DeltaSeconds * 0.3);
@@ -439,6 +451,176 @@ float AHasanCar::KeepBodyOffRoad(float DeltaSeconds)
 		}
 	}
 	return static_cast<float>(Deepest);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Crashes
+// ---------------------------------------------------------------------------------------------
+
+namespace
+{
+	/** The part of a flat shape that sticks out furthest in one direction, as a range along the other. */
+	struct FOutline
+	{
+		double Most = -UE_BIG_NUMBER;
+		double Low = UE_BIG_NUMBER;
+		double High = -UE_BIG_NUMBER;
+	};
+
+	FOutline FindOutline(const UBoxComponent* Box, const FTransform& ToSpace, const FVector& Direction, const FVector& Across)
+	{
+		const FVector Extent = Box->GetScaledBoxExtent();
+		const FTransform& BoxTransform = Box->GetComponentTransform();
+		FVector Corners[8];
+		FOutline Outline;
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			const FVector Corner((Index & 1) ? Extent.X : -Extent.X, (Index & 2) ? Extent.Y : -Extent.Y, (Index & 4) ? Extent.Z : -Extent.Z);
+			Corners[Index] = ToSpace.InverseTransformPosition(BoxTransform.TransformPosition(Corner));
+			Outline.Most = FMath::Max(Outline.Most, FVector::DotProduct(Corners[Index], Direction));
+		}
+		for (const FVector& Corner : Corners)
+		{
+			if (FVector::DotProduct(Corner, Direction) > Outline.Most - 14.0)
+			{
+				Outline.Low = FMath::Min(Outline.Low, FVector::DotProduct(Corner, Across));
+				Outline.High = FMath::Max(Outline.High, FVector::DotProduct(Corner, Across));
+			}
+		}
+		return Outline;
+	}
+}
+
+void AHasanCar::OnChassisHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
+{
+	// Physics calls this while it is still busy, so only remember it. HandleCrashes does the rest
+	const UBoxComponent* Box = Cast<UBoxComponent>(OtherComp);
+	if (!Box || NewHits.Num() >= 6)
+	{
+		return; // everything hard in our world is a box
+	}
+	for (const FCarHit& Known : NewHits)
+	{
+		if (Known.Other == Box)
+		{
+			return;
+		}
+	}
+	FCarHit& New = NewHits.AddDefaulted_GetRef();
+	New.Other = Box;
+	New.Point = Hit.ImpactPoint;
+	New.Normal = Hit.ImpactNormal;
+}
+
+void AHasanCar::HandleCrashes(float DeltaSeconds)
+{
+	const FTransform& Car = Chassis->GetComponentTransform();
+	const FVector Velocity = Chassis->IsSimulatingPhysics() ? Chassis->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	for (const FCarHit& NewHit : NewHits)
+	{
+		const UBoxComponent* Other = NewHit.Other.Get();
+		if (!Other)
+		{
+			continue;
+		}
+		// The way our metal is pushed: away from the other thing, into our car
+		FVector Normal = NewHit.Normal;
+		if (FVector::DotProduct(Normal, Car.GetLocation() - NewHit.Point) < 0.0)
+		{
+			Normal = -Normal;
+		}
+		const FVector Local = Car.InverseTransformVectorNoScale(Normal);
+		const float SpeedLost = static_cast<float>(FMath::Abs(FVector::DotProduct(Velocity - VelocityBefore, Normal)));
+		const double Sliding = (Velocity - Normal * FVector::DotProduct(Velocity, Normal)).Size();
+
+		if (FMath::Abs(Normal.Z) > 0.6 || FMath::Abs(Local.Z) > 0.75)
+		{
+			// The road. Dents in the roof come from KeepBodyOffRoad
+			if (Sliding > 350.0 && Now > NextSparkTime)
+			{
+				NextSparkTime = Now + 0.05f;
+				if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+				{
+					Effects->AddSparks(NewHit.Point, Normal, Velocity, 5);
+				}
+			}
+			continue;
+		}
+
+		// ---- Where exactly? Physics only tells one point, so compare the outlines of both boxes ----
+		const FVector Inwards = FVector(Local.X, Local.Y, 0.0).GetSafeNormal();
+		const FVector Across(-Inwards.Y, Inwards.X, 0.0);
+		const FOutline Mine = FindOutline(Chassis, Car, -Inwards, Across);
+		const FOutline Theirs = FindOutline(Other, Car, Inwards, Across);
+		const double Low = FMath::Max(Mine.Low, Theirs.Low);
+		const double High = FMath::Min(Mine.High, Theirs.High);
+		const double Middle = (Low + High) * 0.5;
+		const float HalfWidth = static_cast<float>(FMath::Max(0.0, (High - Low) * 0.5));
+		// The body you see is a bit longer and wider than the physics box
+		const double Skin = FMath::Lerp(2.0, 10.0, FMath::Abs(Inwards.X));
+		const FVector Point = Inwards * (-Mine.Most - Skin) + Across * Middle + FVector(0.0, 0.0, -14.0);
+
+		const float Dent = Damage->Crash(Point, Inwards, HalfWidth, SpeedLost);
+		ACrashEffects* Effects = Dent > 0.f || Sliding > 350.0 ? ACrashEffects::Get(GetWorld()) : nullptr;
+		if (!Effects)
+		{
+			continue;
+		}
+		if (Dent > 0.f)
+		{
+			// Something flies from every part of the crumpled edge
+			const FVector Away = (Normal * 0.45 + FVector(0.0, 0.0, 0.5));
+			const int32 Spots = HalfWidth > 35.f ? 3 : 1;
+			for (int32 Spot = 0; Spot < Spots; ++Spot)
+			{
+				const double Offset = Spots == 1 ? 0.0 : (Spot - 1) * HalfWidth * 0.75;
+				const FVector Place = Car.TransformPosition(Point + Across * Offset);
+				Effects->AddSparks(Place, Away, VelocityBefore * 0.4, FMath::RoundToInt32((6.f + Dent * 1.1f) / Spots));
+				if (Dent > 4.f)
+				{
+					const bool bPlastic = Spot != 1 && FMath::Abs(Inwards.X) > 0.7;
+					Effects->AddChips(Place, Away, VelocityBefore * 0.4, bPlastic ? FLinearColor(0.02f, 0.02f, 0.023f) : BodyColor, FMath::RoundToInt32(4.f + Dent * 0.35f), 2.2f + Dent * 0.05f);
+				}
+			}
+			// The lamps are glass too
+			if (Dent > 9.f && Inwards.X < -0.7)
+			{
+				Effects->AddChips(Car.TransformPosition(FVector(208.0, Point.Y > 0.0 ? 60.0 : -60.0, -5.0)), Away, VelocityBefore * 0.4, FLinearColor(0.7f, 0.72f, 0.65f), 12, 1.8f);
+			}
+		}
+		else if (Now > NextSparkTime)
+		{
+			// Scraping along a wall
+			NextSparkTime = Now + 0.05f;
+			Effects->AddSparks(Car.TransformPosition(Point), Normal, Velocity, 5);
+		}
+	}
+	NewHits.Reset();
+
+	// ---- Bumper or sill on the road after a jump ----
+	if (ScrapeSpeed > 450.f && Now > NextSparkTime)
+	{
+		NextSparkTime = Now + 0.04f;
+		if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+		{
+			Effects->AddSparks(ScrapePoint, FVector(0.0, 0.0, 1.0), Velocity, 7);
+		}
+	}
+
+	// ---- A badly hurt engine smokes ----
+	const float Smoke = Damage->GetEngineSmoke();
+	SmokeTime -= DeltaSeconds;
+	if (Smoke > 0.f && SmokeTime <= 0.f)
+	{
+		SmokeTime = FMath::Lerp(0.22f, 0.1f, Smoke);
+		if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+		{
+			Effects->AddSmoke(Car.TransformPosition(FVector(150.0, FMath::FRandRange(-35.0, 35.0), 20.0)), Velocity, Smoke);
+		}
+	}
+	VelocityBefore = Velocity;
 }
 
 // ---------------------------------------------------------------------------------------------
