@@ -30,8 +30,8 @@ struct FHasanPose
 	void Blend(const FHasanPose& Other, float Alpha);
 
 	static FHasanPose Idle(float Time);
-	/** RunAlpha: 0 = walking, 1 = running. StepPhase goes round once per two steps (radians). */
-	static FHasanPose Walk(float StepPhase, float RunAlpha);
+	/** RunAlpha: 0 = walking, 1 = running. StepPhase goes round once per two steps (radians). Stride: 1 = normal steps. */
+	static FHasanPose Walk(float StepPhase, float RunAlpha, float Stride = 1.f);
 	static FHasanPose Jump();
 	/** Knees bent after a landing, or ducking under a car roof. */
 	static FHasanPose Crouch();
@@ -111,6 +111,14 @@ private:
 	float RunAlpha = 0.f;
 	float AirAlpha = 0.f;
 	float IdleTime = 0.f;
+
+	/** Leaning forwards/backwards and sideways (degrees), on springs. */
+	float LeanAngle = 0.f;
+	float LeanSpeed = 0.f;
+	float TipAngle = 0.f;
+	float TipSpeed = 0.f;
+	float LastSpeed = 0.f;
+	float LastYaw = 0.f;
 
 	/** 0 = fresh, 1 = needs a break. Fills up while running. */
 	float Tiredness = 0.f;

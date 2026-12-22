@@ -203,6 +203,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float TyreGrip = 2.0f;
 
+	/** Tyre grip while nobody sits in the car: how hard it is to shove away in a crash. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float EmptyCarGrip = 1.05f;
+
 	/** How fast sideways sliding is cancelled (per second). Higher = more grip. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float SideGrip = 13.f;
@@ -232,6 +236,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
 	float SpeedBlur = 0.45f;
 
+	/** How far the camera looks into a curve (degrees), 0 = stays right behind the car. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float CurveLookAngle = 15.f;
+
 	/** Show the speed in the top left while driving (until we have a real HUD). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
 	bool bShowDebugSpeed = true;
@@ -252,6 +260,8 @@ private:
 	void ClearInputs();
 
 	void UpdatePhysics(float DeltaSeconds);
+	/** Bumpers, sills and roof do not sink into the road after a jump or a rollover. Returns how deep they are (cm). */
+	float KeepBodyOffRoad(float DeltaSeconds);
 
 	// ---- Getting in and out, step by step ----
 	void StartDoorAction(EDoorAction NewAction);
@@ -299,10 +309,19 @@ private:
 	float CameraYaw = 0.f;
 	float CameraPitch = 0.f;
 	float LastLookTime = -100.f;
+	/** Looking into the curve: how far it is now (degrees) and how fast that changes. */
+	float CurveLook = 0.f;
+	float CurveLookSpeed = 0.f;
 	/** Camera on its way between Hasan (0) and the car (1). */
 	float CameraBlend = 1.f;
 	bool bCameraToCar = true;
 	float HasanViewPitch = -10.f;
+
+	/** The car you see stands this much higher than its physics box, so that nothing sinks into the road on a hard landing. */
+	float BodyLift = 0.f;
+	/** The body scrapes over the road: how fast and where (0 = not at all). */
+	float ScrapeSpeed = 0.f;
+	FVector ScrapePoint = FVector::ZeroVector;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

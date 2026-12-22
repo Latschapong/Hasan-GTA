@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "AutoModel.h"
+#include "AutoMaterials.h"
 
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -79,7 +80,7 @@ namespace AutoModels
 		TArray<FVector> Positions;
 		TArray<FVector> Normals;
 		TArray<int32> Triangles;
-		const TArray<FVector2D> NoUVs;
+		TArray<FVector2D> UVs;
 		const TArray<FColor> NoColors;
 		const TArray<FProcMeshTangent> NoTangents;
 
@@ -91,8 +92,27 @@ namespace AutoModels
 			Triangles.Reset(Section.NumIndices);
 			Triangles.Append(Model.Indices + Section.FirstIndex, Section.NumIndices);
 
-			Target->CreateMeshSection(SectionIndex, Positions, Triangles, Normals, NoUVs, NoColors, NoTangents, /*bCreateCollision*/ false);
-			Paint(Target, SectionIndex, ToLinear(Section.Color));
+			UVs.Reset();
+			if (Model.UVs)
+			{
+				const uint16* UV = Model.UVs + Section.FirstVertex * 2;
+				for (int32 Index = 0; Index < Section.NumVertices; ++Index)
+				{
+					UVs.Add(FVector2D(UV[Index * 2] / 65535.0, UV[Index * 2 + 1] / 65535.0));
+				}
+			}
+
+			Target->CreateMeshSection(SectionIndex, Positions, Triangles, Normals, UVs, NoColors, NoTangents, /*bCreateCollision*/ false);
+
+			UMaterialInterface* Painted = Model.Texture ? AutoMaterials::Textured(Target, Model.Texture) : nullptr;
+			if (Painted)
+			{
+				Target->SetMaterial(SectionIndex, Painted);
+			}
+			else
+			{
+				Paint(Target, SectionIndex, ToLinear(Section.Color));
+			}
 		}
 	}
 }

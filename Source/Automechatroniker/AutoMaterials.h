@@ -1,0 +1,25 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UMaterialInterface;
+class UTexture2D;
+
+/**
+ * Materials and textures that need no .uasset files: pictures are read from the Art/Textures folder,
+ * and the material graphs are built in code the first time they are needed.
+ * Building graphs only works in the editor. Before we make a standalone game, they get saved as real assets.
+ */
+namespace AutoMaterials
+{
+	/** Loads a picture from Art/Textures, with smaller versions for the distance. Null if the file is missing. */
+	UTexture2D* LoadTexture(const TCHAR* FileName);
+
+	/** A matt, lit material showing one texture. Null if something is missing (then use a flat colour). */
+	UMaterialInterface* Textured(UObject* Owner, const TCHAR* FileName);
+
+	/** Glows by itself, see-through at the edges: smoke puffs. The parameter "Color" holds colour and strength. Null if missing. */
+	UMaterialInterface* SoftPuff();
+}

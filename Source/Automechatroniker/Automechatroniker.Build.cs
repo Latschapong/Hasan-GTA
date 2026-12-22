@@ -16,6 +16,9 @@ public class Automechatroniker : ModuleRules
 			"InputCore",
 			"EnhancedInput",
 			"PhysicsCore",
+			"ImageCore",
+			"RenderCore",
+			"RHI",
 			"ProceduralMeshComponent"
 		});
 

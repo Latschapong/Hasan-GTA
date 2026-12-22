@@ -31,7 +31,7 @@ namespace
 	constexpr float FieldOfViewOnFoot = 75.f;
 
 	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----
-	constexpr float NormalBraking = 1800.f;
+	constexpr float NormalBraking = 1100.f;
 	constexpr float NormalFriction = 8.f;
 	constexpr float RollingBraking = 650.f;
 	constexpr float RollingFriction = 0.2f;
@@ -51,12 +51,16 @@ AHasanCharacter::AHasanCharacter()
 
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = true;
-	MoveComp->RotationRate = FRotator(0.f, 540.f, 0.f);
+	MoveComp->RotationRate = FRotator(0.f, 460.f, 0.f);
 	MoveComp->MaxWalkSpeed = WalkSpeed;
 	MoveComp->JumpZVelocity = JumpHeightVelocity;
 	MoveComp->AirControl = 0.25f;
 	MoveComp->BrakingDecelerationWalking = NormalBraking;
 	MoveComp->GroundFriction = NormalFriction;
+	// A man of his weight needs a moment to get going, and two steps to stop
+	MoveComp->MaxAcceleration = 1150.f;
+	MoveComp->bUseSeparateBrakingFriction = true;
+	MoveComp->BrakingFriction = 0.f;
 	// He is strong, but not strong enough to push cars around
 	MoveComp->bEnablePhysicsInteraction = false;
 

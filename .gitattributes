@@ -31,3 +31,6 @@
 *.ttf filter=lfs diff=lfs merge=lfs -text
 *.otf filter=lfs diff=lfs merge=lfs -text
 *.zip filter=lfs diff=lfs merge=lfs -text
+
+# Textures made by Tools/Blender are small JPGs: plain Git, so nobody needs Git LFS to build
+Art/Textures/*.jpg -filter -diff -merge -text

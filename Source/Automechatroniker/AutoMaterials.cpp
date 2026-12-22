@@ -1,0 +1,218 @@
+// Grand Theft Automechatroniker
+
+#include "AutoMaterials.h"
+#include "Automechatroniker.h"
+
+#include "Engine/Texture2D.h"
+#include "ImageCore.h"
+#include "ImageUtils.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
+#include "TextureResource.h"
+#include "UObject/StrongObjectPtr.h"
+
+#if WITH_EDITOR
+#include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
+#endif
+
+namespace
+{
+	/** Makes a texture out of BGRA pixels, including all smaller versions (mips), so it does not shimmer far away. */
+	UTexture2D* MakeTexture(TArray<FColor> Pixels, int32 Size, bool bIsColor)
+	{
+		UTexture2D* Texture = NewObject<UTexture2D>(GetTransientPackage(), NAME_None, RF_Transient);
+		FTexturePlatformData* Data = new FTexturePlatformData();
+		Data->SizeX = Size;
+		Data->SizeY = Size;
+		Data->PixelFormat = PF_B8G8R8A8;
+
+		for (int32 MipSize = Size; MipSize >= 1; MipSize /= 2)
+		{
+			FTexture2DMipMap* Mip = new FTexture2DMipMap(MipSize, MipSize);
+			Data->Mips.Add(Mip);
+			Mip->BulkData.Lock(LOCK_READ_WRITE);
+			void* Target = Mip->BulkData.Realloc(static_cast<int64>(MipSize) * MipSize * sizeof(FColor));
+			FMemory::Memcpy(Target, Pixels.GetData(), static_cast<SIZE_T>(MipSize) * MipSize * sizeof(FColor));
+			Mip->BulkData.Unlock();
+
+			// Every pixel of the next version is the average of four
+			const int32 Half = MipSize / 2;
+			TArray<FColor> Smaller;
+			Smaller.SetNumUninitialized(Half * Half);
+			for (int32 Y = 0; Y < Half; ++Y)
+			{
+				for (int32 X = 0; X < Half; ++X)
+				{
+					const FColor& A = Pixels[2 * Y * MipSize + 2 * X];
+					const FColor& B = Pixels[2 * Y * MipSize + 2 * X + 1];
+					const FColor& C = Pixels[(2 * Y + 1) * MipSize + 2 * X];
+					const FColor& D = Pixels[(2 * Y + 1) * MipSize + 2 * X + 1];
+					Smaller[Y * Half + X] = FColor(
+						static_cast<uint8>((A.R + B.R + C.R + D.R + 2) / 4),
+						static_cast<uint8>((A.G + B.G + C.G + D.G + 2) / 4),
+						static_cast<uint8>((A.B + B.B + C.B + D.B + 2) / 4),
+						static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4));
+				}
+			}
+			Pixels = MoveTemp(Smaller);
+		}
+
+		Texture->SetPlatformData(Data);
+		Texture->SRGB = bIsColor;
+		Texture->NeverStream = true;
+		Texture->Filter = TF_Trilinear;
+		Texture->UpdateResource();
+		return Texture;
+	}
+
+#if WITH_EDITOR
+	template <class T>
+	T* AddNode(UMaterial* Material)
+	{
+		T* Node = NewObject<T>(Material);
+		Material->GetExpressionCollection().AddExpression(Node);
+		return Node;
+	}
+
+	UMaterial* BeginMaterial(const TCHAR* Name)
+	{
+		return NewObject<UMaterial>(GetTransientPackage(), Name, RF_Transient);
+	}
+
+	void FinishMaterial(UMaterial* Material)
+	{
+		Material->PreEditChange(nullptr);
+		Material->PostEditChange();
+	}
+#endif
+
+	/** Lit: texture = colour. */
+	UMaterialInterface* TexturedParent()
+	{
+		static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+		if (!Parent.IsValid())
+		{
+			UMaterial* Material = BeginMaterial(TEXT("M_AutoTextured"));
+
+			UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+			Picture->ParameterName = TEXT("Picture");
+			Picture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+			Picture->SamplerType = SAMPLERTYPE_Color;
+
+			UMaterialExpressionConstant* Roughness = AddNode<UMaterialExpressionConstant>(Material);
+			Roughness->R = 0.78f;
+			UMaterialExpressionConstant* Specular = AddNode<UMaterialExpressionConstant>(Material);
+			Specular->R = 0.25f;
+
+			UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+			Inputs->BaseColor.Connect(0, Picture);
+			Inputs->Roughness.Connect(0, Roughness);
+			Inputs->Specular.Connect(0, Specular);
+			FinishMaterial(Material);
+			Parent.Reset(Material);
+		}
+#endif
+		return Parent.Get();
+	}
+}
+
+UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
+{
+	static TMap<FString, TStrongObjectPtr<UTexture2D>> Loaded;
+	if (const TStrongObjectPtr<UTexture2D>* Known = Loaded.Find(FileName))
+	{
+		return Known->Get();
+	}
+
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Art"), TEXT("Textures"), FileName);
+	FImage Image;
+	if (!FImageUtils::LoadImage(*Path, Image))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("Texture not found: %s"), *Path);
+		return nullptr;
+	}
+	Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+	if (Image.SizeX != Image.SizeY || !FMath::IsPowerOfTwo(Image.SizeX))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("Texture must be square with a size like 1024 or 2048: %s"), *Path);
+		return nullptr;
+	}
+
+	const TArrayView64<FColor> View = Image.AsBGRA8();
+	TArray<FColor> Pixels;
+	Pixels.Append(View.GetData(), static_cast<int32>(View.Num()));
+	UTexture2D* Texture = MakeTexture(MoveTemp(Pixels), Image.SizeX, true);
+	Loaded.Add(FileName, TStrongObjectPtr<UTexture2D>(Texture));
+	return Texture;
+}
+
+UMaterialInterface* AutoMaterials::Textured(UObject* Owner, const TCHAR* FileName)
+{
+	UMaterialInterface* Parent = TexturedParent();
+	UTexture2D* Texture = LoadTexture(FileName);
+	if (!Parent || !Texture)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
+	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
+	return Material;
+}
+
+UMaterialInterface* AutoMaterials::SoftPuff()
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		// A round, slightly lumpy cloud
+		const int32 Size = 128;
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Size * Size);
+		for (int32 Y = 0; Y < Size; ++Y)
+		{
+			for (int32 X = 0; X < Size; ++X)
+			{
+				const FVector2D P((X + 0.5) / Size * 2.0 - 1.0, (Y + 0.5) / Size * 2.0 - 1.0);
+				const float Lumps = FMath::PerlinNoise2D(P * 2.3) * 0.35f + FMath::PerlinNoise2D(P * 5.1) * 0.18f;
+				const float Edge = FMath::Clamp(1.f - static_cast<float>(P.Size()) * 1.12f, 0.f, 1.f);
+				const float Alpha = FMath::Clamp(Edge * (1.25f + 1.6f * Lumps), 0.f, 1.f);
+				const uint8 Value = static_cast<uint8>(255.f * Alpha * Alpha * (3.f - 2.f * Alpha));
+				Pixels[Y * Size + X] = FColor(Value, Value, Value, 255);
+			}
+		}
+		UTexture2D* Cloud = MakeTexture(MoveTemp(Pixels), Size, false);
+
+		UMaterial* Material = BeginMaterial(TEXT("M_AutoPuff"));
+		Material->BlendMode = BLEND_Translucent;
+		Material->SetShadingModel(MSM_Unlit);
+		Material->TwoSided = true;
+
+		UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+		Picture->ParameterName = TEXT("Picture");
+		Picture->Texture = Cloud;
+		Picture->SamplerType = SAMPLERTYPE_LinearColor;
+
+		UMaterialExpressionVectorParameter* Color = AddNode<UMaterialExpressionVectorParameter>(Material);
+		Color->ParameterName = TEXT("Color");
+		Color->DefaultValue = FLinearColor(0.2f, 0.2f, 0.2f, 0.5f);
+
+		// Opacity = cloud * strength (the alpha of the colour)
+		UMaterialExpressionMultiply* Opacity = AddNode<UMaterialExpressionMultiply>(Material);
+		Opacity->A.Connect(1, Picture);
+		Opacity->B.Connect(4, Color);
+
+		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+		Inputs->EmissiveColor.Connect(0, Color);
+		Inputs->Opacity.Connect(0, Opacity);
+		FinishMaterial(Material);
+		Parent.Reset(Material);
+	}
+#endif
+	return Parent.Get();
+}

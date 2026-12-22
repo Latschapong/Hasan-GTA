@@ -101,6 +101,66 @@ class Model:
         ring = [side * width / 2 * i + top * height / 2 * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         self.loft([[a + r for r in ring], [b + r for r in ring]], color, [skin, skin] if skin else None, smooth=False)
 
+    def rbox(self, center, size, color, radius=2.0, yaw=0.0, pitch=0.0, taper=1.0, steps=2):
+        """A box with round edges and soft shading. taper scales the top."""
+        half = [max(v / 2, 0.05) for v in size]
+        r = min(radius, *(h * 0.98 for h in half))
+        rot = Matrix.Rotation(math.radians(yaw), 3, 'Z') @ Matrix.Rotation(math.radians(-pitch), 3, 'Y')
+        angles = [math.pi / 2 * i / steps for i in range(steps + 1)]
+        outline = []                                     # unit directions + corner, once around
+        for q in range(4):
+            sx, sy = ((1, 1), (-1, 1), (-1, -1), (1, -1))[q]
+            outline += [(sx, sy, math.cos(a + q * math.pi / 2), math.sin(a + q * math.pi / 2)) for a in angles]
+        rings = []
+        for sz in (-1, 1):
+            for a in (angles if sz > 0 else angles[::-1]):
+                z, out = sz * (half[2] - r + r * math.sin(a)), r * math.cos(a)
+                k = 1 + (taper - 1) * (z / half[2] + 1) / 2
+                rings.append([Vector(center) + rot @ Vector((((half[0] - r) * sx + c * out) * k, ((half[1] - r) * sy + s * out) * k, z))
+                              for sx, sy, c, s in outline])
+        self.loft(rings, color, smooth=True)
+
+    def rbeam(self, a, b, width, height, color, up=(0, 0, 1), end=None, power=3.0, n=10):
+        """A bar with a rounded cross-section. end: (width, height) at b."""
+        a, b = Vector(a), Vector(b)
+        d = (b - a).normalized()
+        side = d.cross(Vector(up))
+        side = (side if side.length > 1e-4 else d.cross(Vector((0, 1, 0)))).normalized()
+        top = side.cross(d).normalized()
+        rings = []
+        for p, (w, h) in ((a, (width, height)), (b, end or (width, height))):
+            pts = []
+            for i in range(n):
+                t = 2 * math.pi * (i + 0.5) / n
+                c, s = math.cos(t), math.sin(t)
+                pts.append(p + side * math.copysign(abs(c) ** (2 / power), c) * w / 2 + top * math.copysign(abs(s) ** (2 / power), s) * h / 2)
+            rings.append(pts)
+        self.loft(rings, color, smooth=True)
+
+    def patch(self, grid, color, facing, smooth=True):
+        """A curved surface from rows of points, seen from the 'facing' side.
+        color: a colour, or fn(row, column) which may return None for a hole."""
+        rows, cols = len(grid), len(grid[0])
+        pts = [Vector(p) for row in grid for p in row]
+        pick = color if callable(color) else (lambda r, c: color)
+        faces, cl = [], []
+        for r in range(rows - 1):
+            for c in range(cols - 1):
+                col = pick(r, c)
+                if col is None:
+                    continue
+                f = [r * cols + c, r * cols + c + 1, (r + 1) * cols + c + 1, (r + 1) * cols + c]
+                faces.append(f)
+                cl.append(col)
+        total = Vector()
+        for f in faces:
+            total += (pts[f[2]] - pts[f[0]]).cross(pts[f[3]] - pts[f[1]])
+        if total.dot(Vector(facing)) < 0:
+            faces = [f[::-1] for f in faces]
+        used = sorted({i for f in faces for i in f})
+        back = {u: i for i, u in enumerate(used)}
+        self.add([pts[u] for u in used], [[back[i] for i in f] for f in faces], cl, smooth=smooth, closed=False)
+
     def slab(self, corners, thickness, color, skin=None):
         """A flat polygon with some thickness (window, sheet metal), visible from both sides."""
         c = [Vector(p) for p in corners]

@@ -1,18 +1,23 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py     (needs Python 3.13 and `pip install bpy`)
-Writes Source/Automechatroniker/ModelData/*.inl. Never edit those by hand.
+Run:  python export_cpp.py [car|hasan|world ...]     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
+import sys
 
 import bpy  # noqa: F401  (must be loaded first: it brings mathutils)
 
+from PIL import Image
+
+import bake
 import car
 import hasan
 import preview
 import world
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Automechatroniker", "ModelData")
+TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Textures")
 GROUND_IN_CAR = -61.4  # where the road is, seen from the middle of the physics box of a parked AHasanCar
 
 
@@ -64,11 +69,43 @@ def export(model, scale, offset=(0, 0, 0), paint=None, extra=()):
     lines += numbers("Indices", "int32", all_idx)
     lines += ["static const FAutoModelSection Sections[] = {"] + table + ["};"]
     skin_ref = "Skin" if len(model.bones) > 1 else "nullptr"
-    lines += [f"static const FAutoModel Model = {{ Positions, Normals, {skin_ref}, Indices, Sections, {len(table)}, {1 / scale}f, {names.index(paint) if paint else -1} }};"]
+    lines += [f"static const FAutoModel Model = {{ Positions, Normals, {skin_ref}, Indices, Sections, {len(table)}, {1 / scale}f, {names.index(paint) if paint else -1}, nullptr, nullptr }};"]
     lines += list(extra) + ["}", ""]
     with open(os.path.join(OUT, n + ".inl"), "w", newline="\n") as f:
         f.write("\n".join(lines))
     print(f"{n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices, {len(table)} colours")
+
+
+def export_sculpture(module, name, size, scale, extra=()):
+    """A sculpted character: one section, one painted texture, UVs."""
+    r = bake.sculpture(module, size)
+    os.makedirs(TEXTURES, exist_ok=True)
+    file = f"T_{name}.jpg"
+    Image.fromarray(r["img"]).save(os.path.join(TEXTURES, file), quality=93, subsampling=0)
+    look, pos, nrm, skin, uvs, idx = {}, [], [], [], [], []
+    for f, corner in zip(r["F"], r["uv"]):
+        for v, (tu, tv) in zip(f, corner):
+            key = (int(v), round(tu * 65535), round((1 - tv) * 65535))      # Unreal counts v from the top
+            if key not in look:
+                look[key] = len(look)
+                x, y, z = r["V"][v]
+                pos += [round(x * scale), round(-y * scale), round(z * scale)]
+                n = r["N"][v]
+                nrm += [round(n[0] * 127), round(-n[1] * 127), round(n[2] * 127)]
+                a, b, w = r["S"][v]
+                skin += [int(a), int(b), round(w * 255)]
+                uvs += key[1:]
+            idx.append(look[key])
+    count = len(pos) // 3
+    lines = ["// Made by Tools/Blender/export_cpp.py. Do not edit by hand.", f"// {name}: {len(idx) // 3} triangles, {count} vertices", "",
+             f"namespace AutoData_{name}", "{"]
+    lines += numbers("Positions", "int32", pos) + numbers("Normals", "int8", nrm) + numbers("Skin", "uint8", skin)
+    lines += numbers("UVs", "uint16", uvs) + numbers("Indices", "int32", idx)
+    lines += [f"static const FAutoModelSection Sections[] = {{ {{ 0x55555a, 0, {count}, 0, {len(idx)} }} }};",
+              f"static const FAutoModel Model = {{ Positions, Normals, Skin, Indices, Sections, 1, {1 / scale}f, -1, UVs, TEXT(\"{file}\") }};"]
+    with open(os.path.join(OUT, name + ".inl"), "w", newline="\n") as f:
+        f.write("\n".join(lines + list(extra) + ["}", ""]))
+    print(f"{name}: {len(idx) // 3} triangles, {count} vertices, texture {size}")
 
 
 def f3(v):
@@ -76,13 +113,21 @@ def f3(v):
 
 
 def main():
+    parts = set(sys.argv[1:]) or {"car", "hasan", "world"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
-    joints = [f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j.x, -j.y, j.z))})" for j in hasan.joints()) + " };"]
-    export(hasan.build(), 100, extra=joints)
-    export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
-    export(car.build_door(), 100, paint=car.PAINT)
-    export(car.build_wheel(), 100)
+    if "hasan" in parts:
+        joints = [f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j[0], -j[1], j[2]))})" for j in hasan.joints()) + " };"]
+        export_sculpture(hasan, "Hasan", 2048, 100, joints)
+    if "car" in parts:
+        export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
+        export(car.build_door(), 100, paint=car.PAINT)
+        export(car.build_wheel(), 100)
+    if "world" in parts:
+        export_world()
+
+
+def export_world():
     w = world.build()
     boxes = ["// Invisible walls: centre, size, yaw, pitch", "static const FAutoBox Boxes[] = {"]
     boxes += [f"\t{{ {{{f3((c[0], -c[1], c[2]))}}}, {{{f3(s)}}}, {-yaw:.1f}f, {pitch:.1f}f }}," for c, s, yaw, pitch in w.solid] + ["};"]

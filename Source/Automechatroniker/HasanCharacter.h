@@ -82,10 +82,10 @@ public:
 
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
-	float WalkSpeed = 380.f;
+	float WalkSpeed = 210.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
-	float SprintSpeed = 680.f;
+	float SprintSpeed = 610.f;
 
 	// Hasan is not an athlete
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")

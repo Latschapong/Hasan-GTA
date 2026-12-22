@@ -190,8 +190,8 @@ def build():
         w.block(cx, cy, ww, dd, fl, col, acc, 14 if i == 0 else 2 + 3 * i, bal)
 
     # ---- the middle: parking lot with a ramp, recycling point, kebab stand, park ----
-    w.flat(2900, 9100, -1900, 1500, -1, "#55565a")
-    w.flat(x0 + 2 * HALF, 2900, -500, 100, -1, "#55565a")
+    w.flat(2900, 9100, -1900, 1500, -0.35, "#55565a")
+    w.flat(x0 + 2 * HALF, 2900, -500, 100, -0.35, "#55565a")
     for i in range(12):
         w.flat(4300 + i * 280, 4310 + i * 280, 950, 1480, 1, LINE)
     for i, col in ((0, "#2f5c86"), (2, "#d8d6cf"), (3, "#3d6b47"), (7, "#8c8f94"), (9, "#c77b28")):
