@@ -938,7 +938,7 @@ void AHasanCar::BailOut()
 	Jumper->StartCameraFrom(CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
 	Jumper->Tumble(Jump);
 
-	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt(CarVelocity.Size() * 0.036));
+	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt32(CarVelocity.Size() * 0.036));
 }
 
 void AHasanCar::UpdateParking(float DeltaSeconds)
