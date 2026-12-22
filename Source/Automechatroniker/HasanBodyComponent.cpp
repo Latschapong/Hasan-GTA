@@ -2,6 +2,7 @@
 
 #include "HasanBodyComponent.h"
 #include "AutoModel.h"
+#include "HasanCar.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -12,10 +13,6 @@ namespace
 {
 	/** The bone each bone hangs on (-1 = none). Parents always come before their children. */
 	const int32 BoneParents[FHasanPose::NumBones] = { -1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11 };
-
-	/** Distance covered in one full cycle (two steps, cm) at normal stride, so that the foot on the ground stands still. */
-	constexpr float WalkCycleLength = 120.f;
-	constexpr float RunCycleLength = 265.f;
 
 	/** Height of the ankle joint when the foot stands flat on the floor. */
 	constexpr double AnkleHeight = 9.0;
@@ -69,10 +66,29 @@ void FHasanPose::Blend(const FHasanPose& Other, float Alpha)
 	{
 		return;
 	}
+	const float Part = FMath::Min(Alpha, 1.f);
 	for (int32 Bone = 0; Bone < NumBones; ++Bone)
 	{
-		Rotation[Bone] = FQuat::Slerp(Rotation[Bone], Other.Rotation[Bone], FMath::Min(Alpha, 1.f));
+		Rotation[Bone] = FQuat::Slerp(Rotation[Bone], Other.Rotation[Bone], Part);
 	}
+	// A pose without its own height has no say in how high the hips are
+	const float Own = HipDropWeight * (1.f - Part);
+	const float Theirs = Other.HipDropWeight * Part;
+	HipDrop = Own + Theirs > 0.f ? (HipDrop * Own + Other.HipDrop * Theirs) / (Own + Theirs) : 0.f;
+	HipDropWeight = Own + Theirs;
+}
+
+FHasanPose FHasanPose::Mirrored() const
+{
+	FHasanPose Pose = *this;
+	for (int32 Bone = 0; Bone < NumBones; ++Bone)
+	{
+		// UpperArmL.. (3, 4) swap with UpperArmR.. (5, 6), ThighL.. (7, 8, 9) with ThighR.. (10, 11, 12)
+		const int32 Source = Bone < 3 ? Bone : Bone < 7 ? (Bone < 5 ? Bone + 2 : Bone - 2) : (Bone < 10 ? Bone + 3 : Bone - 3);
+		const FQuat& Q = Rotation[Source];
+		Pose.Rotation[Bone] = FQuat(-Q.X, Q.Y, -Q.Z, Q.W);
+	}
+	return Pose;
 }
 
 FHasanPose FHasanPose::Idle(float Time)
@@ -153,72 +169,144 @@ FHasanPose FHasanPose::OutOfBreath(float Time)
 
 namespace
 {
-	/**
-	 * How people really walk and run: joint angles in degrees over one full step cycle (left heel down = 0,
-	 * then every 5 %), following the usual curves from gait studies.
-	 * Hip: + = thigh forward. Knee: + = bent. Ankle: + = toes up.
-	 */
-	constexpr int32 GaitSamples = 20;
-	constexpr float WalkHip[GaitSamples] = { 30, 28, 25, 21, 16, 10.5f, 5, 0, -4.5f, -8, -10, -9.5f, -5, 4, 14, 23, 30, 34, 34, 32 };
-	constexpr float WalkKnee[GaitSamples] = { 5, 12, 18, 19, 16, 12.5f, 9, 6.5f, 5.5f, 7, 11, 20, 36, 52, 61, 60, 49, 31, 14, 4 };
-	constexpr float WalkAnkle[GaitSamples] = { 0, -6, -4, 1, 4, 6, 7.5f, 9, 10, 9.5f, 6, -4, -16, -17, -8, -1, 2, 3, 2, 1 };
-	constexpr float RunHip[GaitSamples] = { 36, 34, 30, 23, 14, 4, -4, -8, -7, -1, 9, 21, 33, 43, 50, 53, 52, 48, 43, 39 };
-	constexpr float RunKnee[GaitSamples] = { 14, 26, 37, 41, 37, 28, 19, 15, 20, 38, 62, 84, 97, 100, 92, 76, 54, 31, 15, 10 };
-	constexpr float RunAnkle[GaitSamples] = { 4, 13, 21, 23, 17, 5, -10, -21, -22, -16, -9, -4, 0, 4, 6, 7, 7, 6, 5, 4 };
+	/** Length of thigh and shin (cm), and the height of the hip joint when he stands. */
+	constexpr float ThighLength = 39.f;
+	constexpr float ShinLength = 40.05f;
+	constexpr float HipHeight = 88.f;
 
-	/** Smooth value of a cycle at T (0..1, goes round). */
-	float GaitCurve(const float (&Table)[GaitSamples], float T)
+	float SmoothRamp(float X)
 	{
-		const float X = (T - FMath::FloorToFloat(T)) * GaitSamples;
-		const int32 Index = FMath::FloorToInt32(X);
-		const float F = X - Index;
-		const float A = Table[(Index + GaitSamples - 1) % GaitSamples];
-		const float B = Table[Index % GaitSamples];
-		const float C = Table[(Index + 1) % GaitSamples];
-		const float D = Table[(Index + 2) % GaitSamples];
-		return B + 0.5f * F * (C - A + F * (2.f * A - 5.f * B + 4.f * C - D + F * (3.f * (B - C) + D - A)));
+		const float T = FMath::Clamp(X, 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	}
+
+	/** Angles of one leg in degrees, seen from the side. Hip and foot against the vertical / the floor, knee: + = bent. */
+	struct FLegAngles
+	{
+		float Hip = 0.f;
+		float Knee = 0.f;
+		float Foot = 0.f;
+	};
+
+	/**
+	 * One leg over a full cycle (T = 0: heel touches down, 0..1). The foot is planned first and the leg follows:
+	 * on the floor it stays exactly where it landed while the body moves over it, rolling from heel to toe.
+	 * Then it swings forward close to the floor and slows down before it lands. That is what makes steps soft.
+	 */
+	FLegAngles FindLeg(float T, float RunAlpha, float CycleLength, float HipZ)
+	{
+		const float OnFloor = FMath::Lerp(0.61f, 0.25f, RunAlpha);
+		const float Strike = FMath::Lerp(17.f * FMath::Min(1.f, CycleLength / 130.f), 7.f, RunAlpha); // toes up when the heel lands
+		const float PushOff = FMath::Lerp(50.f * FMath::Min(1.f, CycleLength / 130.f), 58.f, RunAlpha); // heel up when the toes leave
+		const float Front = FMath::Lerp(0.225f * CycleLength, 28.f, RunAlpha);
+
+		// Where the ankle is while the foot stands on the floor. Pitch: + = toes up
+		auto Stand = [CycleLength, Front](float Time, float Pitch, float& X, float& Z)
+		{
+			const float FlatX = Front - CycleLength * Time;
+			const float Angle = FMath::DegreesToRadians(FMath::Abs(Pitch));
+			if (Pitch > 0.f)
+			{
+				X = FlatX - 9.f + 9.f * FMath::Cos(Angle) - 9.f * FMath::Sin(Angle); // on the heel
+				Z = 9.f * FMath::Cos(Angle) + 9.f * FMath::Sin(Angle);
+			}
+			else
+			{
+				X = FlatX + 14.f - 14.f * FMath::Cos(Angle) + 9.f * FMath::Sin(Angle); // on the ball of the foot
+				Z = 9.f * FMath::Cos(Angle) + 14.f * FMath::Sin(Angle);
+			}
+		};
+
+		FLegAngles Leg;
+		float X = 0.f;
+		float Z = 0.f;
+		if (T < OnFloor)
+		{
+			const float Part = T / OnFloor;
+			Leg.Foot = Strike * (1.f - SmoothRamp(Part / 0.22f)) - PushOff * FMath::Pow(FMath::Clamp((Part - 0.55f) / 0.45f, 0.f, 1.f), 1.7f);
+			Stand(T, Leg.Foot, X, Z);
+		}
+		else
+		{
+			const float Part = (T - OnFloor) / (1.f - OnFloor);
+			float X0 = 0.f;
+			float Z0 = 0.f;
+			float X1 = 0.f;
+			float Z1 = 0.f;
+			Stand(OnFloor, -PushOff, X0, Z0);
+			Stand(0.f, Strike, X1, Z1);
+			Leg.Foot = FMath::Lerp(-PushOff, Strike, SmoothRamp(Part / FMath::Lerp(0.72f, 0.95f, RunAlpha)));
+
+			// Smooth way through the air: starts and ends moving backwards with the floor
+			const float Speed0 = -CycleLength * (1.f - OnFloor) * FMath::Lerp(0.35f, 0.18f, RunAlpha);
+			const float Speed1 = -CycleLength * (1.f - OnFloor) * FMath::Lerp(0.55f, 0.30f, RunAlpha);
+			const float P2 = Part * Part;
+			const float P3 = P2 * Part;
+			X = X0 * (2.f * P3 - 3.f * P2 + 1.f) + Speed0 * (P3 - 2.f * P2 + Part) + X1 * (3.f * P2 - 2.f * P3) + Speed1 * (P3 - P2);
+			// Running: the heel comes up behind him
+			const float Lift = FMath::Lerp(3.2f * FMath::Min(1.f, CycleLength / 110.f), 27.f, RunAlpha);
+			const float Bow = FMath::Sin(UE_PI * FMath::Pow(Part, FMath::Lerp(0.85f, 0.72f, RunAlpha)));
+			Z = FMath::Lerp(Z0, Z1, SmoothRamp(Part)) + Lift * Bow * Bow;
+		}
+
+		// ---- Two bones reach from the hip to the ankle, knee to the front ----
+		const float Down = HipZ - Z;
+		const float Distance = FMath::Clamp(FMath::Sqrt(X * X + Down * Down), 25.f, ThighLength + ShinLength - 0.25f);
+		const float Reach = FMath::RadiansToDegrees(FMath::Atan2(X, Down));
+		const float AtHip = FMath::Acos(FMath::Clamp((ThighLength * ThighLength + Distance * Distance - ShinLength * ShinLength) / (2.f * ThighLength * Distance), -1.f, 1.f));
+		const float AtKnee = FMath::Acos(FMath::Clamp((ThighLength * ThighLength + ShinLength * ShinLength - Distance * Distance) / (2.f * ThighLength * ShinLength), -1.f, 1.f));
+		Leg.Hip = Reach + FMath::RadiansToDegrees(AtHip);
+		Leg.Knee = 180.f - FMath::RadiansToDegrees(AtKnee);
+		return Leg;
 	}
 }
 
-FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float Stride)
+FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength)
 {
 	FHasanPose Pose;
 
 	const float Cycle = StepPhase / UE_TWO_PI;
 	const float Forward = FMath::Cos(StepPhase);                          // + = left leg in front
-	const float Loaded = FMath::Cos(StepPhase - UE_TWO_PI * 0.17f);       // + = left leg carries him
-	const float Bounce = FMath::Cos(2.f * StepPhase - UE_PI * 0.4f);      // twice per cycle: every step
+	const float Loaded = FMath::Cos(StepPhase - UE_TWO_PI * FMath::Lerp(0.28f, 0.13f, RunAlpha)); // + = left leg carries him
+	const float Swing01 = FMath::Lerp(FMath::Clamp(CycleLength / 135.f, 0.35f, 1.1f), 1.f, RunAlpha);
+
+	// Walking he is highest over the standing leg, running lowest: there the knee works like a spring
+	const float HipZ = FMath::Lerp(
+		85.1f - 2.f * FMath::Clamp((CycleLength - 110.f) / 45.f, 0.f, 1.f) + 1.5f * Swing01 * FMath::Cos(2.f * (StepPhase - UE_TWO_PI * 0.31f)) + 1.8f * (1.f - Swing01),
+		80.5f - 3.6f * FMath::Cos(2.f * (StepPhase - UE_TWO_PI * 0.13f)), RunAlpha);
+	Pose.HipDrop = HipHeight - HipZ;
+	Pose.HipDropWeight = 1.f;
 
 	// The hip of the free leg sinks and turns forward with it; the shoulders turn the other way
-	const float HipDrop = FMath::Lerp(4.5f, 5.f, RunAlpha) * Loaded;
-	const float HipTurn = FMath::Lerp(6.f, 8.f, RunAlpha) * Forward * Stride;
-	const float ShoulderTurn = FMath::Lerp(8.f, 14.f, RunAlpha) * Forward * Stride;
-	const float TrunkLean = FMath::Lerp(2.5f, 9.f, RunAlpha) + FMath::Lerp(1.2f, 2.5f, RunAlpha) * Bounce;
-	Pose[EHasanBone::Pelvis] = Turn(HipTurn) * Tip(HipDrop) * Lean(FMath::Lerp(2.f, 6.f, RunAlpha));
-	Pose[EHasanBone::Chest] = Tip(-1.5f * HipDrop) * Turn(-HipTurn - ShoulderTurn) * Lean(TrunkLean);
+	const float HipDip = FMath::Lerp(3.f, 4.f, RunAlpha) * Loaded * Swing01;
+	const float HipTurn = FMath::Lerp(6.f, 8.f, RunAlpha) * Forward * Swing01;
+	const float ShoulderTurn = FMath::Lerp(6.f, 13.f, RunAlpha) * Forward * Swing01;
+	const float PelvisLean = FMath::Lerp(1.5f, 6.f, RunAlpha);
+	const float TrunkLean = FMath::Lerp(2.f, 9.f, RunAlpha) + FMath::Lerp(0.6f, 2.f, RunAlpha) * FMath::Cos(2.f * StepPhase - UE_PI * 0.4f);
+	Pose[EHasanBone::Pelvis] = Turn(HipTurn) * Tip(HipDip) * Lean(PelvisLean);
+	Pose[EHasanBone::Chest] = Tip(-1.4f * HipDip) * Turn(-HipTurn - ShoulderTurn) * Lean(TrunkLean);
 	// The eyes stay level and look where he goes
-	Pose[EHasanBone::Head] = Turn(ShoulderTurn * 0.9f) * Tip(0.5f * HipDrop) * Lean(-0.8f * TrunkLean - FMath::Lerp(0.f, 5.f, RunAlpha));
+	Pose[EHasanBone::Head] = Turn(ShoulderTurn * 0.95f) * Tip(0.4f * HipDip) * Lean(-0.85f * TrunkLean - PelvisLean * 0.5f);
 
 	for (const float Side : { -1.f, 1.f })
 	{
 		const bool bLeft = Side < 0.f;
-		const float T = Cycle + (bLeft ? 0.f : 0.5f);
-
-		const float Hip = FMath::Lerp(GaitCurve(WalkHip, T), GaitCurve(RunHip, T), RunAlpha) * Stride;
-		const float Knee = FMath::Lerp(GaitCurve(WalkKnee, T), GaitCurve(RunKnee, T), RunAlpha) * FMath::Min(1.1f, FMath::Lerp(0.55f, 1.f, Stride));
-		const float Ankle = FMath::Lerp(GaitCurve(WalkAnkle, T), GaitCurve(RunAnkle, T), RunAlpha) * FMath::Min(Stride, 1.f);
+		const float Raw = Cycle + (bLeft ? 0.f : 0.5f);
+		const float T = Raw - FMath::FloorToFloat(Raw);
+		// The tilted hips lift one hip joint and lower the other
+		const FLegAngles Leg = FindLeg(T, RunAlpha, CycleLength, HipZ - Side * 9.8f * FMath::Sin(FMath::DegreesToRadians(HipDip)));
 
 		// Legs hang straight down although the hips tilt and turn; toes point outwards a bit
 		const float ToesOut = Side * FMath::Lerp(8.f, 5.f, RunAlpha);
-		Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR] = Tip(-HipDrop) * Turn(ToesOut - HipTurn * 0.8f) * Swing(Hip + FMath::Lerp(-3.f, 4.f, RunAlpha));
-		Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-Knee);
-		Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(Ankle);
+		Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR] = Lean(-PelvisLean) * Tip(-HipDip) * Turn(ToesOut - HipTurn * 0.85f) * Swing(Leg.Hip);
+		Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-Leg.Knee);
+		Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(Leg.Foot - Leg.Hip + Leg.Knee);
 
 		// The arm swings against its leg, a moment late, and further forward than back. The elbow follows
 		const float Back = FMath::Cos(UE_TWO_PI * (T - 0.04f));
 		const float BackLate = FMath::Cos(UE_TWO_PI * (T - 0.10f));
-		const float Arm = FMath::Lerp(1.f - 17.f * Back, -10.f - 36.f * Back, RunAlpha) * Stride;
-		const float Elbow = FMath::Lerp(20.f - 11.f * BackLate, 84.f - 16.f * BackLate, RunAlpha);
+		const float Arm = FMath::Lerp(1.f - 17.f * Back, -10.f - 36.f * Back, RunAlpha) * Swing01;
+		const float Elbow = FMath::Lerp(18.f - 9.f * BackLate, 84.f - 16.f * BackLate, RunAlpha);
 		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(FMath::Lerp(1.f, 9.f, RunAlpha), Side)
 			* Turn(-Side * FMath::Max(0.f, Arm) * 0.6f) * Swing(Arm);
 		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Turn(-Side * FMath::Lerp(6.f, 16.f, RunAlpha)) * Swing(Elbow);
@@ -276,21 +364,79 @@ FHasanPose FHasanPose::StepIntoCar()
 	return Pose;
 }
 
-FHasanPose FHasanPose::Jump()
+FHasanPose FHasanPose::BeforeJump()
 {
 	FHasanPose Pose;
-	Pose[EHasanBone::Chest] = Lean(8.f);
-	Pose[EHasanBone::Head] = Lean(-6.f);
-	Pose[EHasanBone::ThighL] = Swing(48.f);
-	Pose[EHasanBone::ShinL] = Swing(-70.f);
-	Pose[EHasanBone::ThighR] = Swing(8.f);
-	Pose[EHasanBone::ShinR] = Swing(-38.f);
-	Pose[EHasanBone::FootL] = Swing(-15.f);
-	Pose[EHasanBone::FootR] = Swing(-25.f);
-	Pose[EHasanBone::UpperArmL] = Spread(48.f, -1.f) * Swing(18.f);
-	Pose[EHasanBone::UpperArmR] = Spread(48.f, 1.f) * Swing(18.f);
-	Pose[EHasanBone::ForearmL] = Swing(40.f);
-	Pose[EHasanBone::ForearmR] = Swing(40.f);
+	Pose[EHasanBone::Pelvis] = Lean(22.f);
+	Pose[EHasanBone::Chest] = Lean(16.f);
+	Pose[EHasanBone::Head] = Lean(-20.f);
+	for (const float Side : { -1.f, 1.f })
+	{
+		const bool bLeft = Side < 0.f;
+		Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR] = Turn(Side * 9.f) * Swing(72.f);
+		Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-92.f);
+		Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(42.f);
+		// Arms back, ready to swing up
+		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(8.f, Side) * Swing(-46.f);
+		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(20.f);
+	}
+	return Pose;
+}
+
+namespace
+{
+	/** Legs and arms in the air: degrees forward (thigh, upper arm), bent (knee, elbow), toes up (foot). */
+	struct FAirPose
+	{
+		float PelvisLean, ChestLean, HeadLean;
+		float ThighL, KneeL, FootL;
+		float ThighR, KneeR, FootR;
+		float ArmL, ElbowL, ArmR, ElbowR, ArmsOut;
+	};
+
+	FHasanPose MakeAirPose(const FAirPose& Air)
+	{
+		FHasanPose Pose;
+		Pose[EHasanBone::Pelvis] = Lean(Air.PelvisLean);
+		Pose[EHasanBone::Chest] = Lean(Air.ChestLean);
+		Pose[EHasanBone::Head] = Lean(Air.HeadLean);
+		Pose[EHasanBone::ThighL] = Turn(-7.f) * Swing(Air.ThighL);
+		Pose[EHasanBone::ThighR] = Turn(7.f) * Swing(Air.ThighR);
+		Pose[EHasanBone::ShinL] = Swing(-Air.KneeL);
+		Pose[EHasanBone::ShinR] = Swing(-Air.KneeR);
+		Pose[EHasanBone::FootL] = Swing(Air.FootL);
+		Pose[EHasanBone::FootR] = Swing(Air.FootR);
+		Pose[EHasanBone::UpperArmL] = Spread(Air.ArmsOut, -1.f) * Swing(Air.ArmL);
+		Pose[EHasanBone::UpperArmR] = Spread(Air.ArmsOut, 1.f) * Swing(Air.ArmR);
+		Pose[EHasanBone::ForearmL] = Swing(Air.ElbowL);
+		Pose[EHasanBone::ForearmR] = Swing(Air.ElbowR);
+		return Pose;
+	}
+}
+
+FHasanPose FHasanPose::Jump(float Rising, float RunAlpha)
+{
+	// From standing: pushes off with both legs, arms fly up, draws the knees in, reaches for the floor
+	static const FAirPose StandUp = { 7.f, 2.f, -8.f, 7.f, 10.f, -40.f, 3.f, 8.f, -42.f, 74.f, 42.f, 78.f, 40.f, 12.f };
+	static const FAirPose StandTop = { 12.f, 13.f, -8.f, 62.f, 74.f, -10.f, 52.f, 70.f, -14.f, 46.f, 50.f, 50.f, 48.f, 27.f };
+	static const FAirPose StandDown = { 9.f, 9.f, 12.f, 36.f, 34.f, 2.f, 30.f, 32.f, 0.f, 12.f, 40.f, 16.f, 38.f, 38.f };
+	// From a run: one long step through the air, left leg in front
+	static const FAirPose RunUp = { 9.f, 5.f, -6.f, 74.f, 78.f, 4.f, -20.f, 10.f, -42.f, -40.f, 72.f, 48.f, 86.f, 10.f };
+	static const FAirPose RunTop = { 9.f, 8.f, -4.f, 64.f, 46.f, 2.f, -12.f, 58.f, -26.f, -24.f, 62.f, 32.f, 74.f, 20.f };
+	static const FAirPose RunDown = { 7.f, 9.f, 6.f, 42.f, 20.f, 6.f, 6.f, 62.f, -14.f, -4.f, 52.f, 12.f, 58.f, 30.f };
+
+	const float Up = SmoothRamp((Rising - 0.15f) / 0.75f);
+	const float Down = SmoothRamp((-Rising - 0.05f) / 0.75f);
+	FHasanPose Pose = MakeAirPose(StandTop);
+	Pose.Blend(MakeAirPose(StandUp), Up);
+	Pose.Blend(MakeAirPose(StandDown), Down);
+	if (RunAlpha > 0.f)
+	{
+		FHasanPose Leap = MakeAirPose(RunTop);
+		Leap.Blend(MakeAirPose(RunUp), Up);
+		Leap.Blend(MakeAirPose(RunDown), Down);
+		Pose.Blend(Leap, RunAlpha);
+	}
 	return Pose;
 }
 
@@ -377,6 +523,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Steer = FMath::FInterpTo(Steer, TargetSteer, DeltaTime, 8.f);
 
 	float Speed = 0.f;
+	float ClimbSpeed = 0.f;
 	bool bInAir = false;
 	if (ScriptedSpeed >= 0.f || Seated > 0.f)
 	{
@@ -385,6 +532,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	else if (const ACharacter* Character = Cast<ACharacter>(GetOwner()))
 	{
 		Speed = static_cast<float>(Character->GetVelocity().Size2D());
+		ClimbSpeed = static_cast<float>(Character->GetVelocity().Z);
 		bInAir = Character->GetCharacterMovement() && Character->GetCharacterMovement()->IsFalling();
 	}
 
@@ -400,11 +548,11 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 	FloorGap = FMath::FInterpTo(FloorGap, WantedGap, DeltaTime, 15.f);
 
-	// Speeds in cm/s: standing below 15, a brisk walk is 210, running starts at about 260
+	// Speeds in cm/s: standing below 15, walking is 170, running starts at about 260
 	const bool bScripted = ScriptedSpeed >= 0.f || Seated > 0.f || bTumbling || TumbleAlpha > 0.f;
 	MoveAlpha = FMath::FInterpTo(MoveAlpha, FMath::Clamp((Speed - 15.f) / 60.f, 0.f, 1.f), DeltaTime, Speed > 15.f ? 9.f : 6.f);
+	AirAlpha = FMath::FInterpTo(AirAlpha, bInAir ? 1.f : 0.f, DeltaTime, 18.f);
 	RunAlpha = FMath::FInterpTo(RunAlpha, FMath::Clamp((Speed - 235.f) / 170.f, 0.f, 1.f), DeltaTime, 6.f);
-	AirAlpha = FMath::FInterpTo(AirAlpha, bInAir ? 1.f : 0.f, DeltaTime, 14.f);
 
 	// His weight: he leans into a start, leans back while stopping and into a curve.
 	// Springs let the body swing on a little after the feet have stopped
@@ -424,13 +572,32 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	LastSpeed = Speed;
 	LastYaw = Yaw;
 
-	// Knees give way when he lands
-	if (bWasInAir && !bInAir)
+	// ---- Jumping: which leg goes first, and how far through the jump he is ----
+	if (bInAir)
 	{
-		LandAlpha = 0.75f;
+		if (!bWasInAir)
+		{
+			// The leg that is on its way forward leads
+			bLeftLegLeads = StepPhase > UE_HALF_PI && StepPhase < 3.f * UE_HALF_PI;
+			TakeOffSpeed = FMath::Max(ClimbSpeed, 220.f);
+			JumpRunAlpha = FMath::Clamp((Speed - 90.f) / 160.f, 0.f, 1.f);
+		}
+		Rising = FMath::Clamp(ClimbSpeed / TakeOffSpeed, -1.f, 1.f);
+		FallSpeed = -ClimbSpeed;
+	}
+	else if (bWasInAir)
+	{
+		// The knees catch his weight: a spring that gives way and comes back up. Running on takes less of it
+		LandSpeed = FMath::Clamp(FallSpeed / 330.f, 0.2f, 1.7f) * FMath::Lerp(23.f, 11.f, FMath::Clamp(Speed / 400.f, 0.f, 1.f));
+		StepPhase = bLeftLegLeads ? 0.f : UE_PI; // the front foot is the one that lands
 	}
 	bWasInAir = bInAir;
-	LandAlpha = FMath::FInterpTo(LandAlpha, 0.f, DeltaTime, 6.f);
+	{
+		const float Step = FMath::Min(DeltaTime, 1.f / 30.f);
+		LandSpeed -= (LandAlpha * 110.f + LandSpeed * 17.f) * Step;
+		LandAlpha = FMath::Clamp(LandAlpha + LandSpeed * Step, 0.f, 1.f);
+	}
+	JumpPrep = FMath::FInterpTo(JumpPrep, bInAir ? 0.f : WantedJumpPrep, DeltaTime, 24.f);
 
 	// About five seconds of sprinting and he needs a moment as soon as he stops
 	Tiredness = FMath::Clamp(Tiredness + (RunAlpha > 0.5f ? DeltaTime / 5.f : -DeltaTime / 4.f), 0.f, 1.f);
@@ -446,17 +613,17 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	BreathAlpha = FMath::FInterpTo(BreathAlpha, bPanting ? 1.f : 0.f, DeltaTime, bPanting ? 4.f : 8.f);
 
 	// Steps follow the distance covered, so the feet do not slide. Slow walking means shorter steps
-	const float Stride = FMath::Lerp(FMath::Clamp(0.35f + Speed / 220.f, 0.5f, 1.35f), FMath::Clamp(0.72f + Speed / 1400.f, 0.85f, 1.2f), RunAlpha);
-	const float CycleLength = FMath::Lerp(WalkCycleLength, RunCycleLength, RunAlpha) * Stride;
-	StepPhase = FMath::Fmod(StepPhase + Speed * DeltaTime / CycleLength * UE_TWO_PI, UE_TWO_PI);
+	const float CycleLength = FMath::Lerp(FMath::Clamp(62.f + Speed * 0.55f, 70.f, 158.f), FMath::Clamp(165.f + Speed * 0.27f, 200.f, 335.f), RunAlpha);
+	StepPhase = FMath::Fmod(StepPhase + (bInAir ? 0.f : Speed) * DeltaTime / CycleLength * UE_TWO_PI, UE_TWO_PI);
 
 	FHasanPose Pose = MakeIdlePose(DeltaTime);
 	Pose.Blend(FHasanPose::OutOfBreath(IdleTime), BreathAlpha);
-	Pose.Blend(FHasanPose::Walk(StepPhase, RunAlpha, Stride), MoveAlpha);
+	Pose.Blend(FHasanPose::Walk(StepPhase, RunAlpha, CycleLength), MoveAlpha);
 	if (!bScripted)
 	{
 		// Leaning starts at the ankles: the legs take a part, the belly the rest, and the arms go out for balance
 		const float Brake = FMath::Max(0.f, -LeanAngle);
+		Pose.HipDropWeight *= 1.f - FMath::Clamp(Brake / 5.f, 0.f, 1.f); // bent knees: let the feet find the floor
 		Pose[EHasanBone::Pelvis] = Tip(TipAngle * 0.6f) * Lean(LeanAngle * 0.55f) * Pose[EHasanBone::Pelvis];
 		Pose[EHasanBone::Chest] = Tip(TipAngle * 0.4f) * Lean(LeanAngle * 0.7f) * Pose[EHasanBone::Chest];
 		Pose[EHasanBone::Head] = Tip(-TipAngle * 0.6f) * Lean(-LeanAngle * 0.8f) * Pose[EHasanBone::Head];
@@ -468,21 +635,75 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::UpperArmR] = Spread(1.1f * Brake, 1.f) * Pose[EHasanBone::UpperArmR];
 	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
-	Pose.Blend(FHasanPose::Jump(), AirAlpha);
+	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
+	if (AirAlpha > 0.f)
+	{
+		const FHasanPose InAir = FHasanPose::Jump(Rising, JumpRunAlpha);
+		Pose.Blend(bLeftLegLeads ? InAir : InAir.Mirrored(), AirAlpha);
+	}
 
 	// Getting into the car: stand -> step in -> sit
 	if (Seated > 0.f)
 	{
-		Pose.Blend(FHasanPose::StepIntoCar(), FMath::Clamp(Seated * 2.f, 0.f, 1.f));
+		const FHasanPose StepIn = FHasanPose::StepIntoCar();
+		Pose.Blend(DoorSide > 0.f ? StepIn.Mirrored() : StepIn, FMath::Clamp(Seated * 2.f, 0.f, 1.f));
 		Pose.Blend(FHasanPose::Drive(Steer), FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
+		// Hands on his legs as long as there is no wheel in front of him
+		const float Lap = FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f) * (1.f - HandsOnWheel);
+		for (const float Side : { -1.f, 1.f })
+		{
+			FQuat& UpperArm = Pose[Side < 0.f ? EHasanBone::UpperArmL : EHasanBone::UpperArmR];
+			FQuat& Forearm = Pose[Side < 0.f ? EHasanBone::ForearmL : EHasanBone::ForearmR];
+			UpperArm = FQuat::Slerp(UpperArm, Spread(9.f, Side) * Swing(26.f), Lap);
+			Forearm = FQuat::Slerp(Forearm, Turn(-Side * 14.f) * Swing(44.f), Lap);
+		}
+		// Mind the head: hips first, the shoulders stay outside, then he ducks and follows
+		if (Duck > 0.f)
+		{
+			Pose[EHasanBone::Pelvis] = Tip(DoorSide * 8.f * Duck) * Lean(8.f * Duck) * Pose[EHasanBone::Pelvis];
+			Pose[EHasanBone::Chest] = Tip(DoorSide * 20.f * Duck) * Lean(20.f * Duck) * Pose[EHasanBone::Chest];
+			Pose[EHasanBone::Head] = Tip(DoorSide * -6.f * Duck) * Lean(14.f * Duck) * Pose[EHasanBone::Head];
+		}
+		// Sliding across the seats: knees up over the gear stick, one hand on the other seat
+		if (Slide != 0.f)
+		{
+			const float Amount = FMath::Abs(Slide);
+			const float Way = Slide > 0.f ? 1.f : -1.f;
+			Pose[EHasanBone::Pelvis] = Tip(9.f * Slide) * Pose[EHasanBone::Pelvis];
+			Pose[EHasanBone::Chest] = Tip(-7.f * Slide) * Lean(10.f * Amount) * Pose[EHasanBone::Chest];
+			Pose[EHasanBone::Head] = Turn(22.f * Slide) * Lean(9.f * Amount) * Pose[EHasanBone::Head];
+			for (const float Side : { -1.f, 1.f })
+			{
+				const bool bLeft = Side < 0.f;
+				const float First = Side == Way ? 1.f : 0.55f;
+				FQuat& Thigh = Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR];
+				FQuat& Shin = Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR];
+				Thigh = Swing(20.f * Amount * First) * Thigh;
+				Shin = Swing(-52.f * Amount * First) * Shin;
+			}
+			FQuat& Arm = Pose[Way > 0.f ? EHasanBone::UpperArmR : EHasanBone::UpperArmL];
+			Arm = FQuat::Slerp(Arm, Spread(34.f, Way) * Swing(-12.f), Amount);
+		}
 	}
-	// Left hand on the door
-	if (Reach > 0.f)
+	// Reaching for the door handle: knees and back bend, the arm follows in ApplyPose
+	if (Reach > 0.f && Seated <= 0.f)
 	{
-		FQuat& UpperArm = Pose[EHasanBone::UpperArmL];
-		FQuat& Forearm = Pose[EHasanBone::ForearmL];
-		UpperArm = FQuat::Slerp(UpperArm, Turn(-28.f) * Swing(58.f), Reach);
-		Forearm = FQuat::Slerp(Forearm, Swing(18.f), Reach);
+		const float Bend = Reach * (1.f - MoveAlpha);
+		Pose[EHasanBone::Pelvis] = Lean(8.f * Bend) * Pose[EHasanBone::Pelvis];
+		Pose[EHasanBone::Chest] = Lean(10.f * Bend) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Lean(6.f * Bend) * Turn(DoorSide * 14.f * Bend) * Pose[EHasanBone::Head];
+		for (const EHasanBone Thigh : { EHasanBone::ThighL, EHasanBone::ThighR })
+		{
+			Pose[Thigh] = Swing(30.f * Bend) * Pose[Thigh];
+		}
+		for (const EHasanBone Shin : { EHasanBone::ShinL, EHasanBone::ShinR })
+		{
+			Pose[Shin] = Swing(-44.f * Bend) * Pose[Shin];
+		}
+		for (const EHasanBone Foot : { EHasanBone::FootL, EHasanBone::FootR })
+		{
+			Pose[Foot] = Swing(22.f * Bend) * Pose[Foot];
+		}
 	}
 
 	// ---- Rolling over the road after a jump from a moving car ----
@@ -503,6 +724,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		{
 			TumbleAngle = 0.f;
 			LandAlpha = 1.f;
+			LandSpeed = 0.f;
 			TumbleAlpha = FMath::FInterpTo(TumbleAlpha, 0.f, DeltaTime, 4.f);
 			TumbleAlpha = TumbleAlpha < 0.02f ? 0.f : TumbleAlpha;
 		}
@@ -521,11 +743,133 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 
 
-	// The body moves over the leg that carries him, and running has a moment with both feet in the air
-	const float Onto = -FMath::Cos(StepPhase - UE_TWO_PI * 0.17f) * FMath::Lerp(2.6f, 1.6f, RunAlpha) * MoveAlpha;
-	const float Flight = FMath::Square(FMath::Max(0.f, FMath::Cos(2.f * StepPhase - UE_TWO_PI * 0.88f))) * 6.f * RunAlpha * MoveAlpha;
+	// The body moves over the leg that carries him
+	const float Onto = -FMath::Cos(StepPhase - UE_TWO_PI * FMath::Lerp(0.28f, 0.13f, RunAlpha)) * FMath::Lerp(2.4f, 1.4f, RunAlpha) * MoveAlpha;
 	const float OnFeet = (1.f - AirAlpha) * (1.f - FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
-	ApplyPose(Pose, OnFeet, FVector(0.f, Onto, Flight) * OnFeet);
+	ApplyPose(Pose, OnFeet, FVector(0.f, Onto, 0.f) * OnFeet);
+}
+
+void UHasanBodyComponent::SetHandTarget(const USceneComponent* Thing, const FVector& PlaceOnIt)
+{
+	HandThing = Thing;
+	HandPlace = PlaceOnIt;
+}
+
+void UHasanBodyComponent::ResetCarPose()
+{
+	Seated = 0.f;
+	Reach = 0.f;
+	Duck = 0.f;
+	Slide = 0.f;
+	HandsOnWheel = 1.f;
+	ScriptedSpeed = -1.f;
+	HandThing = nullptr;
+	Car = nullptr;
+}
+
+void UHasanBodyComponent::StepOverSill(FQuat* BoneRotation, FVector* BonePosition) const
+{
+	const FTransform& Body = GetComponentTransform();
+	const FTransform& CarPlace = Car->GetComponentTransform();
+	for (const EHasanBone Leg : { EHasanBone::ThighL, EHasanBone::ThighR })
+	{
+		const int32 Thigh = static_cast<int32>(Leg);
+		const int32 Shin = Thigh + 1;
+		const int32 Foot = Thigh + 2;
+
+		// ---- How far is the shoe below what it should stand on? ----
+		double Lift = 0.0;
+		for (const FVector& Sole : { SoleHeel, SoleBall, SoleTip })
+		{
+			const FVector InCar = CarPlace.InverseTransformPosition(Body.TransformPosition(BonePosition[Foot] + BoneRotation[Foot].RotateVector(Sole)));
+			// Road outside, floor inside, and in between the foot goes up over the sill
+			const double Inside = FMath::Clamp((HasanCarShape::SillSide + 16.0 - FMath::Abs(InCar.Y)) / 14.0, 0.0, 1.0);
+			Lift = FMath::Max(Lift, HasanCarShape::GroundHeight + HasanCarShape::FloorHeight * Inside - InCar.Z);
+		}
+		if (Lift <= 0.0)
+		{
+			continue;
+		}
+
+		// ---- Same place, but higher: the knee bends further in the direction it already points ----
+		const FVector Hip = BonePosition[Thigh];
+		const FVector ToAnkle = BonePosition[Foot] + FVector(0.0, 0.0, Lift) - Hip;
+		const FVector ThighNow = BonePosition[Shin] - Hip;
+		const FVector ShinNow = BonePosition[Foot] - BonePosition[Shin];
+		const double ThighLong = ThighNow.Size();
+		const double ShinLong = ShinNow.Size();
+		const FVector Way = ToAnkle.GetSafeNormal();
+		const double Distance = FMath::Clamp(ToAnkle.Size(), 16.0, ThighLong + ShinLong - 0.2);
+		const FVector Forward = ThighNow + FVector(12.0, 0.0, 0.0);
+		const FVector KneeSide = (Forward - Way * FVector::DotProduct(Forward, Way)).GetSafeNormal();
+		const double Along = (ThighLong * ThighLong + Distance * Distance - ShinLong * ShinLong) / (2.0 * Distance);
+		const FVector ToKnee = Way * Along + KneeSide * FMath::Sqrt(FMath::Max(0.0, ThighLong * ThighLong - Along * Along));
+
+		BoneRotation[Thigh] = FQuat::FindBetweenNormals(ThighNow.GetSafeNormal(), ToKnee.GetSafeNormal()) * BoneRotation[Thigh];
+		BoneRotation[Shin] = FQuat::FindBetweenNormals(ShinNow.GetSafeNormal(), (Way * Distance - ToKnee).GetSafeNormal()) * BoneRotation[Shin];
+		BonePosition[Shin] = Hip + ToKnee;
+		BonePosition[Foot] = Hip + Way * Distance;
+	}
+}
+
+void UHasanBodyComponent::ReachForTarget(FQuat* BoneRotation, FVector* BonePosition) const
+{
+	const bool bRightHand = DoorSide > 0.f;
+	const int32 Chest = static_cast<int32>(EHasanBone::Chest);
+	const int32 Upper = static_cast<int32>(bRightHand ? EHasanBone::UpperArmR : EHasanBone::UpperArmL);
+	const int32 Fore = Upper + 1;
+
+	// Shoulder -> elbow -> palm in the model as it was drawn
+	const FVector UpperRest = FVector(AutoData_Hasan::Joints[Fore]) - FVector(AutoData_Hasan::Joints[Upper]);
+	const FVector ForeRest(5.5, DoorSide * 5.0, -32.0);
+	const double UpperLength = UpperRest.Size();
+	const double ForeLength = ForeRest.Size();
+	const double ArmLength = (UpperLength + ForeLength) * 0.985;
+
+	const FVector Target = GetComponentTransform().InverseTransformPosition(HandThing->GetComponentTransform().TransformPosition(HandPlace));
+
+	// ---- Too far away for the arm: the back helps ----
+	double BackLeft = FMath::DegreesToRadians(34.0) * Reach;
+	for (int32 Try = 0; Try < 3 && BackLeft > 0.001; ++Try)
+	{
+		const FVector ToTarget = Target - BonePosition[Upper];
+		const double Missing = ToTarget.Size() - ArmLength * 0.95;
+		const FVector Back = BonePosition[Upper] - BonePosition[Chest];
+		const FVector Axis = FVector::CrossProduct(Back, ToTarget).GetSafeNormal();
+		if (Missing <= 0.0 || Axis.IsNearlyZero())
+		{
+			break;
+		}
+		const double Angle = FMath::Min(Missing / Back.Size() * 1.2, BackLeft) * (Try == 0 ? Reach : 1.0);
+		BackLeft -= Angle;
+		const FQuat Bend(Axis, Angle);
+		BoneRotation[Chest] = Bend * BoneRotation[Chest];
+		// Chest = 1, then head and both arms
+		for (int32 Bone = Chest + 1; Bone <= static_cast<int32>(EHasanBone::ForearmR); ++Bone)
+		{
+			BoneRotation[Bone] = Bend * BoneRotation[Bone];
+			BonePosition[Bone] = BonePosition[Chest] + Bend.RotateVector(BonePosition[Bone] - BonePosition[Chest]);
+		}
+	}
+
+	// ---- Two bones from the shoulder to the target, the elbow hangs down and out ----
+	const FVector ToTarget = Target - BonePosition[Upper];
+	const FVector Way = ToTarget.GetSafeNormal();
+	const double Distance = FMath::Clamp(ToTarget.Size(), FMath::Abs(ForeLength - UpperLength) + 4.0, ArmLength);
+	const FVector Hang = FVector(-0.25, DoorSide * 0.45, -1.0);
+	const FVector ElbowSide = (Hang - Way * FVector::DotProduct(Hang, Way)).GetSafeNormal();
+	const double Along = (UpperLength * UpperLength + Distance * Distance - ForeLength * ForeLength) / (2.0 * Distance);
+	const double Out = FMath::Sqrt(FMath::Max(0.0, UpperLength * UpperLength - Along * Along));
+	const FVector ToElbow = Way * Along + ElbowSide * Out;
+	const FVector ToHand = Way * Distance - ToElbow;
+
+	auto Aim = [](const FQuat& Now, const FVector& Rest, const FVector& Wanted)
+	{
+		return FQuat::FindBetweenNormals(Now.RotateVector(Rest).GetSafeNormal(), Wanted.GetSafeNormal()) * Now;
+	};
+	BoneRotation[Upper] = FQuat::Slerp(BoneRotation[Upper], Aim(BoneRotation[Upper], UpperRest, ToElbow), Reach);
+	BoneRotation[Fore] = FQuat::Slerp(BoneRotation[Fore], Aim(BoneRotation[Fore], ForeRest, ToHand), Reach);
+	BonePosition[Fore] = BonePosition[Upper] + BoneRotation[Upper].RotateVector(UpperRest);
 }
 
 void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset)
@@ -566,7 +910,9 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			LowestSole = FMath::Min(LowestSole, BonePosition[Bone].Z + BoneRotation[Bone].RotateVector(Sole).Z);
 		}
 	}
-	FVector Drop = Offset - FVector(0.0, 0.0, LowestSole * GroundAlpha);
+	// Walking and running know how high the hips are (both feet may be in the air). Never below the floor, though
+	const double OwnDrop = FMath::Max(-static_cast<double>(Pose.HipDrop), -LowestSole);
+	FVector Drop = Offset + FVector(0.0, 0.0, FMath::Lerp(-LowestSole, OwnDrop, static_cast<double>(Pose.HipDropWeight)) * GroundAlpha);
 	if (Offset.Z != 0.0)
 	{
 		Drop.Z += FMath::Max(0.0, -LowestSole - Drop.Z); // feet never dip into the road while rolling
@@ -578,10 +924,13 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 		for (const EHasanBone Foot : { EHasanBone::FootL, EHasanBone::FootR })
 		{
 			const int32 Bone = static_cast<int32>(Foot);
-			const double Dip = -(BonePosition[Bone].Z + Drop.Z + BoneRotation[Bone].RotateVector(SoleTip).Z);
-			if (Dip > 0.0)
+			for (int32 Try = 0; Try < 3; ++Try)
 			{
-				BoneRotation[Bone] = BoneRotation[Bone] * Swing(FMath::Min(60.f * static_cast<float>(Dip) / 17.f, 45.f) * GroundAlpha);
+				const double Dip = -(BonePosition[Bone].Z + Drop.Z + BoneRotation[Bone].RotateVector(SoleTip).Z);
+				if (Dip > 0.0)
+				{
+					BoneRotation[Bone] = BoneRotation[Bone] * Swing(FMath::Min(60.f * static_cast<float>(Dip) / 17.f, 45.f) * GroundAlpha);
+				}
 			}
 		}
 	}
@@ -589,6 +938,14 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	for (FVector& Position : BonePosition)
 	{
 		Position += Drop;
+	}
+	if (Seated > 0.f && Car.IsValid())
+	{
+		StepOverSill(BoneRotation, BonePosition);
+	}
+	if (Reach > 0.f && HandThing.IsValid())
+	{
+		ReachForTarget(BoneRotation, BonePosition);
 	}
 
 	// ---- Skin: every vertex follows up to two bones ----

@@ -82,14 +82,14 @@ public:
 
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
-	float WalkSpeed = 210.f;
+	float WalkSpeed = 170.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float SprintSpeed = 610.f;
 
-	// Hasan is not an athlete
+	// Hasan is not an athlete: about half a metre high
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
-	float JumpHeightVelocity = 420.f;
+	float JumpHeightVelocity = 335.f;
 
 	/** How close (cm) Hasan must be to a car to get in */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
@@ -118,6 +118,8 @@ private:
 	bool bSprinting = false;
 	bool bTumbling = false;
 	float TumbleTime = 0.f;
+	/** Seconds until his feet leave the ground, negative = no jump. */
+	float JumpCountdown = -1.f;
 	bool bCameraReturning = false;
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

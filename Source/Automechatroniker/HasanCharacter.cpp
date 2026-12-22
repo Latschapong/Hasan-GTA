@@ -54,6 +54,7 @@ AHasanCharacter::AHasanCharacter()
 	MoveComp->RotationRate = FRotator(0.f, 460.f, 0.f);
 	MoveComp->MaxWalkSpeed = WalkSpeed;
 	MoveComp->JumpZVelocity = JumpHeightVelocity;
+	MoveComp->GravityScale = 1.1f;
 	MoveComp->AirControl = 0.25f;
 	MoveComp->BrakingDecelerationWalking = NormalBraking;
 	MoveComp->GroundFriction = NormalFriction;
@@ -241,7 +242,6 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	if (JumpAction)
 	{
 		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AHasanCharacter::StartJump);
-		Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	}
 	if (SprintAction)
 	{
@@ -290,9 +290,11 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 
 void AHasanCharacter::StartJump()
 {
-	if (!bTumbling)
+	if (!bTumbling && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
 	{
-		Jump();
+		// Bend the knees first. Short, so the button still feels direct, and shorter in a run
+		JumpCountdown = GetVelocity().Size2D() > 260.0 ? 0.05f : 0.12f;
+		Body->SetAboutToJump(true);
 	}
 }
 
@@ -323,6 +325,19 @@ void AHasanCharacter::StartCameraFrom(float ArmLength, float Rise, float FieldOf
 void AHasanCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (JumpCountdown >= 0.f)
+	{
+		JumpCountdown -= DeltaSeconds;
+		if (JumpCountdown < 0.f)
+		{
+			Body->SetAboutToJump(false);
+			if (!bTumbling && GetCharacterMovement()->IsMovingOnGround())
+			{
+				Jump();
+			}
+		}
+	}
 
 	if (bTumbling)
 	{

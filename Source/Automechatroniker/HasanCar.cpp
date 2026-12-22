@@ -88,10 +88,15 @@ AHasanCar::AHasanCar()
 	BodyMesh->SetupAttachment(Chassis);
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	DoorMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DoorMesh"));
-	DoorMesh->SetupAttachment(Chassis);
-	DoorMesh->SetRelativeLocation(HasanCarShape::DoorHinge);
-	DoorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	static const TCHAR* DoorNames[] = { TEXT("DoorLeft"), TEXT("DoorRight") };
+	for (int32 Door = 0; Door < 2; ++Door)
+	{
+		UProceduralMeshComponent* DoorMesh = CreateDefaultSubobject<UProceduralMeshComponent>(DoorNames[Door]);
+		DoorMesh->SetupAttachment(Chassis);
+		DoorMesh->SetRelativeLocation(HasanCarShape::DoorHinges[Door]);
+		DoorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		DoorMeshes.Add(DoorMesh);
+	}
 
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
 
@@ -154,9 +159,12 @@ void AHasanCar::BeginPlay()
 	// Build the model and paint it
 	AutoModels::Build(BodyMesh, AutoModels::CarBody());
 	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
-	AutoModels::Build(DoorMesh, AutoModels::CarDoor());
-	AutoModels::Paint(DoorMesh, AutoModels::CarDoor().PaintSection, BodyColor);
-	Damage->Setup(BodyMesh, DoorMesh, HasanCarShape::DoorHinge);
+	for (int32 Door = 0; Door < 2; ++Door)
+	{
+		AutoModels::Build(DoorMeshes[Door], AutoModels::CarDoor(Door));
+		AutoModels::Paint(DoorMeshes[Door], AutoModels::CarDoor(Door).PaintSection, BodyColor);
+	}
+	Damage->Setup(BodyMesh, DoorMeshes[0], DoorMeshes[1]);
 	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
@@ -182,17 +190,17 @@ void AHasanCar::Tick(float DeltaSeconds)
 	UpdateCamera(DeltaSeconds);
 
 	// After a jump the door falls shut by itself, and in the end the car stops
-	if (!Driver)
+	for (int32 Door = 0; Door < 2; ++Door)
 	{
-		if (DoorAngle > 0.f)
+		if (DoorAngles[Door] > 0.f && (!Driver || Door != GetDoor()))
 		{
-			SetDoorAngle(DoorAngle < 1.f ? 0.f : FMath::FInterpTo(DoorAngle, 0.f, DeltaSeconds, 2.5f));
+			SetDoorAngle(Door, DoorAngles[Door] < 1.f ? 0.f : FMath::FInterpTo(DoorAngles[Door], 0.f, DeltaSeconds, 2.5f));
 		}
-		if (bRollingOn && FMath::Abs(GetSpeedKmh()) < 3.f)
-		{
-			bRollingOn = false;
-			bHandbrake = true;
-		}
+	}
+	if (!Driver && bRollingOn && FMath::Abs(GetSpeedKmh()) < 3.f)
+	{
+		bRollingOn = false;
+		bHandbrake = true;
 	}
 
 	if (Driver && Driver->Body)
@@ -370,7 +378,10 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	BodyLift = FMath::Max(FMath::Min(NeededLift, 24.f), FMath::FInterpTo(BodyLift, 0.f, DeltaSeconds, 7.f));
 	const FVector Lift = BodyTransform.InverseTransformVectorNoScale(FVector(0.f, 0.f, BodyLift));
 	BodyMesh->SetRelativeLocation(Lift);
-	DoorMesh->SetRelativeLocation(HasanCarShape::DoorHinge + Lift);
+	for (int32 Door = 0; Door < DoorMeshes.Num(); ++Door)
+	{
+		DoorMeshes[Door]->SetRelativeLocation(HasanCarShape::DoorHinges[Door] + Lift);
+	}
 	for (int32 WheelIndex = 0; WheelIndex < WheelHubs.Num(); ++WheelIndex)
 	{
 		const bool bFront = WheelIndex < 2;
@@ -886,7 +897,10 @@ void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
 {
 	BodyColor = NewColor;
 	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
-	AutoModels::Paint(DoorMesh, AutoModels::CarDoor().PaintSection, BodyColor);
+	for (int32 Door = 0; Door < DoorMeshes.Num(); ++Door)
+	{
+		AutoModels::Paint(DoorMeshes[Door], AutoModels::CarDoor(Door).PaintSection, BodyColor);
+	}
 }
 
 void AHasanCar::HandbrakeOn()
@@ -913,14 +927,20 @@ void AHasanCar::ClearInputs()
 namespace
 {
 	/** Seconds per step */
-	constexpr float OpenOutsideTime = 0.65f;
-	constexpr float SitDownTime = 0.95f;
-	constexpr float CloseInsideTime = 0.5f;
-	constexpr float OpenInsideTime = 0.45f;
-	constexpr float StandUpTime = 0.9f;
-	constexpr float CloseOutsideTime = 0.55f;
+	constexpr float OpenOutsideTime = 0.95f;
+	constexpr float SitDownTime = 1.05f;
+	constexpr float CloseInsideTime = 0.65f;
+	constexpr float SlideTime = 0.95f;
+	constexpr float OpenInsideTime = 0.5f;
+	constexpr float StandUpTime = 1.05f;
+	constexpr float CloseOutsideTime = 0.8f;
 	constexpr float JumpOutTime = 0.28f;
 	constexpr float WalkToDoorSpeed = 330.f;
+
+	/** Places for his hand on the left door, measured from its hinges on the road: handle, top of the back edge, arm rest inside */
+	const FVector DoorHandle(-92.0, -5.5, 77.0);
+	const FVector DoorEdge(-101.0, -2.0, 86.0);
+	const FVector DoorArmRest(-37.0, 12.0, 66.0);
 
 	/** Height of Hasan's middle when he stands next to the car, measured from the middle of the car */
 	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
@@ -942,10 +962,24 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 	ClearInputs();
 	bHandbrake = true;
 
-	// ---- Find the way to the door. In car space: +X forward, +Y right, the door is on the left ----
+	// ---- The nearer door, unless there is a wall ----
 	const FVector Local = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
-	WalkPosition = FVector2D(Local.X, Local.Y);
-	WalkYaw = static_cast<float>(FRotator::NormalizeAxis(Driver->GetActorRotation().Yaw - GetActorRotation().Yaw));
+	DoorSide = Local.Y > 0.0 ? 1.f : -1.f;
+	if (!IsDoorFree(DoorSide, Driver) && IsDoorFree(-DoorSide, Driver))
+	{
+		DoorSide = -DoorSide;
+	}
+	if (Driver->Body)
+	{
+		Driver->Body->SetCar(Chassis);
+		Driver->Body->SetDoorSide(DoorSide);
+		Driver->Body->SetHandsOnWheel(DoorSide < 0.f ? 1.f : 0.f);
+	}
+
+	// ---- Find the way there. In car space: +X forward, +Y right. Planned for the left door and mirrored for the right one ----
+	const double Mirror = -DoorSide;
+	WalkPosition = FVector2D(Local.X, Local.Y * Mirror);
+	WalkYaw = static_cast<float>(FRotator::NormalizeAxis(Driver->GetActorRotation().Yaw - GetActorRotation().Yaw) * Mirror);
 
 	WalkPath.Reset();
 	const double Beside = DoorStandOffset.Y;  // left side of the car
@@ -968,11 +1002,26 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 	StartDoorAction(EDoorAction::WalkToDoor);
 }
 
+bool AHasanCar::IsDoorFree(float Side, const AActor* Hasan) const
+{
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarDoor), /*bTraceComplex*/ false, this);
+	TraceParams.AddIgnoredActor(Hasan);
+	FHitResult Hit;
+	const FTransform Car = GetActorTransform();
+	const FVector Beside(DoorStandOffset.X, Side * (FMath::Abs(DoorStandOffset.Y) + 30.0), 20.0);
+	return !GetWorld()->LineTraceSingleByChannel(Hit, Car.TransformPosition(FVector(DoorStandOffset.X, 0.0, 20.0)), Car.TransformPosition(Beside), ECC_Visibility, TraceParams);
+}
+
 void AHasanCar::ExitCar()
 {
 	if (!CanDrive() || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
+	}
+	DoorSide = -1.f; // he always gets out where he sits
+	if (Driver->Body)
+	{
+		Driver->Body->SetDoorSide(DoorSide);
 	}
 	if (FMath::Abs(GetSpeedKmh()) > MaxExitSpeedKmh)
 	{
@@ -1036,10 +1085,13 @@ void AHasanCar::StartDoorAction(EDoorAction NewAction)
 		break;
 
 	case EDoorAction::None:
-		SetDoorAngle(0.f);
+		SetDoorAngle(GetDoor(), 0.f);
 		if (Driver->Body)
 		{
 			Driver->Body->SetReach(0.f);
+			Driver->Body->SetDuck(0.f);
+			Driver->Body->SetSlide(0.f);
+			Driver->Body->SetHandsOnWheel(1.f);
 		}
 		break;
 
@@ -1059,16 +1111,21 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	UHasanBodyComponent* Body = Driver->Body;
 	const FVector2D Seat(SeatOffset.X, SeatOffset.Y);
 	// On the way in he passes the open door just beside the seat
-	const FVector2D Sill(-26.0, -98.0);
+	const FVector2D Sill(-30.0, -100.0);
+	const int32 Door = GetDoor();
 
-	// Halfway = 0.5: beside the seat with one leg in. 0 = standing, 1 = sitting
-	auto PlaceBetween = [this, Body, &Seat, &Sill](float Progress)
+	// Halfway = 0.5: beside the seat with one leg in. 0 = standing, 1 = sitting.
+	// The hips go in first and low, then the head follows under the edge of the roof
+	auto PlaceBetween = [this, Body, &Seat, &Sill](float Progress, const FVector2D& Stand, float StandYaw)
 	{
-		const float First = Ease(Progress * 2.f);
-		const float Second = Ease(Progress * 2.f - 1.f);
-		const FVector2D Position = FMath::Lerp(FMath::Lerp(DoorStandOffset, Sill, First), Seat, Second);
-		PlaceDriver(Position, FMath::Lerp(StandHeight, static_cast<float>(SeatOffset.Z), Second), FMath::Lerp(90.f, 12.f, First) * (1.f - Second));
-		Body->SetSeated(0.5f * First + 0.5f * Second);
+		const float First = Ease(Progress / 0.42f);
+		const float Inside = Progress / 0.58f - 0.42f / 0.58f;
+		const float Down = Ease(Inside / 0.62f);
+		const float Over = Ease((Inside - 0.06f) / 0.8f);
+		const FVector2D Position = FMath::Lerp(FMath::Lerp(Stand, Sill, First), Seat, Over);
+		PlaceDriver(Position, FMath::Lerp(StandHeight, static_cast<float>(SeatOffset.Z), Down), FMath::Lerp(StandYaw, 14.f, First) * (1.f - Ease(Inside)));
+		Body->SetSeated(0.5f * First + 0.5f * Down);
+		Body->SetDuck(Ease((Progress - 0.18f) / 0.3f) * (1.f - Ease((Inside - 0.62f) / 0.38f)));
 	};
 
 	switch (DoorAction)
@@ -1107,11 +1164,12 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::OpenFromOutside:
 	{
 		const float Progress = DoorTime / OpenOutsideTime;
-		// Turns to the door, grabs the handle, pulls
-		WalkYaw += static_cast<float>(FRotator::NormalizeAxis(90.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
-		PlaceDriver(DoorStandOffset, StandHeight, WalkYaw);
-		Body->SetReach(Ease(Progress * 3.f));
-		SetDoorAngle(DoorOpenAngle * Ease(Progress * 1.5f - 0.5f));
+		// Turns to the door, grabs the handle, pulls. Once it swings, it opens the rest of the way by itself
+		WalkYaw += static_cast<float>(FRotator::NormalizeAxis(84.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
+		const float Pull = Ease((Progress - 0.32f) / 0.68f);
+		PlaceDriver(DoorStandOffset - FVector2D(4.0, 5.0) * FMath::Sin(Pull * UE_PI), StandHeight, WalkYaw - 16.f * FMath::Sin(Pull * UE_PI));
+		HoldDoor(DoorHandle, Ease(Progress / 0.3f) * (1.f - Ease((Progress - 0.68f) / 0.24f)));
+		SetDoorAngle(Door, DoorOpenAngle * Pull);
 		if (Progress >= 1.f)
 		{
 			StartDoorAction(EDoorAction::SitDown);
@@ -1122,8 +1180,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::SitDown:
 	{
 		const float Progress = DoorTime / SitDownTime;
-		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f));
-		Body->SetReach(1.f - Ease(Progress * 2.f));
+		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f), DoorStandOffset, 84.f);
 		if (Progress >= 1.f)
 		{
 			StartDoorAction(EDoorAction::CloseFromInside);
@@ -1134,10 +1191,16 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::CloseFromInside:
 	{
 		const float Progress = DoorTime / CloseInsideTime;
-		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
-		SetDoorAngle(DoorOpenAngle * (1.f - Ease(Progress * 1.4f - 0.4f)));
+		// Leans out, pulls the door shut by its arm rest
+		HoldDoor(DoorArmRest, Ease(Progress / 0.32f) * (1.f - Ease((Progress - 0.86f) / 0.14f)));
+		SetDoorAngle(Door, DoorOpenAngle * (1.f - Ease((Progress - 0.28f) / 0.6f)));
 		if (Progress >= 1.f)
 		{
+			if (DoorSide > 0.f)
+			{
+				StartDoorAction(EDoorAction::SlideAcross);
+				break;
+			}
 			bHandbrake = false;
 			StartDoorAction(EDoorAction::None);
 			UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
@@ -1145,11 +1208,30 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		break;
 	}
 
+	case EDoorAction::SlideAcross:
+	{
+		// From the passenger seat over the gear stick to the wheel
+		const float Progress = FMath::Clamp(DoorTime / SlideTime, 0.f, 1.f);
+		const float Over = Ease(Progress);
+		const float Busy = FMath::Sin(Progress * UE_PI);
+		PlaceDriver(FVector2D(Seat.X - 5.0 * Busy, FMath::Lerp(Seat.Y, -Seat.Y, Over)), static_cast<float>(SeatOffset.Z) + 6.f * Busy, 0.f);
+		Body->SetReach(0.f);
+		Body->SetSlide(-FMath::Min(1.f, 1.3f * Busy));
+		Body->SetHandsOnWheel(Ease((Progress - 0.55f) / 0.45f));
+		if (Progress >= 1.f)
+		{
+			bHandbrake = false;
+			StartDoorAction(EDoorAction::None);
+			UE_LOG(LogAuto, Log, TEXT("Hasan got into %s from the passenger side"), *GetName());
+		}
+		break;
+	}
+
 	case EDoorAction::OpenFromInside:
 	{
 		const float Progress = DoorTime / OpenInsideTime;
-		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
-		SetDoorAngle(DoorOpenAngle * Ease(Progress));
+		HoldDoor(DoorArmRest, Ease(Progress / 0.3f) * (1.f - Ease((Progress - 0.75f) / 0.25f)));
+		SetDoorAngle(Door, DoorOpenAngle * Ease((Progress - 0.2f) / 0.8f));
 		// Wait until the car stands still
 		if (Progress >= 1.f && FMath::Abs(GetSpeedKmh()) < 2.f)
 		{
@@ -1161,10 +1243,9 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::StandUp:
 	{
 		const float Progress = DoorTime / StandUpTime;
-		PlaceBetween(1.f - FMath::Clamp(Progress, 0.f, 1.f));
+		PlaceBetween(1.f - FMath::Clamp(Progress, 0.f, 1.f), DoorCloseOffset, 0.f);
 		if (Progress >= 1.f)
 		{
-			WalkYaw = 90.f;
 			StartDoorAction(EDoorAction::CloseFromOutside);
 		}
 		break;
@@ -1173,9 +1254,11 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::CloseFromOutside:
 	{
 		const float Progress = DoorTime / CloseOutsideTime;
-		PlaceDriver(DoorStandOffset, StandHeight, 90.f);
-		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
-		SetDoorAngle(DoorOpenAngle * (1.f - Ease(Progress * 1.3f)));
+		// Hand on the edge, a good push, and he turns with the door
+		const float Push = Ease((Progress - 0.25f) / 0.6f);
+		PlaceDriver(DoorCloseOffset, StandHeight, 75.f * Push);
+		HoldDoor(DoorEdge, Ease(Progress / 0.28f) * (1.f - Ease((Progress - 0.62f) / 0.3f)));
+		SetDoorAngle(Door, DoorOpenAngle * (1.f - Push));
 		if (Progress >= 1.f)
 		{
 			ReleaseDriver();
@@ -1187,9 +1270,10 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	{
 		const float Progress = DoorTime / JumpOutTime;
 		const float Out = Ease(Progress);
-		SetDoorAngle(DoorOpenAngle * Ease(Progress * 1.6f));
+		SetDoorAngle(Door, DoorOpenAngle * Ease(Progress * 1.6f));
 		PlaceDriver(FMath::Lerp(Seat, Sill, Out), FMath::Lerp(static_cast<float>(SeatOffset.Z), StandHeight - 15.f, Out), -35.f * Out);
 		Body->SetSeated(1.f - 0.5f * Out);
+		Body->SetDuck(FMath::Sin(Out * UE_PI));
 		if (Progress >= 1.f)
 		{
 			BailOut();
@@ -1204,15 +1288,21 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 
 void AHasanCar::PlaceDriver(const FVector2D& Position, float Height, float Yaw)
 {
-	Driver->SetActorRelativeLocation(FVector(Position.X, Position.Y, Height));
-	Driver->SetActorRelativeRotation(FRotator(0.f, Yaw, 0.f));
+	Driver->SetActorRelativeLocation(FVector(Position.X, Position.Y * -DoorSide, Height));
+	Driver->SetActorRelativeRotation(FRotator(0.f, Yaw * -DoorSide, 0.f));
 }
 
-void AHasanCar::SetDoorAngle(float Degrees)
+void AHasanCar::HoldDoor(const FVector& Place, float Reach)
 {
-	// The door hangs on its front edge: turning to the right (+yaw) swings its back edge out to the left
-	DoorAngle = Degrees;
-	DoorMesh->SetRelativeRotation(FRotator(0.f, Degrees, 0.f));
+	Driver->Body->SetHandTarget(DoorMeshes[GetDoor()], FVector(Place.X, Place.Y * -DoorSide, Place.Z));
+	Driver->Body->SetReach(Reach);
+}
+
+void AHasanCar::SetDoorAngle(int32 Door, float Degrees)
+{
+	// The doors hang on their front edge: turning to the right (+yaw) swings the back edge of the left one out
+	DoorAngles[Door] = Degrees;
+	DoorMeshes[Door]->SetRelativeRotation(FRotator(0.f, Door == 0 ? Degrees : -Degrees, 0.f));
 }
 
 void AHasanCar::ReleaseDriver()
@@ -1237,9 +1327,7 @@ void AHasanCar::ReleaseDriver()
 	OldDriver->SetActorLocationAndRotation(Location + FVector(0.f, 0.f, 3.f), FRotator(0.f, OldDriver->GetActorRotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	if (OldDriver->Body)
 	{
-		OldDriver->Body->SetSeated(0.f);
-		OldDriver->Body->SetReach(0.f);
-		OldDriver->Body->SetScriptedSpeed(-1.f);
+		OldDriver->Body->ResetCarPose();
 	}
 	OldDriver->SetActorEnableCollision(true);
 	OldDriver->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -1256,7 +1344,7 @@ void AHasanCar::BailOut()
 
 	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
 	ReleaseDriver();
-	SetDoorAngle(DoorOpenAngle);
+	SetDoorAngle(GetDoor(), DoorOpenAngle);
 
 	// Away from the car, on whichever side he came out
 	const double Side = FVector::DotProduct(Jumper->GetActorLocation() - GetActorLocation(), GetActorRightVector()) > 0.0 ? 1.0 : -1.0;

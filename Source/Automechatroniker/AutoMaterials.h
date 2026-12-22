@@ -20,6 +20,12 @@ namespace AutoMaterials
 	/** A matt, lit material showing one texture. Null if something is missing (then use a flat colour). */
 	UMaterialInterface* Textured(UObject* Owner, const TCHAR* FileName);
 
+	/** Tinted car windows: see-through from the front, mirroring from the side. Null if missing. */
+	UMaterialInterface* Glass();
+
+	/** The same with a picture of cracks on it. */
+	UMaterialInterface* CrackedGlass(UObject* Owner, const TCHAR* FileName);
+
 	/** Glows by itself, see-through at the edges: smoke puffs. The parameter "Color" holds colour and strength. Null if missing. */
 	UMaterialInterface* SoftPuff();
 }

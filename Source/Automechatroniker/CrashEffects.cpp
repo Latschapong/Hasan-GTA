@@ -71,8 +71,8 @@ ACrashEffects::ACrashEffects()
 	Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flash"));
 	Flash->SetupAttachment(RootComponent);
 	Flash->SetMobility(EComponentMobility::Movable);
-	Flash->SetLightColor(FLinearColor(1.f, 0.55f, 0.2f));
-	Flash->SetAttenuationRadius(420.f);
+	Flash->SetLightColor(FLinearColor(1.f, 0.45f, 0.12f));
+	Flash->SetAttenuationRadius(300.f);
 	Flash->SetCastShadows(false);
 	Flash->SetIntensity(0.f);
 }
@@ -105,7 +105,7 @@ void ACrashEffects::BeginPlay()
 	if (Puff)
 	{
 		UMaterialInstanceDynamic* Glow = UMaterialInstanceDynamic::Create(Puff, this);
-		Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(42.f, 17.f, 4.f, 1.f)); // much brighter than white: it glows
+		Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(11.f, 3.1f, 0.35f, 1.f)); // brighter than the sun on white, so it glows, but still orange
 		SparkMesh->SetMaterial(0, Glow);
 	}
 	else
@@ -160,7 +160,7 @@ void ACrashEffects::AddSparks(const FVector& Location, const FVector& Away, cons
 		Spark.Position = Location + FMath::VRand() * 6.0;
 		Spark.Velocity = Along * FMath::FRandRange(0.15, 0.75) + (Away + FMath::VRand() * 0.9) * FMath::FRandRange(90.0, 480.0) + FVector(0.0, 0.0, FMath::FRandRange(40.0, 260.0));
 		Spark.Age = 0.f;
-		Spark.Life = FMath::FRandRange(0.18f, 0.75f);
+		Spark.Life = FMath::FRandRange(0.25f, 0.95f);
 		Spark.GroundHeight = Ground;
 	}
 	Flash->SetWorldLocation(Location + Away * 25.0 + FVector(0.0, 0.0, 15.0));
@@ -230,7 +230,7 @@ void ACrashEffects::UpdateSparks(float DeltaSeconds, const FVector& Eye)
 	if (FlashPower > 0.f)
 	{
 		FlashPower = FMath::Max(0.f, FlashPower - DeltaSeconds * 6.f);
-		Flash->SetIntensity(9000.f * FlashPower);
+		Flash->SetIntensity(1700.f * FlashPower);
 	}
 	if (!SparkMesh->IsVisible())
 	{
@@ -262,8 +262,8 @@ void ACrashEffects::UpdateSparks(float DeltaSeconds, const FVector& Eye)
 
 		// A thin streak along the way it flies, turned to the camera
 		const float Left = FMath::Clamp(1.f - Spark.Age / Spark.Life, 0.f, 1.f);
-		const FVector Streak = Spark.Velocity * 0.02 * Left + Spark.Velocity.GetSafeNormal() * 2.0;
-		const FVector Side = FVector::CrossProduct(Streak, Eye - Spark.Position).GetSafeNormal() * (0.5 + 1.1 * Left);
+		const FVector Streak = Spark.Velocity * 0.032 * Left + Spark.Velocity.GetSafeNormal() * 5.0;
+		const FVector Side = FVector::CrossProduct(Streak, Eye - Spark.Position).GetSafeNormal() * (1.1 + 1.9 * Left);
 		Positions[Index * 4] = Spark.Position - Side;
 		Positions[Index * 4 + 1] = Spark.Position + Side;
 		Positions[Index * 4 + 2] = Spark.Position + Side - Streak;

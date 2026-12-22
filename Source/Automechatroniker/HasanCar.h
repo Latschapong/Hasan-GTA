@@ -30,8 +30,12 @@ namespace HasanCarShape
 
 	inline constexpr float WheelRadius = 31.f;
 
-	/** Front edge of the driver's door */
-	inline const FVector DoorHinge(52.0, -80.0, GroundHeight);
+	/** Height of the floor inside above the road, and how far out the sill under the doors is */
+	inline constexpr float FloorHeight = 25.f;
+	inline constexpr float SillSide = 80.f;
+
+	/** Front edge of the doors: driver (left), passenger (right) */
+	inline const FVector DoorHinges[2] = { FVector(52.0, -80.0, GroundHeight), FVector(52.0, 80.0, GroundHeight) };
 
 	/** Where the springs are fixed: FL, FR, RL, RR (+X forward, +Y right) */
 	inline const FVector WheelMounts[4] = {
@@ -42,7 +46,7 @@ namespace HasanCarShape
 	};
 }
 
-/** What is happening at the driver's door. */
+/** What is happening at the door. */
 enum class EDoorAction : uint8
 {
 	None,
@@ -50,6 +54,7 @@ enum class EDoorAction : uint8
 	OpenFromOutside,
 	SitDown,
 	CloseFromInside,
+	SlideAcross,
 	OpenFromInside,
 	StandUp,
 	CloseFromOutside,
@@ -81,7 +86,7 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Hasan walks to the driver's door and gets in. Called by AHasanCharacter when you press F near the car. */
+	/** Hasan walks to the nearer door and gets in; from the passenger side he slides across. Called by AHasanCharacter when you press F near the car. */
 	void EnterCar(AHasanCharacter* NewDriver);
 
 	/** Hasan opens the door and gets out on the driver's side. At speed he jumps out and rolls. */
@@ -110,9 +115,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> BodyMesh;
 
-	/** The driver's door; turns around its hinges. */
+	/** The doors, left and right; they turn around their hinges. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
-	TObjectPtr<UProceduralMeshComponent> DoorMesh;
+	TArray<TObjectPtr<UProceduralMeshComponent>> DoorMeshes;
 
 	/** Moves up/down with the suspension and turns with the steering (one per wheel). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
@@ -235,9 +240,13 @@ public:
 	float RollingResistance = 0.25f;
 
 	// ---- Getting in and out ----
-	/** Where Hasan stands to open the door, measured from the middle of the car (cm: forward, right). */
+	/** Where Hasan stands to open the driver's door, measured from the middle of the car (cm: forward, right). Mirrored for the other door. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
 	FVector2D DoorStandOffset = FVector2D(-74.f, -134.f);
+
+	/** Where he stands to push it shut again: beside its edge, so it does not hit him. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
+	FVector2D DoorCloseOffset = FVector2D(-50.f, -164.f);
 
 	/** How wide the door opens (degrees). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
@@ -286,8 +295,15 @@ private:
 	// ---- Getting in and out, step by step ----
 	void StartDoorAction(EDoorAction NewAction);
 	void UpdateDoorAction(float DeltaSeconds);
+	/** Position and Yaw as if it was the driver's door; mirrored when he uses the other one. */
 	void PlaceDriver(const FVector2D& Position, float Height, float Yaw);
-	void SetDoorAngle(float Degrees);
+	/** Which door he uses: 0 = left, 1 = right. */
+	int32 GetDoor() const { return DoorSide < 0.f ? 0 : 1; }
+	/** His hand goes to a place on the door he uses (measured from the hinges of the left door). */
+	void HoldDoor(const FVector& Place, float Reach);
+	void SetDoorAngle(int32 Door, float Degrees);
+	/** Can he stand next to this door, or is there a wall? Side: -1 left, 1 right. */
+	bool IsDoorFree(float Side, const AActor* Hasan) const;
 	/** Gives Hasan back to the player, standing next to the car. */
 	void ReleaseDriver();
 	/** Hasan rolls over the road, the car drives on alone. */
@@ -310,7 +326,10 @@ private:
 	float AwakeUntil = 0.f;
 	/** Nobody inside, but still rolling after he jumped out. */
 	bool bRollingOn = false;
-	float DoorAngle = 0.f;
+	/** How far each door is open (degrees). */
+	float DoorAngles[2] = { 0.f, 0.f };
+	/** The door Hasan uses: -1 = driver's side (left), 1 = passenger side */
+	float DoorSide = -1.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;

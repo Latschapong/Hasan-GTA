@@ -98,8 +98,11 @@ void ADemoStreet::AddParkedCar(const FVector& Location, float Yaw, uint32 HexCol
 	const FAutoModel& Body = AutoModels::CarBody();
 	AutoModels::Paint(AddMesh(Body, Middle, Rotation), Body.PaintSection, AutoModels::ToLinear(HexColor));
 
-	const FAutoModel& Door = AutoModels::CarDoor();
-	AutoModels::Paint(AddMesh(Door, Middle + Rotation.RotateVector(HasanCarShape::DoorHinge), Rotation), Door.PaintSection, AutoModels::ToLinear(HexColor));
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		const FAutoModel& Door = AutoModels::CarDoor(Side);
+		AutoModels::Paint(AddMesh(Door, Middle + Rotation.RotateVector(HasanCarShape::DoorHinges[Side]), Rotation), Door.PaintSection, AutoModels::ToLinear(HexColor));
+	}
 
 	for (const FVector& Mount : HasanCarShape::WheelMounts)
 	{

@@ -112,11 +112,19 @@ def hair(p):
     d = join(d, ellipsoid(m, (-4.9, 0, 164.2), (7.6, 8.6, 9.0)), 2.5)                       # down to the collar
     d = join(d, chain(m, [(-3.4, 7.8, 169.2), (-4.9, 7.9, 163.5), (-5.3, 7.6, 157.6), (-4.6, 8.4, 154.6)], [1.2, 1.35, 1.1, 0.6], .5), 1.8)     # tucked behind the ears
     d = np.maximum(d, -behind * 0.8)
-    d = carve(d, ellipsoid(m, tuple(EAR + V(0.5, 0.6, -0.2)), (2.5, 2.2, 3.3)), 0.5)          # the ear stays free
+    d = carve(d, ellipsoid(m, tuple(EAR + V(0.4, 0.6, 0.0)), (2.7, 2.4, 3.7)), 0.5)          # the ear stays free
     ends = 154.8 + 1.5 * noise(p * V(1, 1, 0), 1.5, 72, 2)                                   # locks of different length
     d = -join(-d, -(ends - z) * 0.9, 0.8)
     d = d + 0.45 * np.exp(-(p[..., 1] / 0.6) ** 2) * ramp(z, 175, 178) * ramp(x, -8, -1)    # parting
-    return d - (0.42 * strands(p, 1.5) + 0.14 * strands(p, 0.6)) * ramp(behind, 0.2, 2.0)
+    # thick locks with grooves between them, so it does not look like one smooth cap
+    d = d - (0.62 * strands(p, 2.6, 9) + 0.50 * strands(p, 1.4) + 0.16 * strands(p, 0.6)) * ramp(behind, 0.2, 2.6)
+    # a few locks stand off at the neck. Not the same on both sides
+    left = p[..., 1] > 0
+    for (yy, xx, low, out) in ((6.6, -6.2, 152.6, 1.3), (3.2, -9.2, 153.4, 0.9), (0.9, -9.8, 152.4, 1.4)):
+        xx = xx - np.where(left, 0.0, 0.5)
+        lock = np.stack([m[..., 0] - xx, m[..., 1] - yy, z], -1)
+        d = join(d, chain(lock, [(0.4, 0, 160.0), (0, 0.1, 156.0), (-out * 0.6, out * 0.3, low)], [0.9, 0.75, 0.12], .3), 0.7)
+    return d
 
 
 def strands(p, width, seed=0, n=None):
@@ -350,7 +358,7 @@ def skin_to(name):
 # name, shape, box, grid step, triangles, skin, texture density
 PARTS = [
     ("head", scaled(head), (-12, -10, 138), (12, 10, 180), 0.27, 4200, skin_head, 2.6),
-    ("hair", scaled(hair), (-14, -12, 153), (9, 12, 181), 0.36, 2600, skin_head, 1.9),
+    ("hair", scaled(hair), (-14, -12, 150.5), (10.5, 12, 182), 0.36, 3400, skin_head, 1.9),
     ("hoodie", hoodie, (-22, -41, 82), (28, 41, 156), 0.8, 3600, skin_hoodie, 1.0),
     ("jeans", jeans, (-20, -24, 2), (20, 24, 100), 0.8, 2200, skin_jeans, 0.9),
     ("shoe", shoe, (-14, -20, -0.5), (21, 20, 14.5), 0.45, 1700, skin_to("Foot"), 1.0),
@@ -447,7 +455,7 @@ def paint_head(p, n):
 def paint_hair(p, n):
     p = head_space(p)
     wide, thin, hairline = strands(p, 1.5, 0, n), strands(p, 0.45, 3, n), strands(p, 0.16, 6, n)
-    t = 0.46 + 0.40 * wide + 0.34 * thin + 0.24 * hairline + 0.08 * noise(p, 5, 13)
+    t = 0.46 + 0.30 * strands(p, 2.6, 9, n) + 0.36 * wide + 0.34 * thin + 0.24 * hairline + 0.08 * noise(p, 5, 13)
     col = lay(np.broadcast_to(rgb("#2f2017"), p.shape), rgb("#7d5d42"), t)
     col = lay(col, rgb("#b8926a"), 0.62 * ramp(t, 0.68, 1.05) * ramp(p[..., 2], 160, 175))
     # thin at the hairline: the skin shows between the strands

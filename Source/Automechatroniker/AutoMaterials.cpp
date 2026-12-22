@@ -13,7 +13,10 @@
 #include "UObject/StrongObjectPtr.h"
 
 #if WITH_EDITOR
+#include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionConstant.h"
+#include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionFresnel.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
@@ -119,6 +122,61 @@ namespace
 #endif
 		return Parent.Get();
 	}
+
+	/**
+	 * Car windows: tinted, see-through from the front, mirroring the sky from the side.
+	 * Cracked: the bright lines of a picture lie on top and cannot be seen through.
+	 */
+	UMaterialInterface* GlassParent(bool bCracked)
+	{
+		static TStrongObjectPtr<UMaterialInterface> Parents[2];
+		TStrongObjectPtr<UMaterialInterface>& Parent = Parents[bCracked ? 1 : 0];
+#if WITH_EDITOR
+		if (!Parent.IsValid())
+		{
+			UMaterial* Material = BeginMaterial(bCracked ? TEXT("M_AutoGlassCracked") : TEXT("M_AutoGlass"));
+			Material->BlendMode = BLEND_Translucent;
+			Material->TranslucencyLightingMode = TLM_SurfacePerPixelLighting; // real reflections on see-through things
+			UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+
+			UMaterialExpressionConstant* Roughness = AddNode<UMaterialExpressionConstant>(Material);
+			Roughness->R = bCracked ? 0.35f : 0.06f;
+			Inputs->Roughness.Connect(0, Roughness);
+
+			// Straight on you see through, at a flat angle it mirrors
+			UMaterialExpressionFresnel* Angle = AddNode<UMaterialExpressionFresnel>(Material);
+			Angle->Exponent = 3.5f;
+			Angle->BaseReflectFraction = 0.3f;
+
+			if (bCracked)
+			{
+				UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+				Picture->ParameterName = TEXT("Picture");
+				Picture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+				Picture->SamplerType = SAMPLERTYPE_Color;
+				Inputs->BaseColor.Connect(0, Picture);
+
+				UMaterialExpressionMultiply* Lines = AddNode<UMaterialExpressionMultiply>(Material);
+				Lines->A.Connect(2, Picture); // its green part = how bright
+				Lines->ConstB = 1.6f;
+				UMaterialExpressionAdd* Opacity = AddNode<UMaterialExpressionAdd>(Material);
+				Opacity->A.Connect(0, Lines);
+				Opacity->B.Connect(0, Angle);
+				Inputs->Opacity.Connect(0, Opacity);
+			}
+			else
+			{
+				UMaterialExpressionConstant3Vector* Tint = AddNode<UMaterialExpressionConstant3Vector>(Material);
+				Tint->Constant = FLinearColor(0.012f, 0.026f, 0.030f);
+				Inputs->BaseColor.Connect(0, Tint);
+				Inputs->Opacity.Connect(0, Angle);
+			}
+			FinishMaterial(Material);
+			Parent.Reset(Material);
+		}
+#endif
+		return Parent.Get();
+	}
 }
 
 UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
@@ -149,6 +207,24 @@ UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
 	UTexture2D* Texture = MakeTexture(MoveTemp(Pixels), Image.SizeX, true);
 	Loaded.Add(FileName, TStrongObjectPtr<UTexture2D>(Texture));
 	return Texture;
+}
+
+UMaterialInterface* AutoMaterials::Glass()
+{
+	return GlassParent(false);
+}
+
+UMaterialInterface* AutoMaterials::CrackedGlass(UObject* Owner, const TCHAR* FileName)
+{
+	UMaterialInterface* Parent = GlassParent(true);
+	UTexture2D* Texture = LoadTexture(FileName);
+	if (!Parent || !Texture)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
+	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
+	return Material;
 }
 
 UMaterialInterface* AutoMaterials::Textured(UObject* Owner, const TCHAR* FileName)

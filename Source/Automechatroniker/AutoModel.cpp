@@ -8,7 +8,8 @@
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/CarBody.inl"
-#include "ModelData/CarDoor.inl"
+#include "ModelData/CarDoorLeft.inl"
+#include "ModelData/CarDoorRight.inl"
 #include "ModelData/CarWheel.inl"
 
 namespace AutoModels
@@ -18,9 +19,9 @@ namespace AutoModels
 		return AutoData_CarBody::Model;
 	}
 
-	const FAutoModel& CarDoor()
+	const FAutoModel& CarDoor(int32 Side)
 	{
-		return AutoData_CarDoor::Model;
+		return Side == 0 ? AutoData_CarDoorLeft::Model : AutoData_CarDoorRight::Model;
 	}
 
 	const FAutoModel& CarWheel()
@@ -104,7 +105,8 @@ namespace AutoModels
 
 			Target->CreateMeshSection(SectionIndex, Positions, Triangles, Normals, UVs, NoColors, NoTangents, /*bCreateCollision*/ false);
 
-			UMaterialInterface* Painted = Model.Texture ? AutoMaterials::Textured(Target, Model.Texture) : nullptr;
+			const bool bWindow = Section.Color >= FirstWindowColor && Section.Color < FirstWindowColor + NumWindows;
+			UMaterialInterface* Painted = bWindow ? AutoMaterials::Glass() : Model.Texture ? AutoMaterials::Textured(Target, Model.Texture) : nullptr;
 			if (Painted)
 			{
 				Target->SetMaterial(SectionIndex, Painted);

@@ -48,7 +48,7 @@ class AUTOMECHATRONIKER_API UCarDamageComponent : public UActorComponent
 
 public:
 	/** Once, after the models are built. */
-	void Setup(UProceduralMeshComponent* Body, UProceduralMeshComponent* Door, const FVector& DoorOffset);
+	void Setup(UProceduralMeshComponent* Body, UProceduralMeshComponent* LeftDoor, UProceduralMeshComponent* RightDoor);
 
 	/**
 	 * All in the car's own space. Point: middle of the hit area on the body. Inwards: the way the metal is pushed.
@@ -66,13 +66,11 @@ public:
 private:
 	void ReadModels();
 	void HurtWindows(const FVector& Point, const FVector& Inwards, float Speed);
+	void CrackWindow(const FCarWindow& Window, const FVector& Point);
 	void BreakWindow(FCarWindow& Window);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> BodyMesh;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UProceduralMeshComponent> DoorMesh;
 
 	TArray<FDentedPart> Parts;
 	TArray<FCarWindow> Windows;

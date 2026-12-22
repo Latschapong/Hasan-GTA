@@ -22,9 +22,9 @@ RUST, WHITE, BLACK, GAP = "#7a4426", "#ecebe6", "#121214", "#1a0f0e"
 # Every window has its own shade, so each becomes its own section and can break by itself (see AHasanCar)
 GLASS_FRONT, GLASS_REAR, GLASS_LEFT, GLASS_RIGHT = "#1c2a33", "#1c2a34", "#1c2a35", "#1c2a36"
 
-# The driver's door: from its hinges (front) to the handle side
+# The two doors: from their hinges (front) to the handle side
 DOOR_X, DOOR_Y = (-52, 52), 80
-DOOR_LOW = 25
+HANDLE_Z = 77
 # Glass house: bottom front, top front, bottom rear, top rear (x); half width at the belt and at the roof
 A0, A1, C0, C1, BELT_Y, ROOF_Y, BELT, ROOF = 78, 25, -184, -140, 73, 60.5, 88, 133
 
@@ -116,7 +116,7 @@ def stations():
 
 
 def door_faces(outside):
-    """The body skin, either without the driver's door or only the door."""
+    """The body skin, either without the two doors or only the doors (left first)."""
     rows = [body_row(x) for x in stations()]
     k = len(rows[0])
     out = []
@@ -127,7 +127,7 @@ def door_faces(outside):
             for i in range(k - 1):
                 if i >= SIDE - 1 + SHOULDER and x0 >= C0 and x1 <= 80:          # open under the glass house
                     continue
-                is_door = s > 0 and x0 >= DOOR_X[0] and x1 <= DOOR_X[1] and i >= 1
+                is_door = x0 >= DOOR_X[0] and x1 <= DOOR_X[1] and i >= 1
                 if is_door == outside:
                     continue
                 faces.append([r * k + i, (r + 1) * k + i, (r + 1) * k + i + 1, r * k + i + 1])
@@ -169,31 +169,30 @@ def bumper(m, sign):
     m.loft(rings, PLASTIC, smooth=True)
 
 
-def build_door():
-    """The driver's door. Its origin is the front edge (the hinges) at road height."""
-    m = Model("CarDoor")
-    shift = Vector((DOOR_X[1], DOOR_Y, 0))
-    rows, skins = door_faces(outside=False)
-    for pts, faces, cols, _ in skins:
-        m.add(pts, faces, cols, smooth=True, closed=False)
+def build_door(s):
+    """One door: s = 1 left (driver), -1 right (passenger). Its origin is the front edge (the hinges) at road height."""
+    m = Model("CarDoorLeft" if s > 0 else "CarDoorRight")
+    shift = Vector((DOOR_X[1], DOOR_Y * s, 0))
+    pts, faces, cols, _ = next(skin for skin in door_faces(outside=False)[1] if skin[3] == s)
+    m.add(pts, faces, cols, smooth=True, closed=False)
     x0, x1 = DOOR_X
     # inner trim, edges, arm rest, window crank
     edge = [Vector((0, p.y, p.z)) for p in body_row(0)[1:SIDE + SHOULDER]]
     low = edge[0].z
-    m.quad([(x0, 72, low), (x1, 72, low), (x1, 72, 89), (x0, 72, 89)], INSIDE, (0, -1, 0))
+    m.quad([(x0, 72 * s, low), (x1, 72 * s, low), (x1, 72 * s, 89), (x0, 72 * s, 89)], INSIDE, (0, -s, 0))
     for x, f in ((x0, -1), (x1, 1)):
-        m.quad([(x, 72, low)] + [(x, p.y, p.z) for p in edge], PAINT_DARK, (f, 0, 0))
-    m.quad([(x0, 72, low), (x1, 72, low), (x1, edge[0].y, low), (x0, edge[0].y, low)], PAINT_DARK, (0, 0, -1))
-    m.rbox(((x0 + x1) / 2, 74, 88.6), (x1 - x0, 7, 3.4), PLASTIC, 1.4)
-    m.rbox((-8, 69, 62), (52, 7, 6), PLASTIC, 2.4)
-    m.rbox((-4, 71.5, 40), (74, 4, 13), PLASTIC, 1.6)
-    m.rbeam((26, 71.5, 62), (31, 69, 54), 2, 2, CHROME, n=6)
-    # handle, rub strip, mirror
-    m.rbox((-40, side_y(-40, 73) + 0.9, 73), (15, 3, 3.6), PLASTIC, 1.4)
-    m.rbox((0, 85.0, 52), (102.6, 2.6, 6.4), PLASTIC, 1.2)
-    m.rbox((47, 87.5, 96), (10, 17, 12), PLASTIC, 4.5)
-    m.quad([(41.8, 81.5, 92), (41.8, 93.5, 92), (41.8, 93.5, 100), (41.8, 81.5, 100)], CHROME, (-1, 0, 0))
-    m.rbeam((48, 76, 89), (47, 83, 94), 4.5, 3.2, PLASTIC, n=8)
+        m.quad([(x, 72 * s, low)] + [(x, p.y * s, p.z) for p in edge], PAINT_DARK, (f, 0, 0))
+    m.quad([(x0, 72 * s, low), (x1, 72 * s, low), (x1, edge[0].y * s, low), (x0, edge[0].y * s, low)], PAINT_DARK, (0, 0, -1))
+    m.rbox(((x0 + x1) / 2, 74 * s, 88.6), (x1 - x0, 7, 3.4), PLASTIC, 1.4)
+    m.rbox((-8, 69 * s, 62), (52, 7, 6), PLASTIC, 2.4)
+    m.rbox((-4, 71.5 * s, 40), (74, 4, 13), PLASTIC, 1.6)
+    m.rbeam((26, 71.5 * s, 62), (31, 69 * s, 54), 2, 2, CHROME, n=6)
+    # handle, rub strip, mirror (the right one is from the scrapyard)
+    m.rbox((-40, (side_y(-40, HANDLE_Z) + 0.9) * s, HANDLE_Z), (15, 3, 3.6), PLASTIC, 1.4)
+    m.rbox((0, 85.0 * s, 52), (102.6, 2.6, 6.4), PLASTIC, 1.2)
+    m.rbox((47, 87.5 * s, 96), (10, 17, 12), PLASTIC if s > 0 else "#2f5c86", 4.5)
+    m.quad([(41.8, 81.5 * s, 92), (41.8, 93.5 * s, 92), (41.8, 93.5 * s, 100), (41.8, 81.5 * s, 100)], CHROME, (-1, 0, 0))
+    m.rbeam((48, 76 * s, 89), (47, 83 * s, 94), 4.5, 3.2, PLASTIC, n=8)
     m.verts = [v - shift for v in m.verts]
     return m
 
@@ -214,7 +213,7 @@ def window(m, corners, color, bow, facing, n=8):
 def build():
     m = Model("CarBody")
 
-    # ---- lower body without the driver's door ----
+    # ---- lower body without the doors ----
     rows, skins = door_faces(outside=True)
     for pts, faces, cols, _ in skins:
         m.add(pts, faces, cols, smooth=True, closed=False)
@@ -234,19 +233,17 @@ def build():
             # the same hump seen from the cabin
             m.patch([[(x, (y - 1) * s, z + 0.6), (x, (WELL_IN - 0.6) * s, z + 0.6)] for (x, z), y in zip(ring, edge)], INSIDE, (0, 0, 1))
             m.quad([(x, (WELL_IN - 0.6) * s, z + 0.6) for x, z in ring], INSIDE, (0, -s, 0))
-    # door frame on the driver's side
-    frame = body_row(0)[1:SIDE + SHOULDER]
-    for x, f in ((DOOR_X[0], 1), (DOOR_X[1], -1)):
-        m.quad([(x, 64, frame[0].z)] + [(x, p.y - 0.4, p.z) for p in frame] + [(x, 64, 88)], PAINT_DARK, (f, 0, 0))
-    m.quad([(DOOR_X[0], 64, 26), (DOOR_X[1], 64, 26), (DOOR_X[1], frame[0].y, frame[0].z), (DOOR_X[0], frame[0].y, frame[0].z)], PAINT_DARK, (0, 0, 1))
+        # door frame
+        frame = body_row(0)[1:SIDE + SHOULDER]
+        for x, f in ((DOOR_X[0], 1), (DOOR_X[1], -1)):
+            m.quad([(x, 64 * s, frame[0].z)] + [(x, (p.y - 0.4) * s, p.z) for p in frame] + [(x, 64 * s, 88)], PAINT_DARK, (f, 0, 0))
+        m.quad([(DOOR_X[0], 64 * s, 26), (DOOR_X[1], 64 * s, 26), (DOOR_X[1], frame[0].y * s, frame[0].z), (DOOR_X[0], frame[0].y * s, frame[0].z)], PAINT_DARK, (0, 0, 1))
 
     # ---- panel gaps: doors, bonnet, tailgate ----
     for s in (1, -1):
         for x in DOOR_X:
             x += 0.5 if x > 0 else -0.5
             gap(m, [(p.x, p.y * s, p.z) for p in body_row(x)[1:SIDE + SHOULDER]], 0.8, (0, s, 0))
-        if s < 0:
-            gap(m, [(x, body_row(x)[1].y * s, body_row(x)[1].z) for x in (-52, -18, 18, 52)], 0.8, (0, s, 0))
         edge = [body_row(x)[SIDE - 1 + SHOULDER] for x in (82, 100, 120, 140, 160, 176, 188)]
         gap(m, [(p.x, (p.y - 3) * s, p.z + 0.15) for p in edge], 0.8, (0, 0, 1))
     front_edge = body_row(190)[SIDE - 1 + SHOULDER:]
@@ -259,9 +256,7 @@ def build():
     for x in (180, -180):
         m.box((x, 0, 26), (34, 118, 4), PLASTIC)
     for s in (1, -1):
-        for xa, xb in ((-85, DOOR_X[0]), DOOR_X, (DOOR_X[1], 78)):
-            if s > 0 and (xa, xb) == DOOR_X:
-                continue                                  # that is where the driver's door is
+        for xa, xb in ((-85, DOOR_X[0]), (DOOR_X[1], 78)):         # the doors have their own trim
             m.quad([(xa, 72 * s, 23), (xb, 72 * s, 23), (xb, 72 * s, 89), (xa, 72 * s, 89)], INSIDE, (0, -s, 0))
             xa = -184 if xa == -85 else xa
             m.rbox(((xa + xb) / 2, 73.5 * s, 88.6), (xb - xa, 7, 3.4), PLASTIC, 1.4)
@@ -304,12 +299,6 @@ def build():
         for xa, xb in ((-87, -53.4), (53.4, 87)):
             m.rbox(((xa + xb) / 2, 85.0 * s, 52), (xb - xa, 2.6, 6.4), PLASTIC, 1.2)
         m.patch([[(x, (side_y(x, z) + 0.15) * s, z) for z in (20.5, 23.5, 26.5, 30)] for x in (-84, -76, -68, -59)], RUST, (0, s, 0))
-    # passenger side: handle, strip and a mirror from the scrapyard
-    m.rbox((-40, -side_y(-40, 73) - 0.9, 73), (15, 3, 3.6), PLASTIC, 1.4)
-    m.rbox((0, -85.0, 52), (102.6, 2.6, 6.4), PLASTIC, 1.2)
-    m.rbox((47, -87.5, 96), (10, 17, 12), "#2f5c86", 4.5)
-    m.quad([(41.8, -81.5, 92), (41.8, -93.5, 92), (41.8, -93.5, 100), (41.8, -81.5, 100)], CHROME, (-1, 0, 0))
-    m.rbeam((48, -76, 89), (47, -83, 94), 4.5, 3.2, PLASTIC, n=8)
     # wipers
     for y in (30, -22):
         m.rbeam((A0 + 7, y, BELT + 3), (A0 - 14, y - 32, BELT + 21), 1.4, 1.4, BLACK, n=6)

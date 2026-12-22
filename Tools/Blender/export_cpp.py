@@ -121,7 +121,8 @@ def main():
         export_sculpture(hasan, "Hasan", 2048, 100, joints)
     if "car" in parts:
         export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
-        export(car.build_door(), 100, paint=car.PAINT)
+        export(car.build_door(1), 100, paint=car.PAINT)
+        export(car.build_door(-1), 100, paint=car.PAINT)
         export(car.build_wheel(), 100)
     if "world" in parts:
         export_world()

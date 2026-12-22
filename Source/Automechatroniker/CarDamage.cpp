@@ -1,11 +1,14 @@
 // Grand Theft Automechatroniker
 
 #include "CarDamage.h"
+#include "AutoMaterials.h"
 #include "AutoModel.h"
 #include "CrashEffects.h"
+#include "HasanCar.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
 namespace
@@ -15,10 +18,6 @@ namespace
 	/** Deepest dent of one crash and of all together (cm) */
 	constexpr float DeepestDent = 38.f;
 	constexpr float CrackedAt = 0.42f;
-
-	/** Every window of the model has its own colour (see Tools/Blender/car.py): front, rear, left, right */
-	constexpr uint32 FirstWindowColor = 0x1c2a33;
-	constexpr int32 NumWindows = 4;
 
 	/** How far the metal at this place can move (cm): the ends crumple, the cabin holds, and nothing gets into the wheels. */
 	FVector GetLimits(const FVector& Rest)
@@ -32,16 +31,21 @@ namespace
 	}
 }
 
-void UCarDamageComponent::Setup(UProceduralMeshComponent* Body, UProceduralMeshComponent* Door, const FVector& DoorOffset)
+void UCarDamageComponent::Setup(UProceduralMeshComponent* Body, UProceduralMeshComponent* LeftDoor, UProceduralMeshComponent* RightDoor)
 {
+	using AutoModels::FirstWindowColor;
+	using AutoModels::NumWindows;
+
 	BodyMesh = Body;
-	DoorMesh = Door;
-	Parts.SetNum(2);
+	Parts.SetNum(3);
 	Parts[0].Mesh = Body;
 	Parts[0].Model = &AutoModels::CarBody();
-	Parts[1].Mesh = Door;
-	Parts[1].Model = &AutoModels::CarDoor();
-	Parts[1].Offset = DoorOffset;
+	for (int32 Door = 0; Door < 2; ++Door)
+	{
+		Parts[Door + 1].Mesh = Door == 0 ? LeftDoor : RightDoor;
+		Parts[Door + 1].Model = &AutoModels::CarDoor(Door);
+		Parts[Door + 1].Offset = HasanCarShape::DoorHinges[Door];
+	}
 
 	const FVector Middles[NumWindows] = { FVector(52.0, 0.0, 50.0), FVector(-164.0, 0.0, 48.0), FVector(-105.0, -67.0, 48.0), FVector(-105.0, 67.0, 48.0) };
 	Windows.SetNum(NumWindows);
@@ -122,7 +126,9 @@ float UCarDamageComponent::Crash(const FVector& Point, const FVector& Inwards, f
 				const FVector Crumple = Across * (Small * 0.14) + FVector(0.0, 0.0, (bFromEnds && Rest.Z > 14.0 ? 0.30 : 0.10) * Folds + 0.06 * Small);
 				const FVector Wanted = Now + Push * (Move * (1.0 + 0.45 * Folds)) + Crumple * Move;
 
-				const FVector Limit = GetLimits(Rest);
+				// Even fully crushed metal keeps its folds: the limit is not the same everywhere
+				const double Folded = FMath::Clamp(0.78 + 0.45 * FMath::PerlinNoise3D(Rest * 0.085) + 0.2 * FMath::PerlinNoise3D(Rest * 0.2), 0.45, 1.0);
+				const FVector Limit = GetLimits(Rest) * FVector(Folded, Folded, 1.0);
 				const FVector Moved = Wanted - Rest;
 				const FVector Allowed(
 					FMath::Clamp(Moved.X, -Limit.X, Limit.X),
@@ -197,11 +203,37 @@ void UCarDamageComponent::HurtWindows(const FVector& Point, const FVector& Inwar
 		}
 		else if (Window.Hurt >= CrackedAt && !Window.bCracked)
 		{
-			// Hundreds of small cracks make the glass milky
 			Window.bCracked = true;
-			AutoModels::Paint(BodyMesh, Window.Section, AutoModels::ToLinear(0x9fb0b6));
+			CrackWindow(Window, Point);
 		}
 	}
+}
+
+void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& Point)
+{
+	UMaterialInterface* Cracks = AutoMaterials::CrackedGlass(BodyMesh, TEXT("T_Cracks.jpg"));
+	if (!Cracks)
+	{
+		// No picture: then at least milky
+		AutoModels::Paint(BodyMesh, Window.Section, AutoModels::ToLinear(0x9fb0b6));
+		return;
+	}
+
+	// Lay the picture on the window from the front (or from the side), its middle where the hit was nearest
+	const bool bSideWindow = FMath::Abs(Window.Middle.Y) > 1.0;
+	const double Reach = bSideWindow ? 30.0 : 38.0;
+	const double Middle = bSideWindow
+		? FMath::Clamp(Point.X, Window.Middle.X - Reach, Window.Middle.X + Reach)
+		: FMath::Clamp(Point.Y, -Reach, Reach);
+	const FDentedSection& Section = Parts[0].Sections[Window.Section];
+	TArray<FVector2D> UVs;
+	for (const FVector& Position : Section.RestPositions)
+	{
+		const double Across = (bSideWindow ? Position.X : Position.Y) - Middle;
+		UVs.Add(FVector2D(0.5 + Across / 230.0, 0.5 - (Position.Z - Window.Middle.Z + 6.0) / 230.0));
+	}
+	BodyMesh->UpdateMeshSection(Window.Section, Section.Positions, Section.Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>());
+	BodyMesh->SetMaterial(Window.Section, Cracks);
 }
 
 void UCarDamageComponent::BreakWindow(FCarWindow& Window)

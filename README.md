@@ -39,6 +39,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Look around | Mouse | Right stick |
 
 Above 20 km/h Hasan does not wait for the car to stop: he jumps out and rolls.
+Hasan gets in through the nearer door. From the passenger side he slides across to the wheel.
 
 The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed. Crashes dent the bodywork where it was hit,
 break windows and make a badly hurt engine smoke (`UCarDamageComponent`, `ACrashEffects`). The car always stays drivable.
