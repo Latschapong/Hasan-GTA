@@ -11,13 +11,13 @@ import numpy as np
 from scipy import ndimage
 
 import roads
-from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, sample
-from terrain import PARK, TOWN, WORKS
+from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA
+from terrain import PARK, TOWN
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
-VERSION = 1
+VERSION = 2
 LOWEST = -60.0  # heights are stored as centimetres above this
-KIND = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "street": 5, "link": 6, "rail": 7}
+KIND = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "street": 5, "link": 6, "rail": 7, "ring": 4}
 
 
 def text(s):
@@ -41,12 +41,19 @@ def build():
     ground = np.load(f"{DATA}/ground2.npy")
     with open(f"{DATA}/roads.pkl", "rb") as f:
         g = pickle.load(f)
+    with open(f"{DATA}/surfaces.pkl", "rb") as f:
+        made = pickle.load(f)
+    g.edges = made["edges"]
+    water, lake = np.load(f"{DATA}/water2.npy"), np.load(f"{DATA}/level2.npy")
+    road = np.load(f"{DATA}/roadcells.npy")
     b = np.load(f"{DATA}/buildings.npz", allow_pickle=True)
 
     # inland water only: the sea is one big plane. Two cells wider than the water, so it runs in under the banks
-    inland = t["water"] & (t["level"] > SEA + 0.02)
+    inland = water & (lake > SEA + 0.02)
     far, near = ndimage.distance_transform_edt(~inland, return_indices=True)
-    level = np.where(far <= 2.3, centimetres(t["level"][near[0], near[1]]), 0)
+    level = lake[near[0], near[1]]
+    # ... but not up through a road that lies lower
+    level = np.where((far <= 2.9) & (inland | ~road | (ground > level)), centimetres(level), 0)
 
     cover = np.where((t["cover"] == TOWN) & b["gardens"], PARK, t["cover"])
     raw = [struct.pack("<iffffff", N, CELL, BORDER, SEA, *PAD), squeeze(centimetres(ground)), squeeze(level), cover.astype(np.uint8).tobytes()]
@@ -56,7 +63,6 @@ def build():
     height = np.zeros(len(g.nodes))
     for e in g.edges:
         for n, z in ((e["a"], e["z"][0]), (e["b"], e["z"][-1])):
-            height[n] = z
             if e["kind"] != "rail":
                 widest[n] = max(widest[n], roads.KINDS[e["kind"]][1])
     degree = np.zeros(len(g.nodes), int)
@@ -64,15 +70,34 @@ def build():
         if e["kind"] != "rail":
             degree[e["a"]] += 1
             degree[e["b"]] += 1
-    raw.append(struct.pack("<i", len(g.edges)))
+    other_kind = np.zeros(len(g.nodes), bool)
     for e in g.edges:
-        c = sample(t["cover"], e["p"][:, 0], e["p"][:, 1], order=0)
-        urban = np.isin(c, (TOWN, WORKS)).mean() > 0.4
-        trim = [widest[n] / 2 + 2.6 if degree[n] > 2 else 0 for n in (e["a"], e["b"])]
+        if e["kind"] not in ("rail", "motorway"):
+            other_kind[[e["a"], e["b"]]] = True
+    raw.append(struct.pack("<i", len(g.edges)))
+    for e, urban in zip(g.edges, made["urban"]):
+        # no lines here: how far the junction reaches along this road
+        trim = [widest[n] / 2 + 4.6 if degree[n] > 2 else 0 for n in (e["a"], e["b"])]
+        if e["kind"] == "motorway":
+            trim = [q or (30.0 if other_kind[n] else 0.0) for q, n in zip(trim, (e["a"], e["b"]))]
+        if e["kind"] == "ring":
+            trim = [1000.0, 1000.0]
         raw.append(struct.pack("<BBfffi", KIND[e["kind"]], int(urban), roads.KINDS[e["kind"]][1], *trim, len(e["p"])))
         raw.append(np.column_stack([e["p"], e["z"]]).astype("<f4").tobytes() + e["deck"].astype(np.uint8).tobytes() + text(e["name"]))
-    joints = [(*g.nodes[n], height[n], widest[n] / 2) for n in range(len(g.nodes)) if widest[n] and degree[n] != 2]
-    raw.append(struct.pack("<i", len(joints)) + np.array(joints, "<f4").tobytes())
+
+    # road surfaces per tile: corners in centimetres (x and y from the corner of the tile), triangles,
+    # then the soft edges and the railings as four points each
+    def corners(v, origin):
+        q = np.column_stack([np.round((v[:, :2] - origin) * 100) + 1000, centimetres(v[:, 2])])
+        return q.clip(0, 65535).astype("<u2").tobytes()
+    raw.append(struct.pack("<i", len(made["tiles"])))
+    for tile, (origin, layers) in sorted(made["tiles"].items()):
+        raw.append(struct.pack("<i", tile))
+        for v, tri in layers[:5]:
+            assert len(v) < 65536
+            raw.append(struct.pack("<ii", len(v), len(tri)) + corners(v, origin) + tri.astype("<u2").tobytes())
+        for edge in layers[5:]:
+            raw.append(struct.pack("<i", len(edge)) + corners(edge.reshape(-1, 3), origin))
 
     # buildings: 9 numbers, style, roof, wall and roof colour
     q = b["buildings"]

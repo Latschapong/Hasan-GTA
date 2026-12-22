@@ -22,7 +22,7 @@ struct FIslandRoad
 	EIslandRoad Kind = EIslandRoad::Street;
 	bool bUrban = false;    // in town: with pavements
 	float Width = 7.f;
-	float TrimStart = 0.f;  // no pavements and no lines this close to the junction
+	float TrimStart = 0.f;  // no lines this close to the junction
 	float TrimEnd = 0.f;
 	TArray<FVector3f> Points;
 	TArray<float> Along;    // metres from the start, per point
@@ -30,10 +30,16 @@ struct FIslandRoad
 	FString Name;
 };
 
-/** Where roads meet. */
-struct FIslandJoint
+/** Road surfaces of one tile, already cut into triangles by Tools/Map/surfaces.py. */
+struct FIslandSurface
 {
-	float X, Y, Z, Radius;
+	enum ELayer { Asphalt, Pavement, Green, DeckAsphalt, DeckPavement, NumLayers };
+
+	TArray<FVector3f> Corners[NumLayers];
+	TArray<uint16> Triangles[NumLayers];
+	/** Four points each: start and end of a piece of the outline, then the end and the start further outside. Outside is on the right. */
+	TArray<FVector3f> SoftEdges;
+	TArray<FVector3f> Railings;
 };
 
 /** One building. Exactly as in the file. */
@@ -77,7 +83,7 @@ struct FIslandRoadPiece
 struct FIslandTile
 {
 	TArray<FIslandRoadPiece> Roads;
-	TArray<int32> Joints;
+	int32 Surface = INDEX_NONE;
 	TArray<int32> Buildings;
 	TArray<int32> Trees;
 };
@@ -114,6 +120,9 @@ public:
 	/** Closest point on a normal road (no motorway, no bridge). False if there is none within about 1 km. */
 	bool NearestRoad(double X, double Y, FVector& OutPoint, float& OutYaw) const;
 
+	/** Name of the road at this place, empty beside the roads. */
+	FString RoadName(double X, double Y) const;
+
 	double CellX(int32 Column) const { return Column * static_cast<double>(Cell) - Border; }
 	double TileSize() const { return TileCells * static_cast<double>(Cell); }
 	int32 TileOf(double Value) const { return FMath::Clamp(static_cast<int32>(FMath::FloorToDouble((Value + Border) / TileSize())), 0, TilesPerSide - 1); }
@@ -127,7 +136,7 @@ public:
 	FVector Start = FVector::ZeroVector;  // Hasan's start point: the demo street
 
 	TArray<FIslandRoad> Roads;
-	TArray<FIslandJoint> Joints;
+	TArray<FIslandSurface> Surfaces;
 	TArray<FIslandBuilding> Buildings;
 	TArray<FIslandTree> Trees;
 	TArray<FIslandPlace> Places;
@@ -139,4 +148,5 @@ private:
 	TArray<float> Level;
 	TArray<uint8> Cover;
 	TArray<FIslandTile> Tiles;
+	TArray<int32> SurfaceTiles;   // which tile each surface belongs to
 };

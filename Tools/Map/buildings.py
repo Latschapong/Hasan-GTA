@@ -77,6 +77,10 @@ class Town:
             half = roads.KINDS[e["kind"]][1] / 2 + (2.5 if e["kind"] in ("rail", "motorway", "link") else 1.8)
             p = roads.resample(e["p"], 1.5)
             self.stamp(p, half)
+        for q in g.rings:
+            self.stamp(np.array([q]), 19)
+        degree = g.degree()
+        self.stamp(g.nodes[degree > 2], 9)
         a = np.arange(M) * FINE - BORDER
         self.taken |= in_pad(*np.meshgrid(a, a), 9)
 
@@ -278,6 +282,7 @@ def trees(town):
 
 def build():
     t = dict(np.load(f"{DATA}/terrain.npz"))
+    t["water"], t["level"] = np.load(f"{DATA}/water2.npy"), np.load(f"{DATA}/level2.npy")
     ground = np.load(f"{DATA}/ground2.npy")
     with open(f"{DATA}/roads.pkl", "rb") as f:
         g = pickle.load(f)

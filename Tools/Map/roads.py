@@ -11,12 +11,14 @@ from collections import defaultdict
 
 import numpy as np
 import shapely
-from scipy import ndimage
+from scipy import ndimage, sparse
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 
 from regions import BORDER, CELL, DATA, EXTRA_ROADS, GATES, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
 from sources import shapes, table
+import tidy
 
 # kind: (rank, width in m, distance it needs to other roads, steepest climb, shortest piece worth keeping)
 KINDS = {
@@ -28,6 +30,7 @@ KINDS = {
     "secondary": (5, 10.0, 30, 0.16, 45),
     "tertiary": (6, 8.5, 34, 0.18, 45),
     "street": (7, 7.5, 40, 0.20, 40),
+    "ring": (2.5, 7.0, 0, 0.05, 0),  # roundabouts, made by tidy.py
 }
 SAME = {"unclassified": "street", "residential": "street", "living_street": "street", "pedestrian": "street",
         "standard_gauge": "rail", "narrow_gauge": "rail"}
@@ -486,83 +489,205 @@ def join(self, kind, path, name):
 Graph.join = join
 
 
+def follow_banks(g, water, level, ground):
+    """A road along a lake or river stays on the bank: the water makes room. Only real crossings become bridges."""
+    water, ground, level = water.copy(), ground.copy(), level.copy()
+    spots = []
+    for e in g.edges:
+        p = e["p"]
+        if len(p) < 3:
+            continue
+        wet = sample(water.astype(np.float32), p[:, 0], p[:, 1]) > 0.35
+        way = np.gradient(p, axis=0)
+        side = np.column_stack([-way[:, 1], way[:, 0]]) / (np.hypot(*way.T) + 1e-9)[:, None]
+        for a, b in runs(wet):
+            m = np.arange(a, b)
+            dry = []
+            for sign in (-1, 1):
+                far = [sample(water.astype(np.float32), *(p[m] + side[m] * sign * off).T) < .5 for off in (8, 14, 20)]
+                dry.append(np.mean(np.any(far, axis=0)))
+            # land right beside it, over a longer stretch: it follows the bank
+            if (b - a) * STEP > 45 and max(dry) > .7 or (b - a) * STEP > 25 and max(dry) > .9 and min(dry) < .5:
+                spots.append((p[max(0, a - 2):b + 2], KINDS[e["kind"]][1] / 2 + 6))
+    if spots:
+        q = np.vstack([p for p, _ in spots])
+        w = np.concatenate([np.full(len(p), r) for p, r in spots])
+        rows, cols = np.nonzero(water)
+        here = np.column_stack([cols, rows]) * CELL - BORDER
+        d, i = cKDTree(q).query(here)
+        hit = d < w[i] + 1
+        ground[rows[hit], cols[hit]] = level[rows[hit], cols[hit]] + 1.6
+        water[rows[hit], cols[hit]] = False
+    # crumbs of land in the river, and puddles
+    parts, count = ndimage.label(~water)
+    size = np.bincount(parts.ravel(), minlength=count + 1)
+    crumb = (size[parts] < 170) & ~water
+    _, near = ndimage.distance_transform_edt(~water, return_indices=True)
+    ground[crumb] = level[near[0], near[1]][crumb] - 1.5
+    level[crumb] = level[near[0], near[1]][crumb]
+    water |= crumb
+    parts, count = ndimage.label(water)
+    drop = water & (np.bincount(parts.ravel(), minlength=count + 1)[parts] < 25)
+    ground[drop], water[drop] = level[drop] + .8, False
+    print("roads along the water", len(spots))
+    return water, ground, level
+
+
 def solve_heights(g, ground, water, level):
-    """Heights for all road points: close to the ground, never too steep, with room under bridges."""
+    """Heights for all road points, all at once: close to the ground, without bumps, flat at junctions,
+    never too steep, and with room under bridges."""
     pts, link_a, link_b, link_l, link_s = [g.nodes], [], [], [], []
     count = len(g.nodes)
     half = np.zeros(len(g.nodes))
-    halves, flags = [half], [np.zeros(len(g.nodes), bool)]
+    halves = [half]
+    bends, weight, hump = [], [], []  # hump: how much steeper the road may get over 5 m
     for e in g.edges:
-        p, b = resample(e["p"], flags=e["bridge"].astype(float))
-        if e["kind"] != "rail":
-            p[1:-1] = smooth(p, 2)[1:-1]
-        e["p"], e["bridge"] = p, b
-        ids = np.concatenate([[e["a"]], np.arange(count, count + len(p) - 2), [e["b"]]]).astype(int)
-        count += len(p) - 2
-        pts.append(p[1:-1])
+        ids = np.concatenate([[e["a"]], np.arange(count, count + len(e["p"]) - 2), [e["b"]]]).astype(int)
+        count += len(e["p"]) - 2
+        pts.append(e["p"][1:-1])
         w = KINDS[e["kind"]][1] / 2
-        halves.append(np.full(len(p) - 2, w))
-        flags.append(b[1:-1])
+        halves.append(np.full(len(e["p"]) - 2, w))
         half[[e["a"], e["b"]]] = np.maximum(half[[e["a"], e["b"]]], w)
         e["ids"] = ids
         link_a.append(ids[:-1])
         link_b.append(ids[1:])
-        link_l.append(np.hypot(*np.diff(p, axis=0).T))
-        link_s.append(np.full(len(p) - 1, KINDS[e["kind"]][3]))
-    pts, half, flag = np.vstack(pts), np.concatenate(halves), np.concatenate(flags)
+        link_l.append(np.maximum(np.hypot(*np.diff(e["p"], axis=0).T), 0.5))
+        link_s.append(np.full(len(ids) - 1, KINDS[e["kind"]][3]))
+        for k in range(1, len(ids) - 1):
+            bends.append((ids[k - 1], ids[k], ids[k + 1], link_l[-1][k - 1], link_l[-1][k]))
+            weight.append({"motorway": 3, "rail": 2.5, "trunk": 2, "primary": 2, "secondary": 1.6}.get(e["kind"], 1.2))
+            hump.append({"motorway": .025, "rail": .03, "trunk": .035, "primary": .04, "secondary": .045, "tertiary": .05}.get(e["kind"], .06))
+    pts, half = np.vstack(pts), np.concatenate(halves)
     a, b, ln, st = map(np.concatenate, (link_a, link_b, link_l, link_s))
-    ln = np.maximum(ln, 0.5)
-    calm = ndimage.gaussian_filter(ground, 2.2)
+    calm = ndimage.gaussian_filter(ground, 2.5)
     want = sample(calm, pts[:, 0], pts[:, 1])
     wet = sample(water.astype(np.float32), pts[:, 0], pts[:, 1]) > 0.35
     fixed = np.min([np.hypot(*(pts - (PAD[0] + x, PAD[1] + y)).T) for (x, y), _ in GATES], axis=0) < 9
     want = np.where(fixed, PAD[2], want)
     lowest = np.where(wet, sample(ndimage.maximum_filter(level, 5), pts[:, 0], pts[:, 1]) + 2.4, -1e9)
     deck = wet.copy()
+    # beside the water a road stays above it
+    away, near = ndimage.distance_transform_edt(~water, return_indices=True)
+    beside = (sample(away.astype(np.float32), pts[:, 0], pts[:, 1]) * CELL < 14) & ~wet & ~fixed
+    lowest = np.where(beside, sample(level[near[0], near[1]], pts[:, 0], pts[:, 1], order=0) + 0.9, lowest)
 
     # crossings on two levels: find the closest point of each road
-    owner = np.full(count, -1)
-    for i, e in enumerate(g.edges):
-        owner[e["ids"][1:-1]] = i
     pairs = []
     lines = [shapely.LineString(e["p"]) for e in g.edges]
     tree = shapely.STRtree(lines)
     qa, qb = tree.query(lines, predicate="crosses")
     for i, j in zip(qa, qb):
-        if i >= j or {g.edges[i]["a"], g.edges[i]["b"]} & {g.edges[j]["a"], g.edges[j]["b"]}:
+        if i >= j:
             continue
         x = shapely.intersection(lines[i], lines[j])
+        shared = {g.edges[i]["a"], g.edges[i]["b"]} & {g.edges[j]["a"], g.edges[j]["b"]}
         for pt in getattr(x, "geoms", [x]):
             if pt.geom_type != "Point":
                 continue
             c = np.array([pt.x, pt.y])
+            if any(np.hypot(*(g.nodes[n] - c)) < 1 for n in shared):
+                continue
             ei, ej = g.edges[i], g.edges[j]
             up = i if ei["bridge"][np.argmin(np.hypot(*(ei["p"] - c).T))] else j if ej["bridge"][np.argmin(np.hypot(*(ej["p"] - c).T))] \
                 else i if ej["kind"] == "motorway" else j
             hi, lo = g.edges[up], g.edges[j if up == i else i]
-            sin = 0.5
-            for k in np.flatnonzero(np.hypot(*(hi["p"] - c).T) < KINDS[lo["kind"]][1] / 2 / sin + 3):
+            for k in np.flatnonzero(np.hypot(*(hi["p"] - c).T) < KINDS[lo["kind"]][1] + 3):
                 m = np.argmin(np.hypot(*(lo["p"] - hi["p"][k]).T))
                 pairs.append((hi["ids"][k], lo["ids"][m]))
     pairs = np.array(sorted(set(pairs)), int).reshape(-1, 2)
+    pairs = pairs[pairs[:, 0] != pairs[:, 1]]
     deck[pairs[:, 0]] = True
 
-    z = np.maximum(want, lowest)
-    z[pairs[:, 0]] = np.maximum(z[pairs[:, 0]], z[pairs[:, 1]] + CLEARANCE)
-    n = np.maximum(np.bincount(a, minlength=count) + np.bincount(b, minlength=count), 1)
-    for it in range(3200):
-        if it < 1800:  # neighbours pull each other, the ground pulls too; after that only the limits count
-            pull = np.bincount(a, z[b], count) + np.bincount(b, z[a], count)
-            z = 0.62 * z + 0.35 * pull / n + 0.03 * want
-        for _ in range(3):
-            dz = z[b] - z[a]
-            extra = np.sign(dz) * np.maximum(np.abs(dz) - st * ln * 0.97, 0) * 0.5
-            z += (np.bincount(a, extra, count) - np.bincount(b, extra, count)) / np.sqrt(n)
-        z = np.maximum(z, lowest)
-        miss = np.maximum(CLEARANCE - (z[pairs[:, 0]] - z[pairs[:, 1]]), 0)
-        z = z + np.bincount(pairs[:, 0], miss * .7, count) - np.bincount(pairs[:, 1], miss * .3, count)
-        z = np.maximum(z, lowest)
-        z[fixed] = PAD[2]
+    # the rules, as lines of a big sparse system
+    rows, cols, vals, goal = [], [], [], []
+    size = 0
+
+    def rule(ids, factors, target, strength):
+        """ids and factors: one row per rule."""
+        nonlocal size
+        ids, factors = np.atleast_2d(ids), np.atleast_2d(factors) * np.reshape(strength, (-1, 1))
+        n, m = ids.shape
+        rows.append(np.repeat(np.arange(size, size + n), m))
+        cols.append(ids.ravel())
+        vals.append(np.broadcast_to(factors, ids.shape).ravel())
+        goal.append(np.broadcast_to(target, n) * np.broadcast_to(strength, n))
+        size += n
+    free = deck.copy()
+    rule(np.arange(count)[:, None], np.ones((count, 1)), want, np.where(fixed, 300.0, np.where(free, 0.004, 0.15)))
+
+    arms = defaultdict(list)
+    for e in g.edges:
+        for n, s in ((e["a"], 1), (e["b"], -1)):
+            q, i = e["p"][::s], e["ids"][::s]
+            far = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
+            m = min(np.searchsorted(far, 7), len(q) - 1)
+            arms[n].append((KINDS[e["kind"]][0], (q[m] - q[0]) / max(far[m], .5), i, far, e["kind"]))
+    for e in g.edges:
+        if e["kind"] == "ring":  # roundabouts are level
+            rule(np.column_stack([e["ids"][:-1], e["ids"][1:]]), [[1.0, -1.0]], 0.0, 9.0)
+    for n, l in arms.items():
+        if len(l) < 2:
+            continue
+        ring = any(q[4] == "ring" for q in l)
+        best = min(((q[0] + r[0] + 2 * float(q[1] @ r[1]), i, j) for i, q in enumerate(l) for j, r in enumerate(l[:i]) if q[1] @ r[1] < -0.5), default=None)
+        for i, (_, way, ids, far, kind) in enumerate(l):
+            if kind == "ring":
+                continue
+            for k in (0, 1):  # the first metres of every arm lie in the plane of the main road
+                if k + 1 >= len(ids):
+                    break
+                step = far[k + 1] - far[k]
+                f = STEP / max(step, .5)
+                if ring or best is None:
+                    rule([[ids[k + 1], ids[k]]], [[f, -f]], 0.0, 4.0 if k == 0 else 1.2)
+                else:
+                    q, r = l[best[1]], l[best[2]]
+                    line = (r[1] - q[1]) / (np.hypot(*(r[1] - q[1])) + 1e-9)
+                    slope = STEP / (q[3][1] + r[3][1]) * float(way @ line)
+                    rule([[ids[k + 1], ids[k], r[2][1], q[2][1]]], [[f, -f, -slope, slope]], 0.0, 5.0 if k == 0 else 1.2)
+        if best is not None and not ring:  # straight on without a bump
+            q, r = l[best[1]], l[best[2]]
+            bends.append((q[2][1], n, r[2][1], max(q[3][1], .5), max(r[3][1], .5)))
+            weight.append(1.5)
+            hump.append(.05)
+    v = np.array(bends)
+    ids3, l1, l2 = v[:, :3].astype(int), v[:, 3], v[:, 4]
+    rule(ids3, np.column_stack([STEP / l1, -STEP / l1 - STEP / l2, STEP / l2]), 0.0, np.array(weight))
+    base = sparse.csr_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), (size, count))
+    aim = np.concatenate(goal)
+    square, side = (base.T @ base).tocsc(), base.T @ aim
+
+    # The limits. They pull and push until everything fits (ADMM)
+    k = STEP / ln
+    slope = sparse.csr_matrix((np.concatenate([k, -k]), (np.tile(np.arange(len(ln)), 2), np.concatenate([b, a]))), (len(ln), count))
+    high = np.flatnonzero(wet | beside)
+    above = sparse.csr_matrix((np.ones(len(high)), (np.arange(len(high)), high)), (len(high), count))
+    over = sparse.csr_matrix((np.repeat([1.0, -1.0], len(pairs)), (np.tile(np.arange(len(pairs)), 2), pairs.T.ravel())), (len(pairs), count))
+    crest = sparse.csr_matrix((np.concatenate([STEP / l1, -STEP / l1 - STEP / l2, STEP / l2]), (np.tile(np.arange(len(ids3)), 3), ids3.T.ravel())), (len(ids3), count))
+    limits = sparse.vstack([slope, crest, above, over]).tocsr()
+    top = st * STEP * 0.96
+    round_off = np.array(hump) * STEP
+    least = np.concatenate([-top, -round_off, lowest[high], np.full(len(pairs), CLEARANCE + .1)])
+    most = np.concatenate([top, round_off, np.full(len(high) + len(pairs), 1e9)])
+    force = np.concatenate([np.full(len(ln), 3.0), np.full(len(ids3), 6.0), np.full(len(high), .6), np.full(len(pairs), .6)])
+    solver = splu((square + limits.T @ sparse.diags(force) @ limits).tocsc(), permc_spec="MMD_AT_PLUS_A", options=dict(SymmetricMode=True), diag_pivot_thresh=0.01)
+    z = want.copy()
+    value = np.clip(limits @ z, least, most)
+    debt = np.zeros(len(value))
+    turned = limits.T.tocsr()
+    for it in range(1500):
+        z = solver.solve(side + turned @ (force * value - debt))
+        now = 1.6 * (limits @ z) - 0.6 * value
+        new = np.clip(now + debt / force, least, most)
+        debt += force * (now - new)
+        moved = np.abs(new - value).max()
+        value = new
+        if it % 50 == 49:
+            miss = limits @ z
+            miss = np.maximum(np.maximum(least - miss, miss - most), 0).max()
+            if miss < 0.04 and moved < 0.01:
+                break
+    print("heights settled after", it + 1, "rounds, worst miss", round(float(miss), 3))
     climb = np.abs(z[b] - z[a]) / ln
     for e in g.edges:
         ids = e["ids"]
@@ -576,36 +701,42 @@ def solve_heights(g, ground, water, level):
     return climb, ln, np.array([z[p[0]] - z[p[1]] for p in pairs])
 
 
-def shape_ground(g, ground, water):
-    """Cuts and dams: the ground meets every road at the right height."""
-    p, z, w = [], [], []
-    for e in g.edges:
-        solid = ~e["deck"]
-        t = np.arange(0, len(e["p"]) - 0.99, 0.34)
-        i = np.minimum(t.astype(int), len(e["p"]) - 2)
-        f = (t - i)[:, None]
-        ok = solid[i] & solid[i + 1]
-        p.append(((1 - f) * e["p"][i] + f * e["p"][i + 1])[ok])
-        z.append(((1 - f[:, 0]) * e["z"][i] + f[:, 0] * e["z"][i + 1])[ok])
-        w.append(np.full(ok.sum(), KINDS[e["kind"]][1] / 2 + (0.6 if e["kind"] in ("rail", "motorway") else 2.2)))
-    p, z, w = np.vstack(p), np.concatenate(z), np.concatenate(w)
-    c, r = to_cell(p[:, 0], p[:, 1])
-    mark = np.ones(ground.shape, bool)
-    ri, ci = np.round(r).astype(int), np.round(c).astype(int)
-    ok = (ri >= 0) & (ci >= 0) & (ri < mark.shape[0]) & (ci < mark.shape[1])
-    mark[ri[ok], ci[ok]] = False
-    rows, cols = np.nonzero((ndimage.distance_transform_edt(mark) * CELL < 45) & ~water)
-    here = np.column_stack([cols, rows]) * CELL - BORDER
-    d, i = cKDTree(p).query(here, k=4, workers=-1)
-    edge = d - w[i]
-    best = edge.argmin(1)
-    k = np.arange(len(here))
-    far, zz = np.maximum(edge[k, best] - 2.2, 0), z[i[k, best]] - 0.22
-    out = ground.copy()
-    keep = in_pad(here[:, 0], here[:, 1], 2)
-    rows, cols, far, zz = rows[~keep], cols[~keep], far[~keep], zz[~keep]
-    out[rows, cols] = np.clip(ground[rows, cols], zz - far * 0.62, zz + far * 0.85)
-    return out
+def calm_rails(g, clean):
+    """The tracks: long pieces only, in gentle curves."""
+    net = tidy.Net([e for e in g.edges if e["kind"] == "rail"])
+    net.gates = set()
+    for _ in range(3):
+        net.melt()
+        at = net.spots()
+        for i, (_, p, _, _) in list(net.roads.items()):
+            if min(len(at[tidy.key(p[0])]), len(at[tidy.key(p[-1])])) == 1 and tidy.along(p)[-1] < 170:
+                del net.roads[i]
+    net.flow()
+    # where the valley is too narrow for both, the road wins
+    lines = [shapely.LineString(e["p"]) for e in clean]
+    half = np.array([KINDS[e["kind"]][1] / 2 for e in clean])
+    tree = shapely.STRtree(lines)
+    for i, (kind, p, b, name) in list(net.roads.items()):
+        way = np.gradient(p, axis=0)
+        way /= np.hypot(*way.T)[:, None] + 1e-9
+        over = np.zeros(len(p), bool)
+        who, which = tree.query(shapely.points(p).tolist(), predicate="dwithin", distance=13)
+        for a, j in zip(who, which):
+            pt = shapely.Point(p[a])
+            if lines[j].distance(pt) < half[j] + 4.5:
+                s = lines[j].project(pt)
+                q = np.subtract(lines[j].interpolate(s + 4).coords[0], lines[j].interpolate(max(s - 4, 0)).coords[0])
+                over[a] |= abs(way[a] @ q) / (np.hypot(*q) + 1e-9) > .8
+        bad = np.zeros(len(p), bool)
+        for a, z in runs(ndimage.binary_closing(over, iterations=3)):
+            if z - a > 4:
+                bad[max(0, a - 2):z + 2] = True
+        if bad.any():
+            del net.roads[i]
+            for a, z in runs(~bad):
+                if (z - a) * STEP > 170:
+                    net.add(kind, p[a:z], b[a:z], name)
+    return [dict(kind=k, p=p, bridge=b, name=n) for k, p, b, n in net.roads.values()]
 
 
 def build():
@@ -636,15 +767,26 @@ def build():
     g.prune(28)
     new = connect(g, t["ground"], t["water"], t["coast"])
     print("new connections (m)", len(new), sum(v for _, v in new), round(time.time() - clock))
+    clean, rings = tidy.tidy([e for e in g.edges if e["kind"] != "rail"], t["ground"], t["water"], t["coast"], [e["p"] for e in g.edges if e["kind"] == "rail"])
+    print("tidied up", round(time.time() - clock))
+    g = Graph.build([(e["kind"], e["p"], e["bridge"], e["name"]) for e in clean + calm_rails(g, clean)])
     g.weld(6)
-    climb, ln, gaps = solve_heights(g, t["ground"], t["water"], t["level"])
+    g.rings = rings
+    with open(f"{DATA}/flat.pkl", "wb") as f:  # for trying out the heights alone
+        pickle.dump(g, f)
+    for e in g.edges:
+        if e["kind"] != "ring":
+            e["p"], e["bridge"] = resample(e["p"], flags=e["bridge"].astype(float))
+    water, solid, level = follow_banks(g, t["water"], t["level"], t["ground"])
+    climb, ln, gaps = solve_heights(g, solid, water, level)
     print("steepest", climb.max().round(3), "share over 20%", (ln[climb > .205].sum() / ln.sum()).round(5), "bridge gaps", len(gaps), gaps.min().round(2))
     bad = climb > .25
     print("steep pieces", bad.sum(), "of", len(bad), [(*(int(c) for c in v), round(float(s), 2)) for v, s in list(zip(g.points[g.steep_at[bad]], climb[bad]))[::5]])
-    ground = shape_ground(g, t["ground"], t["water"])
+    np.save(f"{DATA}/solid.npy", solid)
+    np.save(f"{DATA}/level2.npy", level)
+    np.save(f"{DATA}/water2.npy", water)
     with open(f"{DATA}/roads.pkl", "wb") as f:
         pickle.dump(g, f)
-    np.save(f"{DATA}/ground2.npy", ground)
     total = defaultdict(float)
     for e in g.edges:
         total[e["kind"]] += length_of(e) / 1000

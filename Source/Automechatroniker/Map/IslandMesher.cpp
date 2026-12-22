@@ -2,6 +2,8 @@
 
 #include "IslandMesher.h"
 
+#include "Algo/BinarySearch.h"
+
 namespace
 {
 	constexpr float FloorHeight = 3.1f;
@@ -39,6 +41,17 @@ namespace
 	constexpr uint32 ConcreteColor = 0x9B978F;
 	constexpr uint32 BallastColor = 0x75695D;
 	constexpr uint32 SteelColor = 0x6C6A6A;
+
+	/** Pictures on the ground repeat every 6 m. Counted from the middle of the piece, because Unreal stores small numbers more exactly. */
+	FVector2D GroundUV(const FVector& Place, const FVector2D& Middle)
+	{
+		return FVector2D((Place.X - Middle.X) / 6.0, (Place.Y - Middle.Y) / 6.0);
+	}
+
+	FVector2D MiddleOf(const FIslandData& Data, int32 FirstColumn, int32 FirstRow, int32 Cells)
+	{
+		return FVector2D(Data.CellX(FirstColumn + Cells / 2), Data.CellX(FirstRow + Cells / 2));
+	}
 
 	/** Adds triangles in map coordinates; seen from outside, corners run counterclockwise. */
 	class FIslandBuilder
@@ -151,6 +164,7 @@ namespace
 		FIslandBuilder Builder(Data, Out);
 		const int32 Num = Cells / Step + 1;
 		const int32 Base = Out.Vertices.Num();
+		const FVector2D Middle = MiddleOf(Data, FirstColumn, FirstRow, Cells);
 		for (int32 Y = 0; Y < Num; ++Y)
 		{
 			for (int32 X = 0; X < Num; ++X)
@@ -174,7 +188,7 @@ namespace
 					}
 				}
 				const FVector Place(Data.CellX(Column), Data.CellX(Row), Height);
-				Builder.Vertex(Place, GroundNormal(Data, Column, Row, Step), FVector2D(Place.X / 6.0, Place.Y / 6.0), GroundColor(Data, Column, Row));
+				Builder.Vertex(Place, GroundNormal(Data, Column, Row, Step), GroundUV(Place, Middle), GroundColor(Data, Column, Row));
 			}
 		}
 		for (int32 Y = 0; Y + 1 < Num; ++Y)
@@ -220,6 +234,7 @@ namespace
 	{
 		FIslandBuilder Builder(Data, Out);
 		const FColor Color = Paint(0x35607A);
+		const FVector2D Middle = MiddleOf(Data, FirstColumn, FirstRow, Cells);
 		for (int32 Row = FirstRow; Row < FirstRow + Cells; Row += Step)
 		{
 			for (int32 Column = FirstColumn; Column < FirstColumn + Cells; Column += Step)
@@ -232,7 +247,7 @@ namespace
 				const double X0 = Data.CellX(Column), X1 = Data.CellX(Column + Step);
 				const double Y0 = Data.CellX(Row), Y1 = Data.CellX(Row + Step);
 				Builder.Quad(FVector(X0, Y0, Z[0]), FVector(X1, Y0, Z[1]), FVector(X1, Y1, Z[2]), FVector(X0, Y1, Z[3]), Color,
-					FVector2D(X0 / 8.0, Y0 / 8.0), FVector2D(X1 / 8.0, Y1 / 8.0));
+					GroundUV(FVector(X0, Y0, 0.0), Middle), GroundUV(FVector(X1, Y1, 0.0), Middle));
 			}
 		}
 	}
@@ -271,11 +286,12 @@ namespace
 		void Strip(FIslandBuilder& Builder, int32 First, int32 Last, double Right, double LeftSide, double Lift, FColor Color) const
 		{
 			const int32 Base = Builder.Mesh.Vertices.Num();
+			const double Start = FMath::FloorToDouble(Road.Along[First] / 5.0);
 			for (int32 Index = First; Index <= Last; ++Index)
 			{
 				const FVector Side = Left(Index);
 				const FVector Middle = Point(Index) + FVector(0, 0, Lift);
-				const double V = Road.Along[Index] / 5.0;
+				const double V = Road.Along[Index] / 5.0 - Start;
 				Builder.Vertex(Middle + Side * Right, FVector::UpVector, FVector2D(Right / 5.0, V), Color);
 				Builder.Vertex(Middle + Side * LeftSide, FVector::UpVector, FVector2D(LeftSide / 5.0, V), Color);
 			}
@@ -332,15 +348,7 @@ namespace
 				Line.Wall(Plain, First, Last, Side + 0.05, 0.0, 0.12, Paint(SteelColor, 0.7f), false);
 			}
 		}
-		else
-		{
-			const float Shade = Road.Kind == EIslandRoad::Street ? 1.12f : Road.Kind == EIslandRoad::Motorway ? 0.95f : 1.f;
-			Line.Strip(Asphalt, First, Last, -Half, Half, 0.0, Paint(AsphaltColor, Shade));
-			Line.Wall(Asphalt, First, Last, -Half, -0.6, 0.0, Paint(AsphaltColor), true);
-			Line.Wall(Asphalt, First, Last, Half, -0.6, 0.0, Paint(AsphaltColor), false);
-		}
 
-		const bool bPavement = Road.bUrban && Road.Kind >= EIslandRoad::Primary && Road.Kind <= EIslandRoad::Street;
 		for (int32 Index = First; Index < Last; ++Index)
 		{
 			const float From = Road.Along[Index];
@@ -348,28 +356,17 @@ namespace
 			const bool bFree = From >= Road.TrimStart && To <= Length - Road.TrimEnd;
 			const int32 Beat = static_cast<int32>((From + To) * 0.5f / 5.f);
 
-			if (bPavement && bFree)
-			{
-				for (const double Side : { -1.0, 1.0 })
-				{
-					const double Inner = Side * Half, Outer = Side * (Half + 2.0);
-					Line.Strip(Asphalt, Index, Index + 1, FMath::Min(Inner, Outer), FMath::Max(Inner, Outer), 0.09, Paint(PavementColor));
-					Line.Wall(Asphalt, Index, Index + 1, Inner, 0.0, 0.09, Paint(PavementColor, 1.15f), Side > 0);
-					Line.Wall(Asphalt, Index, Index + 1, Outer, -0.6, 0.09, Paint(PavementColor, 0.8f), Side < 0);
-				}
-			}
-
 			if (bFree && Road.Kind == EIslandRoad::Motorway)
 			{
 				for (const double Side : { -Half + 0.5, -0.9, 0.9, Half - 0.5 })
 				{
-					Line.Strip(Asphalt, Index, Index + 1, Side - 0.1, Side + 0.1, 0.03, Paint(LineColor));
+					Line.Strip(Asphalt, Index, Index + 1, Side - 0.1, Side + 0.1, 0.05, Paint(LineColor));
 				}
 				if (Beat % 2 == 0)
 				{
 					for (const double Side : { -Half / 2 - 0.2, Half / 2 + 0.2 })
 					{
-						Line.Strip(Asphalt, Index, Index + 1, Side - 0.08, Side + 0.08, 0.03, Paint(LineColor));
+						Line.Strip(Asphalt, Index, Index + 1, Side - 0.08, Side + 0.08, 0.05, Paint(LineColor));
 					}
 				}
 				// Crash barrier in the middle
@@ -379,31 +376,21 @@ namespace
 			}
 			else if (bFree && Beat % 2 == 0 && Road.Kind <= EIslandRoad::Tertiary)
 			{
-				Line.Strip(Asphalt, Index, Index + 1, -0.07, 0.07, 0.03, Paint(LineColor));
+				Line.Strip(Asphalt, Index, Index + 1, -0.07, 0.07, 0.05, Paint(LineColor));
 			}
 
-			// Bridges: railing, sides, underside, and a pillar now and then
+			// Bridges: a pillar now and then. Below the tracks the bridge itself, too; for roads that is part of the surfaces
 			if (Road.Deck[Index] && Road.Deck[Index + 1])
 			{
-				const FColor Concrete = Paint(ConcreteColor);
-				const double Edge = Half + (bPavement && bFree ? 2.0 : 0.0);
-				for (const double Side : { -1.0, 1.0 })
-				{
-					if (Road.Kind != EIslandRoad::Rail)
-					{
-						Line.Wall(Plain, Index, Index + 1, Side * Edge, -0.9, 0.95, Concrete, Side < 0);
-						Line.Wall(Plain, Index, Index + 1, Side * (Edge - 0.22), 0.0, 0.95, Concrete, Side > 0);
-						Line.Strip(Plain, Index, Index + 1, FMath::Min(Side * Edge, Side * (Edge - 0.22)), FMath::Max(Side * Edge, Side * (Edge - 0.22)), 0.95, Concrete);
-					}
-					else
-					{
-						Line.Wall(Plain, Index, Index + 1, Side * Edge, -0.9, 0.0, Concrete, Side < 0);
-					}
-				}
 				const FVector Down(0, 0, -0.9);
 				const FVector A = Line.Point(Index) + Down, B = Line.Point(Index + 1) + Down;
-				const FVector LA = Line.Left(Index) * Edge, LB = Line.Left(Index + 1) * Edge;
-				Plain.Quad(A + LA, B + LB, B - LB, A - LA, Paint(ConcreteColor, 0.7f));
+				if (Road.Kind == EIslandRoad::Rail)
+				{
+					Line.Wall(Plain, Index, Index + 1, -Half, -0.9, 0.0, Paint(ConcreteColor), true);
+					Line.Wall(Plain, Index, Index + 1, Half, -0.9, 0.0, Paint(ConcreteColor), false);
+					const FVector LA = Line.Left(Index) * Half, LB = Line.Left(Index + 1) * Half;
+					Plain.Quad(A + LA, B + LB, B - LB, A - LA, Paint(ConcreteColor, 0.7f));
+				}
 
 				const float Ground = Data.GroundHeight(A.X, A.Y);
 				if (Index % 5 == 2 && A.Z - Ground > 2.5)
@@ -446,7 +433,7 @@ namespace
 					Along *= 1.4;
 					for (double Offset = -Half + 0.7; Offset < Half - 0.4; Offset += 1.0)
 					{
-						const FVector Bar = Place + Side * Offset + FVector(0, 0, 0.045);
+						const FVector Bar = Place + Side * Offset + FVector(0, 0, 0.055);
 						Asphalt.Quad(Bar - Along - Side * 0.26, Bar + Along - Side * 0.26, Bar + Along + Side * 0.26, Bar - Along + Side * 0.26, Paint(ZebraColor));
 					}
 				}
@@ -462,22 +449,100 @@ namespace
 		}
 	}
 
-	void AddJoint(const FIslandData& Data, const FIslandJoint& Joint, FIslandMesh& Out)
+	/** Road surfaces with kerbs, soft edges and bridges. */
+	void AddSurface(const FIslandData& Data, const FIslandSurface& Surface, const FVector2D& Middle, FIslandMeshSet& Out)
 	{
-		FIslandBuilder Builder(Data, Out);
-		constexpr int32 Sides = 14;
-		const FVector Middle(Joint.X, Joint.Y, Joint.Z + 0.012);
-		const FColor Color = Paint(AsphaltColor, 1.02f);
-		const int32 Center = Builder.Vertex(Middle, FVector::UpVector, FVector2D(Middle.X / 5.0, Middle.Y / 5.0), Color);
-		for (int32 Index = 0; Index < Sides; ++Index)
+		FIslandBuilder Plain(Data, Out[EIslandLayer::Plain]);
+		const double HalfTile = Data.TileSize() / 2;
+		const auto OnTileEdge = [&](const FVector3f& A, const FVector3f& B)
 		{
-			const double Angle = Index * UE_DOUBLE_TWO_PI / Sides;
-			const FVector Place = Middle + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * (Joint.Radius * 1.03);
-			Builder.Vertex(Place, FVector::UpVector, FVector2D(Place.X / 5.0, Place.Y / 5.0), Color);
+			// Pieces are cut there, but the road goes on next door
+			const auto Along = [HalfTile](double P, double Q) { return FMath::Abs(FMath::Abs(P) - HalfTile) < 0.02 && FMath::Abs(P - Q) < 0.02; };
+			return Along(A.X - Middle.X, B.X - Middle.X) || Along(A.Y - Middle.Y, B.Y - Middle.Y);
+		};
+
+		for (int32 Layer = 0; Layer < FIslandSurface::NumLayers; ++Layer)
+		{
+			const TArray<FVector3f>& Corners = Surface.Corners[Layer];
+			const TArray<uint16>& Triangles = Surface.Triangles[Layer];
+			const bool bGreen = Layer == FIslandSurface::Green;
+			const bool bRaised = bGreen || Layer == FIslandSurface::Pavement || Layer == FIslandSurface::DeckPavement;
+			const bool bDeck = Layer == FIslandSurface::DeckAsphalt || Layer == FIslandSurface::DeckPavement;
+			const FColor Color = bGreen ? Paint(0x6E9147) : Paint(bRaised ? PavementColor : AsphaltColor, bRaised ? 1.f : 1.06f);
+
+			FIslandBuilder Top(Data, Out[bGreen ? EIslandLayer::Ground : EIslandLayer::Asphalt]);
+			const int32 Base = Top.Mesh.Vertices.Num();
+			for (const FVector3f& Corner : Corners)
+			{
+				Top.Vertex(FVector(Corner), FVector::UpVector, GroundUV(FVector(Corner), Middle), Color);
+			}
+			for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
+			{
+				Top.Triangle(Base + Triangles[Index], Base + Triangles[Index + 1], Base + Triangles[Index + 2]);
+			}
+			if (bDeck)
+			{
+				const int32 Below = Plain.Mesh.Vertices.Num();
+				for (const FVector3f& Corner : Corners)
+				{
+					Plain.Vertex(FVector(Corner) - FVector(0, 0, 0.9), FVector(0, 0, -1), FVector2D(0, 0), Paint(ConcreteColor, 0.7f));
+				}
+				for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
+				{
+					Plain.Triangle(Below + Triangles[Index], Below + Triangles[Index + 2], Below + Triangles[Index + 1]);
+				}
+			}
+			if (bRaised)
+			{
+				// Kerbs: an edge that only one triangle has is the outline
+				TArray<uint32> Edges;
+				Edges.Reserve(Triangles.Num());
+				for (int32 Index = 0; Index < Triangles.Num(); ++Index)
+				{
+					const uint32 A = Triangles[Index];
+					const uint32 B = Triangles[Index % 3 == 2 ? Index - 2 : Index + 1];
+					Edges.Add((A << 16) | B);
+				}
+				TArray<uint32> Sorted = Edges;
+				Sorted.Sort();
+				for (const uint32 Edge : Edges)
+				{
+					const FVector3f& A = Corners[Edge >> 16];
+					const FVector3f& B = Corners[Edge & 0xFFFF];
+					if (Algo::BinarySearch(Sorted, (Edge << 16) | (Edge >> 16)) == INDEX_NONE && !OnTileEdge(A, B))
+					{
+						const FVector Low(0, 0, -0.3);
+						Plain.Quad(FVector(A) + Low, FVector(B) + Low, FVector(B), FVector(A), Paint(PavementColor, 1.1f));
+					}
+				}
+			}
 		}
-		for (int32 Index = 0; Index < Sides; ++Index)
+
+		FIslandBuilder Soft(Data, Out[EIslandLayer::Ground]);
+		for (int32 Index = 0; Index + 3 < Surface.SoftEdges.Num(); Index += 4)
 		{
-			Builder.Triangle(Center, Center + 1 + Index, Center + 1 + (Index + 1) % Sides);
+			const FVector3f& Outer = Surface.SoftEdges[Index + 3];
+			const int32 Column = FMath::Clamp(FMath::RoundToInt32((Outer.X + Data.Border) / Data.Cell), 0, Data.Size - 1);
+			const int32 Row = FMath::Clamp(FMath::RoundToInt32((Outer.Y + Data.Border) / Data.Cell), 0, Data.Size - 1);
+			const FColor Color = GroundColor(Data, Column, Row);
+			const int32 First = Soft.Mesh.Vertices.Num();
+			for (const int32 Point : { 3, 2, 1, 0 })
+			{
+				const FVector Place(Surface.SoftEdges[Index + Point]);
+				Soft.Vertex(Place, FVector::UpVector, GroundUV(Place, Middle), Color);
+			}
+			Soft.Triangle(First, First + 1, First + 2);
+			Soft.Triangle(First, First + 2, First + 3);
+		}
+
+		for (int32 Index = 0; Index + 3 < Surface.Railings.Num(); Index += 4)
+		{
+			const FVector A(Surface.Railings[Index]), B(Surface.Railings[Index + 1]), OuterB(Surface.Railings[Index + 2]), OuterA(Surface.Railings[Index + 3]);
+			const FVector Up(0, 0, 0.95), Down(0, 0, -0.9);
+			const FColor Color = Paint(ConcreteColor);
+			Plain.Quad(B, A, A + Up, B + Up, Color);
+			Plain.Quad(OuterA + Down, OuterB + Down, OuterB + Up, OuterA + Up, Color);
+			Plain.Quad(OuterA + Up, OuterB + Up, B + Up, A + Up, Color);
 		}
 	}
 
@@ -672,9 +737,9 @@ void IslandMesher::BuildTile(const FIslandData& Data, int32 TileX, int32 TileY, 
 	{
 		AddRoad(Data, Piece, Out);
 	}
-	for (const int32 Index : Tile.Joints)
+	if (Tile.Surface != INDEX_NONE)
 	{
-		AddJoint(Data, Data.Joints[Index], Out[EIslandLayer::Asphalt]);
+		AddSurface(Data, Data.Surfaces[Tile.Surface], MiddleOf(Data, TileX * Cells, TileY * Cells, Cells), Out);
 	}
 	for (const int32 Index : Tile.Buildings)
 	{

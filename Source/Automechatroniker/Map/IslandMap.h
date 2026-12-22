@@ -11,6 +11,7 @@
 class AHasanCar;
 class UMaterialInterface;
 class UProceduralMeshComponent;
+class UTexture2D;
 
 /**
  * The whole island: Zurich, Limmattal, Mettmenstetten, Luzern, Winterthur, Goldkueste and the Gotthard.
@@ -32,6 +33,17 @@ public:
 
 	/** Puts the player (and the car, if they sit in one) on the road closest to a place such as "Luzern". */
 	bool TravelTo(const FString& PlaceName);
+
+	// ---- For the minimap and the big map ----
+	bool IsLoaded() const { return Data.IsValid(); }
+	/** Unreal position to map metres (x east, y north). */
+	FVector MapPosition(const FVector& World) const;
+	const TArray<FIslandPlace>& GetPlaces() const { return Data->Places; }
+	const FString& GetPlaceName() const { return CurrentPlace; }
+	const FString& GetRoadName() const { return CurrentRoad; }
+	UTexture2D* GetOverview() const { return Overview; }
+	/** Garage Bünzli, map metres. */
+	FVector2D GetGarage() const { return FVector2D(Data->Start.X, Data->Start.Y); }
 
 	/** Blocks closer than this get all their details (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
@@ -91,9 +103,8 @@ private:
 
 	/** Cars far away sleep, or they would fall through the ground that is not there. */
 	void UpdateCars();
-	void ShowPlaceName(const FVector& MapPlace);
+	void FindPlaceName(const FVector& MapPlace);
 
-	FVector MapPosition(const FVector& World) const;
 	FVector WorldPosition(const FVector& Map) const;
 	/** The solid ground of the tile at this place, once it can be touched. */
 	bool FindSolidGround(const FVector& MapPlace, double& OutHeight) const;
@@ -106,11 +117,16 @@ private:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInterface>> Materials;
 
+	/** The painted map. */
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> Overview;
+
 	/** Where the player waits until the ground is there. */
 	TOptional<FTransform> Hold;
 	float HoldTime = 0.f;
 
 	TSet<TWeakObjectPtr<AHasanCar>> SleepingCars;
 	FString CurrentPlace;
+	FString CurrentRoad;
 	float NextCheck = 0.f;
 };

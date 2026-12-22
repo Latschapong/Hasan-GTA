@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "IslandMap.h"
+#include "AutoMaterials.h"
 #include "Automechatroniker.h"
 #include "HasanCar.h"
 #include "IslandMaterials.h"
@@ -75,6 +76,7 @@ void AIslandMap::BeginPlay()
 	{
 		Materials.Add(IslandMaterials::Get(static_cast<EIslandLayer>(Layer), this));
 	}
+	Overview = AutoMaterials::LoadTexture(TEXT("T_MapOverview.jpg"));
 	AddSea();
 	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees"),
 		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num());
@@ -99,7 +101,7 @@ bool AIslandMap::LoadData()
 		return false;
 	}
 	FMemory::Memcpy(Header, File.GetData() + 4, sizeof(Header));
-	if (Header[0] != 1 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
+	if (Header[0] != 2 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
 	{
 		UE_LOG(LogAuto, Warning, TEXT("The map file is damaged or has another version: %s"), *Path);
 		return false;
@@ -162,7 +164,7 @@ void AIslandMap::Tick(float DeltaSeconds)
 		if (Player && !Hold.IsSet())
 		{
 			RescuePlayer(Player);
-			ShowPlaceName(Viewer);
+			FindPlaceName(Viewer);
 		}
 	}
 }
@@ -536,25 +538,18 @@ void AIslandMap::UpdateCars()
 	}
 }
 
-void AIslandMap::ShowPlaceName(const FVector& MapPlace)
+void AIslandMap::FindPlaceName(const FVector& MapPlace)
 {
-	const FIslandPlace* Here = nullptr;
-	double Best = 1.0;
+	// The closest place counts, big places reach further
+	double Best = TNumericLimits<double>::Max();
 	for (const FIslandPlace& Place : Data->Places)
 	{
 		const double Share = FVector2D(Place.X - MapPlace.X, Place.Y - MapPlace.Y).Size() / Place.Radius;
 		if (Share < Best)
 		{
 			Best = Share;
-			Here = &Place;
+			CurrentPlace = Place.Name;
 		}
 	}
-	if (Here && Here->Name != CurrentPlace)
-	{
-		CurrentPlace = Here->Name;
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(/*Key*/ 4713, 5.f, FColor(255, 235, 170), CurrentPlace, true, FVector2D(2.6f, 2.6f));
-		}
-	}
+	CurrentRoad = Data->RoadName(MapPlace.X, MapPlace.Y);
 }

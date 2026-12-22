@@ -96,6 +96,50 @@ namespace
 		}
 		return true;
 	}
+
+	/** Three whole numbers per point: centimetres from the corner of the tile (10 m earlier), and above -60 m. */
+	void ReadPoints(FByteReader& Reader, int32 Num, double OriginX, double OriginY, TArray<FVector3f>& Out)
+	{
+		TArray<uint16> Raw;
+		Reader.ReadArray(Raw, Num * 3);
+		if (Reader.IsBroken())
+		{
+			return;
+		}
+		Out.SetNumUninitialized(Num);
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			Out[Index] = FVector3f(
+				static_cast<float>(OriginX + (Raw[Index * 3] - 1000) * 0.01),
+				static_cast<float>(OriginY + (Raw[Index * 3 + 1] - 1000) * 0.01),
+				Raw[Index * 3 + 2] * 0.01f - 60.f);
+		}
+	}
+
+	bool ReadSurface(FByteReader& Reader, const FIslandData& Data, int32 Tile, FIslandSurface& Out)
+	{
+		const double OriginX = (Tile % Data.TilesPerSide) * Data.TileSize() - Data.Border;
+		const double OriginY = (Tile / Data.TilesPerSide) * Data.TileSize() - Data.Border;
+		for (int32 Layer = 0; Layer < FIslandSurface::NumLayers; ++Layer)
+		{
+			const int32 NumCorners = Reader.Count(6);
+			const int32 NumTriangles = Reader.Count(6);
+			ReadPoints(Reader, NumCorners, OriginX, OriginY, Out.Corners[Layer]);
+			Reader.ReadArray(Out.Triangles[Layer], NumTriangles * 3);
+			for (const uint16 Corner : Out.Triangles[Layer])
+			{
+				if (Corner >= NumCorners)
+				{
+					return false;
+				}
+			}
+		}
+		for (TArray<FVector3f>* Edges : { &Out.SoftEdges, &Out.Railings })
+		{
+			ReadPoints(Reader, Reader.Count(24) * 4, OriginX, OriginY, *Edges);
+		}
+		return !Reader.IsBroken();
+	}
 }
 
 bool FIslandData::Parse(const uint8* Bytes, int64 NumBytes)
@@ -145,7 +189,17 @@ bool FIslandData::Parse(const uint8* Bytes, int64 NumBytes)
 			Road.Along[Index] = Road.Along[Index - 1] + (Road.Points[Index] - Road.Points[Index - 1]).Size2D();
 		}
 	}
-	Reader.ReadArray(Joints, Reader.Count(sizeof(FIslandJoint)));
+	const int32 NumSurfaces = Reader.Count(16);
+	Surfaces.SetNum(NumSurfaces);
+	SurfaceTiles.SetNum(NumSurfaces);
+	for (int32 Index = 0; Index < NumSurfaces; ++Index)
+	{
+		SurfaceTiles[Index] = Reader.Read<int32>();
+		if (SurfaceTiles[Index] < 0 || SurfaceTiles[Index] >= TilesPerSide * TilesPerSide || !ReadSurface(Reader, *this, SurfaceTiles[Index], Surfaces[Index]))
+		{
+			return false;
+		}
+	}
 	Reader.ReadArray(Buildings, Reader.Count(sizeof(FIslandBuilding)));
 	Reader.ReadArray(Trees, Reader.Count(sizeof(FIslandTree)));
 
@@ -192,9 +246,9 @@ void FIslandData::SortIntoTiles()
 			}
 		}
 	}
-	for (int32 Index = 0; Index < Joints.Num(); ++Index)
+	for (int32 Index = 0; Index < SurfaceTiles.Num(); ++Index)
 	{
-		At(Joints[Index].X, Joints[Index].Y).Joints.Add(Index);
+		Tiles[SurfaceTiles[Index]].Surface = Index;
 	}
 	for (int32 Index = 0; Index < Buildings.Num(); ++Index)
 	{
@@ -275,4 +329,25 @@ bool FIslandData::NearestRoad(double X, double Y, FVector& OutPoint, float& OutY
 		}
 	}
 	return Best < TNumericLimits<double>::Max();
+}
+
+FString FIslandData::RoadName(double X, double Y) const
+{
+	double Best = TNumericLimits<double>::Max();
+	FString Name;
+	for (const FIslandRoadPiece& Piece : Tile(TileOf(X), TileOf(Y)).Roads)
+	{
+		const FIslandRoad& Road = Roads[Piece.Road];
+		for (int32 Index = Piece.First; Index <= Piece.Last && Road.Kind != EIslandRoad::Rail; ++Index)
+		{
+			// The points are 5 m apart
+			const double Distance = FMath::Square(Road.Points[Index].X - X) + FMath::Square(Road.Points[Index].Y - Y);
+			if (Distance < Best && Distance < FMath::Square(Road.Width / 2 + 5.0))
+			{
+				Best = Distance;
+				Name = Road.Name;
+			}
+		}
+	}
+	return Name;
 }
