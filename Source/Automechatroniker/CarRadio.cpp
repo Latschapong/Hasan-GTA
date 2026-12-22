@@ -132,6 +132,8 @@ void UCarRadioComponent::SetPower(bool bNewPower)
 	if (!Player)
 	{
 		Player = NewObject<UMediaPlayer>(this);
+		// Unreal does not know that the player of Windows can do MP3, so it has to be told
+		Player->SetDesiredPlayerName(FName(TEXT("WmfMedia")));
 		Player->PlayOnOpen = true;
 		Player->SetLooping(false);
 		Player->OnMediaOpened.AddDynamic(this, &UCarRadioComponent::HandleOpened);
