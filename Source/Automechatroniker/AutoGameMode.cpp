@@ -36,8 +36,10 @@ void AAutoGameMode::StartPlay()
 		break;
 	}
 
-	// In the editor the map name has a prefix (UEDPIE_0_...), so look for a part of it
-	if (bBuildDemoStreet && World->GetMapName().Contains(TEXT("Template_Default")))
+	// In the editor the map name has a prefix (UEDPIE_0_...), so look for a part of it.
+	// The editor opens template maps as a new unsaved copy called "Untitled", so that counts too
+	const FString MapName = World->GetMapName();
+	if (bBuildDemoStreet && (MapName.Contains(TEXT("Template_Default")) || MapName.Contains(TEXT("Untitled"))))
 	{
 		BuildDemoStreet(StartTransform);
 	}
