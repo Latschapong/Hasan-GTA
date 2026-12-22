@@ -65,6 +65,8 @@ namespace AutoModels
 	/** Side: 0 = driver's door (left), 1 = passenger door */
 	const FAutoModel& CarDoor(int32 Side);
 	const FAutoModel& CarBonnet();
+	/** The rear window in its frame with the spoiler; opens the trunk */
+	const FAutoModel& CarHatch();
 	/** End: 0 = front, 1 = back */
 	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();

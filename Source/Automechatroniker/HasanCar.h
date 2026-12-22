@@ -91,6 +91,9 @@ public:
 	/** Hasan walks to the nearer door and gets in; from the passenger side he slides across. Called by AHasanCharacter when you press F near the car. */
 	void EnterCar(AHasanCharacter* NewDriver);
 
+	/** Knocked out: puts him next to the car and gives him back to the player, at once. */
+	void DropDriver();
+
 	/** Hasan opens the door and gets out on the driver's side. At speed he jumps out and rolls. */
 	void ExitCar();
 
@@ -102,6 +105,16 @@ public:
 
 	/** Everything of the car that can be seen and hit. */
 	void GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const;
+
+	// ---- Trunk ----
+	/** Hasan's own car: his weapons are in its trunk. */
+	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
+	bool IsOwnedByHasan() const { return bHasansCar; }
+	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
+	/** Where he stands to open it (in the world, on the road) */
+	FVector GetTrunkPlace() const;
+	/** Puts these weapons on the floor of the trunk (slots of UHasanWeaponsComponent). */
+	void ShowInTrunk(const TArray<int32>& Slots);
 
 	/** An explosion at Location. Dents, broken windows, a push; too much of it and the car blows up itself. */
 	void TakeBlast(const FVector& Location, float Power, double Radius);
@@ -119,6 +132,7 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Car")
 	bool HasDriver() const { return Driver != nullptr; }
+	bool IsDrivenBy(const AHasanCharacter* Somebody) const { return Driver == Somebody; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -145,6 +159,10 @@ public:
 	/** Front and rear; they hang down or fall off. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TArray<TObjectPtr<UProceduralMeshComponent>> BumperMeshes;
+
+	/** The rear window with the spoiler. Opens upwards, below it is the trunk. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> HatchMesh;
 
 	/** Moves up/down with the suspension and turns with the steering (one per wheel). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
@@ -385,6 +403,17 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;
+
+	bool bHasansCar = false;
+	bool bTrunkOpen = false;
+	/** How far the tailgate is open: 0 = shut, 1 = up */
+	float HatchOpen = 0.f;
+	float HatchSpeed = 0.f;
+	void UpdateHatch(float DeltaSeconds);
+
+	/** What lies in the trunk */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> TrunkMeshes;
 
 	/** Wheel mount points in the car's local space: FL, FR, RL, RR. */
 	TArray<FVector> WheelMounts;

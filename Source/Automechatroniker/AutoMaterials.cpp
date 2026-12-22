@@ -276,6 +276,11 @@ UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
 	return Texture;
 }
 
+UTexture2D* AutoMaterials::MakePicture(TArray<FColor> Pixels, int32 Size)
+{
+	return Pixels.Num() == Size * Size ? MakeTexture(MoveTemp(Pixels), Size, true) : nullptr;
+}
+
 UMaterialInterface* AutoMaterials::CarPaint(UObject* Owner, const FLinearColor& Color)
 {
 	UMaterialInterface* Parent = CarPaintParent();

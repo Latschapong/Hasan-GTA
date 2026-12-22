@@ -3,18 +3,23 @@
 #include "AutoHud.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
-#include "Explosive.h"
 
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
-#include "Engine/Font.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 
 void AAutoHud::DrawHUD()
 {
 	Super::DrawHUD();
-	DrawWeapon();
+	DrawCrosshair();
+
+	const APlayerController* Player = GetOwningPlayerController();
+	const TActorIterator<AHasanCharacter> Hasan(GetWorld());
+	if (Player && Canvas && Hasan)
+	{
+		HasanHud.Draw(*this, **Hasan, Player->GetPawn() == *Hasan, Canvas->ClipX, Canvas->ClipY);
+	}
 
 	// The white of a flashbang goes away slowly at first, then faster
 	if (Blinded > 0.f && Canvas)
@@ -25,12 +30,12 @@ void AAutoHud::DrawHUD()
 	}
 }
 
-void AAutoHud::DrawWeapon()
+void AAutoHud::DrawCrosshair()
 {
 	const APlayerController* Player = GetOwningPlayerController();
 	const AHasanCharacter* Hasan = Player ? Cast<AHasanCharacter>(Player->GetPawn()) : nullptr;
 	const UHasanWeaponsComponent* Weapons = Hasan ? Hasan->Weapons.Get() : nullptr;
-	if (!Weapons || !Canvas || !GEngine || !Weapons->HasGun())
+	if (!Weapons || !Canvas || !Weapons->HasGun() || Weapons->IsWheelOpen())
 	{
 		return;
 	}
@@ -38,16 +43,6 @@ void AAutoHud::DrawWeapon()
 	const float Width = Canvas->ClipX;
 	const float Height = Canvas->ClipY;
 	const float Unit = Height / 1080.f; // the same size on every screen
-	const FLinearColor White(1.f, 1.f, 1.f, 0.95f);
-
-	// ---- Name of the gun, bullets in it and in a full magazine ----
-	const bool bEmpty = Weapons->HasMagazine() && Weapons->GetAmmo() == 0;
-	const int32 Bombs = Weapons->IsSticky() ? AExplosive::CountStickies(GetWorld()) : 0;
-	const FString Ammo = Bombs > 0 ? FString::Printf(TEXT("%d x G / D-pad down: boom"), Bombs)
-		: !Weapons->HasMagazine() ? FString()
-		: Weapons->IsReloading() ? FString(TEXT("...")) : FString::Printf(TEXT("%d / %d"), Weapons->GetAmmo(), Weapons->GetMagazine());
-	DrawShadowed(Weapons->GetGunName(), White, Width - 40.f * Unit, Height - 118.f * Unit, 1.5f * Unit);
-	DrawShadowed(Ammo, bEmpty ? FLinearColor(1.f, 0.22f, 0.12f) : FLinearColor(1.f, 0.78f, 0.2f), Width - 40.f * Unit, Height - 82.f * Unit, 2.1f * Unit);
 
 	// ---- Crosshair: opens with the spread of the gun ----
 	const float Raised = Weapons->GetRaised();
@@ -72,14 +67,4 @@ void AAutoHud::DrawWeapon()
 		DrawLine(FromX, FromY, ToX, ToY, FLinearColor(1.f, 1.f, 1.f, 0.9f * Raised), Thick);
 	}
 	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.9f * Raised), X - Thick * 0.5f, Y - Thick * 0.5f, Thick, Thick);
-}
-
-void AAutoHud::DrawShadowed(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale)
-{
-	UFont* Font = GEngine->GetMediumFont();
-	float TextWidth = 0.f;
-	float TextHeight = 0.f;
-	GetTextSize(Text, TextWidth, TextHeight, Font, Scale);
-	DrawText(Text, FLinearColor(0.f, 0.f, 0.f, 0.8f), X - TextWidth + 2.f, Y + 2.f, Font, Scale);
-	DrawText(Text, Color, X - TextWidth, Y, Font, Scale);
 }

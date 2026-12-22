@@ -6,17 +6,21 @@
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanWeapons.h"
 
 #include "Engine/Engine.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
 #include "GameFramework/PlayerStart.h"
 
 AAutoGameMode::AAutoGameMode()
 {
 	// Spawn Hasan at the PlayerStart. A Blueprint child can replace him later.
 	DefaultPawnClass = AHasanCharacter::StaticClass();
+	PrimaryActorTick.bCanEverTick = true;
 	TestCarClass = AHasanCar::StaticClass();
 	HUDClass = AAutoHud::StaticClass();
 }
@@ -32,14 +36,13 @@ void AAutoGameMode::StartPlay()
 	}
 
 	// The map may already have a car: then use that one. Checked first, because the street brings parked cars
-	const bool bHasCar = static_cast<bool>(TActorIterator<AHasanCar>(World));
-
-	FTransform StartTransform = FTransform::Identity;
-	for (TActorIterator<APlayerStart> It(World); It; ++It)
+	const TActorIterator<AHasanCar> FirstCar(World);
+	const bool bHasCar = static_cast<bool>(FirstCar);
+	if (bHasCar)
 	{
-		StartTransform = It->GetActorTransform();
-		break;
+		FirstCar->SetOwnedByHasan(true);
 	}
+	const FTransform StartTransform = GetStartPlace();
 
 	// In the editor the map name has a prefix (UEDPIE_0_...), so look for a part of it.
 	// The editor opens template maps as a new unsaved copy called "Untitled", so that counts too
@@ -52,7 +55,7 @@ void AAutoGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(/*Key*/ 4712, /*Time*/ 15.f, FColor::Yellow,
-			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out   V camera\n1-9 or mouse wheel: weapons   Right mouse aim   Left mouse shoot   R reload   G sticky bombs"), true, FVector2D(1.5f, 1.5f));
+			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out   V camera\nHold Tab: weapon wheel   Right mouse aim   Left mouse shoot   R reload   G sticky bombs   E trunk of your car"), true, FVector2D(1.5f, 1.5f));
 	}
 
 	if (!bSpawnTestCar || !TestCarClass || bHasCar)
@@ -60,15 +63,101 @@ void AAutoGameMode::StartPlay()
 		return;
 	}
 
-	const FRotator Yaw(0.f, StartTransform.Rotator().Yaw, 0.f);
-	const FVector Location = StartTransform.GetLocation() + Yaw.RotateVector(TestCarOffset);
+	BringCarHome();
+}
+
+FTransform AAutoGameMode::GetStartPlace() const
+{
+	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+	{
+		return It->GetActorTransform();
+	}
+	return FTransform::Identity;
+}
+
+AHasanCar* AAutoGameMode::FindHasansCar() const
+{
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOwnedByHasan() && !It->IsWrecked())
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void AAutoGameMode::BringCarHome()
+{
+	const FTransform Start = GetStartPlace();
+	const FRotator Yaw(0.f, Start.Rotator().Yaw, 0.f);
+	const FVector Location = Start.GetLocation() + Yaw.RotateVector(TestCarOffset);
+
+	AHasanCar* Car = FindHasansCar();
+	if (Car && (Car->GetActorLocation() - Location).Size2D() < 3000.0 && Car->GetActorUpVector().Z > 0.7)
+	{
+		return; // near enough, and on its wheels
+	}
+
+	// Whatever burnt out there is towed away
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		if (*It == Car || (It->IsWrecked() && (It->GetActorLocation() - Location).Size2D() < 600.0))
+		{
+			It->Destroy();
+		}
+	}
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-
-	if (AHasanCar* Car = World->SpawnActor<AHasanCar>(TestCarClass, Location, Yaw, Params))
+	if (AHasanCar* NewCar = GetWorld()->SpawnActor<AHasanCar>(TestCarClass, Location, Yaw, Params))
 	{
-		UE_LOG(LogAuto, Log, TEXT("Spawned test car %s. Walk to it and press F."), *Car->GetName());
+		NewCar->SetOwnedByHasan(true);
+		UE_LOG(LogAuto, Log, TEXT("Hasan's car %s is at the garage. Walk to it and press F."), *NewCar->GetName());
+	}
+	for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
+	{
+		It->Weapons->ShowTrunk();
+	}
+}
+
+void AAutoGameMode::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// Somebody has to drive him to the next mission: a while after his car burnt out there is another one
+	WithoutCar = !bSpawnTestCar || FindHasansCar() ? 0.f : WithoutCar + DeltaSeconds;
+	if (WithoutCar > 25.f)
+	{
+		WithoutCar = 0.f;
+		BringCarHome();
+		for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
+		{
+			It->Weapons->Say(TEXT("There is another car for you at the garage"));
+		}
+	}
+}
+
+void AAutoGameMode::BringHome(AHasanCharacter* Hasan)
+{
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		if (It->IsDrivenBy(Hasan))
+		{
+			It->DropDriver();
+		}
+	}
+	const FTransform Start = GetStartPlace();
+	const FRotator Yaw(0.f, Start.Rotator().Yaw, 0.f);
+	Hasan->GetCharacterMovement()->StopMovementImmediately();
+	Hasan->SetActorLocationAndRotation(Start.GetLocation() + FVector(0.0, 0.0, 4.0), Yaw, false, nullptr, ETeleportType::TeleportPhysics);
+	if (AController* Player = Hasan->GetController())
+	{
+		Player->SetControlRotation(FRotator(-10.f, Yaw.Yaw, 0.f));
+	}
+	if (bSpawnTestCar)
+	{
+		BringCarHome();
 	}
 }
 

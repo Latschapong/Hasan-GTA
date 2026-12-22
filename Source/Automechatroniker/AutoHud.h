@@ -4,9 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "HasanHud.h"
 #include "AutoHud.generated.h"
 
-/** What is drawn over the picture: the crosshair and the ammunition. */
+/** What is drawn over the picture: everything about Hasan, the crosshair and the white of a flashbang. */
 UCLASS()
 class AUTOMECHATRONIKER_API AAutoHud : public AHUD
 {
@@ -19,8 +20,9 @@ public:
 	void Blind(float Strength) { Blinded = FMath::Max(Blinded, FMath::Clamp(Strength, 0.f, 1.f)); }
 
 private:
-	void DrawWeapon();
-	void DrawShadowed(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale);
+	void DrawCrosshair();
 
+	/** Health, weapons, trunk */
+	FHasanHud HasanHud;
 	float Blinded = 0.f;
 };

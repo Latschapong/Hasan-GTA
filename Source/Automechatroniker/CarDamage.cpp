@@ -94,7 +94,7 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 	using AutoModels::NumWindows;
 
 	const FAutoModel* Models[] = { &AutoModels::CarBody(), &AutoModels::CarDoor(0), &AutoModels::CarDoor(1),
-		&AutoModels::CarBonnet(), &AutoModels::CarBumper(0), &AutoModels::CarBumper(1) };
+		&AutoModels::CarBonnet(), &AutoModels::CarBumper(0), &AutoModels::CarBumper(1), &AutoModels::CarHatch() };
 	Parts.SetNum(static_cast<int32>(ECarPart::Num));
 	for (int32 Index = 0; Index < Parts.Num(); ++Index)
 	{
@@ -122,15 +122,19 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 
 	const FVector Middles[NumWindows] = { FVector(52.0, 0.0, 50.0), FVector(-164.0, 0.0, 48.0), FVector(-105.0, -67.0, 48.0), FVector(-105.0, 67.0, 48.0) };
 	Windows.SetNum(NumWindows);
-	const FAutoModel& Model = AutoModels::CarBody();
-	for (int32 Section = 0; Section < Model.NumSections; ++Section)
+	for (const ECarPart Kind : { ECarPart::Body, ECarPart::Hatch })
 	{
-		const uint32 Color = Model.Sections[Section].Color;
-		if (Color >= FirstWindowColor && Color < FirstWindowColor + NumWindows)
+		const FAutoModel& Model = *Parts[static_cast<int32>(Kind)].Model;
+		for (int32 Section = 0; Section < Model.NumSections; ++Section)
 		{
-			const int32 Index = static_cast<int32>(Color - FirstWindowColor);
-			Windows[Index].Section = Section;
-			Windows[Index].Middle = Middles[Index];
+			const uint32 Color = Model.Sections[Section].Color;
+			if (Color >= FirstWindowColor && Color < FirstWindowColor + NumWindows)
+			{
+				const int32 Index = static_cast<int32>(Color - FirstWindowColor);
+				Windows[Index].Part = Kind;
+				Windows[Index].Section = Section;
+				Windows[Index].Middle = Middles[Index];
+			}
 		}
 	}
 }
@@ -523,25 +527,25 @@ void UCarDamageComponent::Wreck()
 
 	// The big spoiler sinks down onto the tailgate: a wreck that lands on its roof would stick it into the road
 	constexpr double RoofHeight = 72.0;
-	FDentedPart& BodyPart = Parts[static_cast<int32>(ECarPart::Body)];
-	for (int32 SectionIndex = 0; SectionIndex < BodyPart.Sections.Num(); ++SectionIndex)
+	FDentedPart& HatchPart = Parts[static_cast<int32>(ECarPart::Hatch)];
+	for (int32 SectionIndex = 0; SectionIndex < HatchPart.Sections.Num(); ++SectionIndex)
 	{
-		FDentedSection& Section = BodyPart.Sections[SectionIndex];
+		FDentedSection& Section = HatchPart.Sections[SectionIndex];
 		bool bChanged = false;
 		for (FVector& Rest : Section.RestPositions)
 		{
-			if (Rest.X < -138.0 && Rest.Z > RoofHeight - 6.0)
+			if (Rest.Z > RoofHeight - 6.0)
 			{
 				const double Above = Rest.Z - (RoofHeight - 6.0);
-				Rest.Z = RoofHeight - 6.0 + Above * 0.12 - 0.1 * (-138.0 - Rest.X);
+				Rest.Z = RoofHeight - 6.0 + Above * 0.12 - 0.1 * FMath::Max(0.0, -138.0 - Rest.X);
 				bChanged = true;
 			}
 		}
 		if (bChanged)
 		{
-			Reshape(static_cast<int32>(ECarPart::Body), Section);
-			Relight(BodyPart, SectionIndex);
-			BodyPart.Mesh->UpdateMeshSection(SectionIndex, Section.Positions, Section.Normals, Section.bWindow ? TArray<FVector2D>() : Section.UVs, Section.Colors, TArray<FProcMeshTangent>());
+			Reshape(static_cast<int32>(ECarPart::Hatch), Section);
+			Relight(HatchPart, SectionIndex);
+			HatchPart.Mesh->UpdateMeshSection(SectionIndex, Section.Positions, Section.Normals, Section.bWindow ? TArray<FVector2D>() : Section.UVs, Section.Colors, TArray<FProcMeshTangent>());
 		}
 	}
 
@@ -787,7 +791,7 @@ void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& P
 	if (!Cracks)
 	{
 		// No picture: then at least milky
-		AutoModels::Paint(GetMesh(ECarPart::Body), Window.Section, AutoModels::ToLinear(0x9fb0b6));
+		AutoModels::Paint(GetMesh(Window.Part), Window.Section, AutoModels::ToLinear(0x9fb0b6));
 		return;
 	}
 
@@ -797,21 +801,21 @@ void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& P
 	const double Middle = bSideWindow
 		? FMath::Clamp(Point.X, Window.Middle.X - Reach, Window.Middle.X + Reach)
 		: FMath::Clamp(Point.Y, -Reach, Reach);
-	const FDentedSection& Section = Parts[0].Sections[Window.Section];
+	const FDentedSection& Section = Parts[static_cast<int32>(Window.Part)].Sections[Window.Section];
 	TArray<FVector2D> UVs;
 	for (const FVector& Position : Section.RestPositions)
 	{
 		const double Across = (bSideWindow ? Position.X : Position.Y) - Middle;
 		UVs.Add(FVector2D(0.5 + Across / 230.0, 0.5 - (Position.Z - Window.Middle.Z + 6.0) / 230.0));
 	}
-	GetMesh(ECarPart::Body)->UpdateMeshSection(Window.Section, Section.Positions, Section.Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>());
-	GetMesh(ECarPart::Body)->SetMaterial(Window.Section, Cracks);
+	GetMesh(Window.Part)->UpdateMeshSection(Window.Section, Section.Positions, Section.Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>());
+	GetMesh(Window.Part)->SetMaterial(Window.Section, Cracks);
 }
 
 void UCarDamageComponent::BreakWindow(FCarWindow& Window)
 {
 	Window.bGone = true;
-	GetMesh(ECarPart::Body)->SetMeshSectionVisible(Window.Section, false);
+	GetMesh(Window.Part)->SetMeshSectionVisible(Window.Section, false);
 
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{

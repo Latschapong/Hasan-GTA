@@ -17,6 +17,9 @@ namespace AutoMaterials
 	/** Loads a picture from Art/Textures, with smaller versions for the distance. Null if the file is missing. */
 	UTexture2D* LoadTexture(const TCHAR* FileName);
 
+	/** The same out of pixels, for the screen. Size x Size, a power of two. */
+	UTexture2D* MakePicture(TArray<FColor> Pixels, int32 Size);
+
 	/** A matt, lit material showing one texture. Null if something is missing (then use a flat colour). */
 	UMaterialInterface* Textured(UObject* Owner, const TCHAR* FileName);
 

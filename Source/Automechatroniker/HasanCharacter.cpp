@@ -1,9 +1,11 @@
 // Grand Theft Automechatroniker
 
 #include "HasanCharacter.h"
+#include "AutoGameMode.h"
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "HasanHealth.h"
 #include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
 
@@ -16,6 +18,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -39,6 +42,21 @@ namespace
 	constexpr float NormalFriction = 8.f;
 	constexpr float RollingBraking = 650.f;
 	constexpr float RollingFriction = 0.2f;
+
+	/** The quick roll while he aims: seconds, and the speed of its first half (cm/s). Close to four metres */
+	constexpr float RollLength = 0.74f;
+	constexpr float RollSpeed = 640.f;
+	constexpr float RollEndSpeed = 220.f;
+
+	/** Speed of the world while the weapon wheel is open, and while he falls down */
+	constexpr float WheelSlowness = 0.12f;
+	constexpr float DownSlowness = 0.4f;
+	/** Knocked out: seconds until he wakes up at the garage, in real time */
+	constexpr float DownLength = 4.2f;
+	/** How near he must be to the back of his car to open the trunk (cm) */
+	constexpr double TrunkReach = 125.0;
+	/** Falling: speeds up to this one do not hurt (cm/s), about four metres deep */
+	constexpr float HarmlessFall = 900.f;
 }
 
 AHasanCharacter::AHasanCharacter()
@@ -91,6 +109,7 @@ AHasanCharacter::AHasanCharacter()
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f));
 
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
+	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 }
 
 void AHasanCharacter::BeginPlay()
@@ -143,6 +162,8 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
+	MakeAction(WheelAction, TEXT("IA_WeaponWheel_Code"), EInputActionValueType::Boolean);
+	MakeAction(TrunkAction, TEXT("IA_Trunk_Code"), EInputActionValueType::Boolean);
 	MakeAction(SelectWeaponAction, TEXT("IA_SelectWeapon_Code"), EInputActionValueType::Axis1D);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Hasan_Code"));
@@ -207,11 +228,15 @@ void AHasanCharacter::EnsureDefaultInput()
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
 
-	// Choose a gun: mouse wheel, D-pad left and right, or 1 to 9
+	// Choose a gun: hold Tab / LB (Xbox) / L1 (PlayStation) for the wheel, like in GTA 5. Or mouse wheel, or 1 to 9
+	Context->MapKey(WheelAction, EKeys::Tab);
+	Context->MapKey(WheelAction, EKeys::Gamepad_LeftShoulder);
 	Context->MapKey(NextWeaponAction, EKeys::MouseScrollUp);
-	Context->MapKey(NextWeaponAction, EKeys::Gamepad_DPad_Right);
 	Context->MapKey(LastWeaponAction, EKeys::MouseScrollDown);
-	Context->MapKey(LastWeaponAction, EKeys::Gamepad_DPad_Left);
+
+	// The trunk of his car: E / D-pad right
+	Context->MapKey(TrunkAction, EKeys::E);
+	Context->MapKey(TrunkAction, EKeys::Gamepad_DPad_Right);
 	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
 	static_assert(UE_ARRAY_COUNT(Numbers) == UHasanWeaponsComponent::NumSlots);
 	for (int32 Index = 0; Index < UHasanWeaponsComponent::NumSlots; ++Index)
@@ -260,6 +285,10 @@ void AHasanCharacter::NotifyControllerChanged()
 	StopAiming();
 	StopFiring();
 	EnterCarCountdown = -1.f;
+	EndRoll();
+	Weapons->CloseWheel(false);
+	SetSlowMotion(false);
+	CloseTrunk();
 
 	EnsureDefaultInput();
 	ApplyMappingContext();
@@ -333,6 +362,15 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(LastWeaponAction, ETriggerEvent::Started, this, &AHasanCharacter::LastWeapon);
 	}
+	if (WheelAction)
+	{
+		Input->BindAction(WheelAction, ETriggerEvent::Started, this, &AHasanCharacter::OpenWheel);
+		Input->BindAction(WheelAction, ETriggerEvent::Completed, this, &AHasanCharacter::CloseWheel);
+	}
+	if (TrunkAction)
+	{
+		Input->BindAction(TrunkAction, ETriggerEvent::Started, this, &AHasanCharacter::UseTrunk);
+	}
 	if (SelectWeaponAction)
 	{
 		Input->BindAction(SelectWeaponAction, ETriggerEvent::Started, this, &AHasanCharacter::SelectWeapon);
@@ -341,12 +379,22 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
 {
-	if (!Controller || bTumbling)
+	if (!Controller || bTumbling || DownTime >= 0.f || IsRolling())
 	{
 		return;
 	}
 
 	const FVector2D Axis = Value.Get<FVector2D>();
+	if (Trunk.IsValid())
+	{
+		// Up and down in the menu
+		if (FMath::Abs(Axis.Y) > 0.5 && TrunkStepPause <= 0.f)
+		{
+			StepInTrunk(Axis.Y > 0.0 ? -1 : 1);
+			TrunkStepPause = 0.22f;
+		}
+		return;
+	}
 
 	// Walk relative to where the camera looks, ignoring up/down
 	const FRotator YawOnly(0.f, Controller->GetControlRotation().Yaw, 0.f);
@@ -359,6 +407,12 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 
 void AHasanCharacter::Look(const FInputActionValue& Value)
 {
+	if (Weapons->IsWheelOpen())
+	{
+		const FVector2D Way = Value.Get<FVector2D>();
+		Weapons->PointWheel(FVector2D(Way.X, -Way.Y), /*bMouse*/ true);
+		return;
+	}
 	const FVector2D Axis = Value.Get<FVector2D>() * Weapons->GetLookSpeed();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
@@ -368,6 +422,11 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 {
 	// A stick stays pushed, so its speed must not depend on the frame rate (a mouse only reports movement)
 	const FVector2D Axis = Value.Get<FVector2D>();
+	if (Weapons->IsWheelOpen())
+	{
+		Weapons->PointWheel(FVector2D(Axis.X, -Axis.Y), /*bMouse*/ false);
+		return;
+	}
 	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * GetWorld()->GetDeltaSeconds();
 	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
@@ -375,16 +434,88 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 
 void AHasanCharacter::StartJump()
 {
-	if (!bTumbling && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	if (Trunk.IsValid())
 	{
+		SwapInTrunk();
+		return;
+	}
+	if (!bTumbling && !IsRolling() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	{
+		if (Weapons->IsAiming())
+		{
+			StartRoll();
+			return;
+		}
 		// Bend the knees first. Short, so the button still feels direct, and shorter in a run
 		JumpCountdown = GetVelocity().Size2D() > 260.0 ? 0.05f : 0.12f;
 		Body->SetAboutToJump(true);
 	}
 }
 
+void AHasanCharacter::StartRoll()
+{
+	if (Weapons->IsThrowing())
+	{
+		return;
+	}
+	const FVector Ahead = FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector();
+	const FVector Stick = GetLastMovementInputVector().GetSafeNormal2D();
+	RollWay = Stick.IsNearlyZero() ? Ahead : Stick;
+	// To the back he rolls backwards and keeps his eyes on the target
+	bRollBackwards = FVector::DotProduct(RollWay, GetActorForwardVector()) < -0.5;
+	RollTime = 0.f;
+
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = false;
+	MoveComp->BrakingDecelerationWalking = 0.f;
+	MoveComp->GroundFriction = 0.f;
+}
+
+void AHasanCharacter::UpdateRoll(float DeltaSeconds)
+{
+	if (!IsRolling())
+	{
+		return;
+	}
+	RollTime += DeltaSeconds;
+	if (RollTime >= RollLength || !Controller)
+	{
+		EndRoll();
+		return;
+	}
+
+	const float Part = RollTime / RollLength;
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	if (!MoveComp->IsFalling())
+	{
+		const float Slower = FMath::SmoothStep(0.45f, 1.f, Part);
+		MoveComp->Velocity = RollWay * FMath::Lerp(RollSpeed, RollEndSpeed, Slower);
+	}
+	const double Now = GetActorRotation().Yaw;
+	const double Turn = FRotator::NormalizeAxis((bRollBackwards ? -RollWay : RollWay).Rotation().Yaw - Now);
+	SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-22.0 * DeltaSeconds)), 0.0));
+
+	const float Angle = 360.f * FMath::SmoothStep(0.02f, 0.88f, Part);
+	const float Ball = FMath::SmoothStep(0.f, 0.2f, Part) * (1.f - FMath::SmoothStep(0.76f, 1.f, Part));
+	Body->SetRoll(bRollBackwards ? -Angle : Angle, Ball);
+}
+
+void AHasanCharacter::EndRoll()
+{
+	if (IsRolling())
+	{
+		RollTime = -1.f;
+		Body->SetRoll(0.f, 0.f);
+		UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+		MoveComp->bOrientRotationToMovement = true;
+		MoveComp->BrakingDecelerationWalking = NormalBraking;
+		MoveComp->GroundFriction = NormalFriction;
+	}
+}
+
 void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 {
+	EndRoll();
 	bTumbling = true;
 	TumbleTime = 0.f;
 	Body->SetTumbling(true);
@@ -400,6 +531,10 @@ void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 
 void AHasanCharacter::TakeBlast(const FVector& Away, float Push)
 {
+	if (!Body->IsSitting())
+	{
+		Health->Hurt(130.f * FMath::Square(FMath::Clamp(Push, 0.f, 1.f)));
+	}
 	// Sitting in a car, or already rolling: the car (or the ground) takes care of him
 	if (Push < 0.22f || bTumbling || !Controller || Body->IsBusyWithCar())
 	{
@@ -480,6 +615,8 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	UpdateRoll(DeltaSeconds);
+
 	if (EnterCarCountdown >= 0.f)
 	{
 		EnterCarCountdown -= DeltaSeconds;
@@ -490,13 +627,207 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	UpdateTrunk(DeltaSeconds);
+	UpdateHealth(DeltaSeconds);
 	UpdateFacing(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Health
+// ---------------------------------------------------------------------------------------------
+
+void AHasanCharacter::Landed(const FHitResult& Hit)
+{
+	const float Fall = static_cast<float>(-GetCharacterMovement()->Velocity.Z);
+	Super::Landed(Hit);
+	Health->Hurt((Fall - HarmlessFall) * 0.12f);
+}
+
+void AHasanCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	SetSlowMotion(false);
+	Super::EndPlay(EndPlayReason);
+}
+
+void AHasanCharacter::SetSlowMotion(bool bSlow)
+{
+	if (bSlow != bSlowMotion && GetWorld())
+	{
+		bSlowMotion = bSlow;
+		UGameplayStatics::SetGlobalTimeDilation(this, bSlow ? (DownTime >= 0.f ? DownSlowness : WheelSlowness) : 1.f);
+	}
+}
+
+void AHasanCharacter::UpdateHealth(float DeltaSeconds)
+{
+	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
+	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
+	if (!Health->IsDown())
+	{
+		return;
+	}
+	if (DownTime < 0.f)
+	{
+		Weapons->CloseWheel(false);
+		SetSlowMotion(false);
+		CloseTrunk();
+		EndRoll();
+		DownTime = 0.f;
+		SetSlowMotion(true);
+		StopAiming();
+		StopFiring();
+		StopSprint();
+		EnterCarCountdown = -1.f;
+		UE_LOG(LogAuto, Log, TEXT("Hasan is knocked out"));
+	}
+	DownTime += RealSeconds;
+	Weapons->PutAwayFor(0.5f);
+	if (!Body->IsBusyWithCar() && !GetCharacterMovement()->IsFalling())
+	{
+		Body->SetCollapsed(true);
+	}
+	if (DownTime > 2.f)
+	{
+		SetSlowMotion(false);
+	}
+	if (DownTime < DownLength)
+	{
+		return;
+	}
+
+	// ---- Next morning at the garage ----
+	if (AAutoGameMode* Game = GetWorld()->GetAuthGameMode<AAutoGameMode>())
+	{
+		Game->BringHome(this);
+	}
+	bTumbling = false;
+	Body->SetTumbling(false);
+	Body->SetCollapsed(false);
+	Health->Heal();
+	Health->Protect(2.f);
+	DownTime = -1.f;
+	WakingUp = 1.f;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The trunk of his car
+// ---------------------------------------------------------------------------------------------
+
+AHasanCar* AHasanCharacter::FindTrunk() const
+{
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOwnedByHasan() && !It->IsWrecked() && !It->HasDriver() && FMath::Abs(It->GetSpeedKmh()) < 2.f
+			&& (It->GetTrunkPlace() - GetActorLocation()).Size2D() < TrunkReach)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void AHasanCharacter::UseTrunk()
+{
+	if (Trunk.IsValid())
+	{
+		CloseTrunk();
+		return;
+	}
+	AHasanCar* Car = FindTrunk();
+	if (!Car || bTumbling || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+	Trunk = Car;
+	TrunkTime = 0.f;
+	TrunkStepPause = 0.3f;
+	GetCharacterMovement()->StopMovementImmediately();
+	StopAiming();
+	StopFiring();
+	StopSprint();
+}
+
+void AHasanCharacter::CloseTrunk()
+{
+	if (AHasanCar* Car = Trunk.Get())
+	{
+		Car->OpenTrunk(false);
+		Body->SetReach(0.f);
+	}
+	Trunk = nullptr;
+}
+
+void AHasanCharacter::StepInTrunk(int32 Step)
+{
+	constexpr int32 Rows = UHasanWeaponsComponent::NumSlots - 1;
+	do
+	{
+		TrunkSlot = (TrunkSlot - 1 + Step + Rows) % Rows + 1;
+	}
+	while (Weapons->GetPlace(TrunkSlot) == EWeaponPlace::None && Step != 0);
+}
+
+void AHasanCharacter::SwapInTrunk()
+{
+	if (TrunkTime > 0.5f)
+	{
+		Weapons->MoveTo(TrunkSlot, Weapons->GetPlace(TrunkSlot) == EWeaponPlace::InTrunk ? EWeaponPlace::OnHasan : EWeaponPlace::InTrunk);
+	}
+}
+
+void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
+{
+	bAtTrunk = Controller && !Trunk.IsValid() && !bTumbling && DownTime < 0.f && FindTrunk() != nullptr;
+	AHasanCar* Car = Trunk.Get();
+	if (!Car)
+	{
+		return;
+	}
+	if (Car->IsWrecked() || bTumbling || (Car->GetTrunkPlace() - GetActorLocation()).Size2D() > TrunkReach + 60.0)
+	{
+		CloseTrunk();
+		return;
+	}
+	const float Before = TrunkTime;
+	TrunkTime += DeltaSeconds;
+	TrunkStepPause -= DeltaSeconds;
+	Weapons->PutAwayFor(0.25f);
+	if (Before < 0.32f && TrunkTime >= 0.32f)
+	{
+		Car->OpenTrunk(true);
+	}
+
+	// He turns to the car, and his hand goes up with the tailgate
+	const double Now = GetActorRotation().Yaw;
+	const double Turn = FRotator::NormalizeAxis((Car->GetActorLocation() - GetActorLocation()).Rotation().Yaw - Now);
+	SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-10.0 * DeltaSeconds)), 0.0));
+	Body->SetDoorSide(-1.f);
+	Body->SetHandTarget(Car->HatchMesh, FVector(-189.0, 12.0, 27.0));
+	Body->SetReach(FMath::Clamp(TrunkTime / 0.28f, 0.f, 1.f) * FMath::Clamp((0.85f - TrunkTime) / 0.3f, 0.f, 1.f));
+}
+
+void AHasanCharacter::OpenWheel()
+{
+	if (Controller && !Trunk.IsValid() && DownTime < 0.f && !bTumbling)
+	{
+		Weapons->OpenWheel();
+		SetSlowMotion(true);
+	}
+}
+
+void AHasanCharacter::CloseWheel()
+{
+	if (Weapons->IsWheelOpen())
+	{
+		Weapons->CloseWheel(/*bTake*/ true);
+		SetSlowMotion(false);
+	}
+}
+
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || bTumbling)
+	if (!Controller || bTumbling || IsRolling() || Trunk.IsValid())
 	{
 		return;
 	}
@@ -576,6 +907,11 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 
 void AHasanCharacter::StartAiming()
 {
+	if (Trunk.IsValid())
+	{
+		CloseTrunk();
+		return;
+	}
 	Weapons->SetAiming(true);
 }
 
@@ -586,6 +922,15 @@ void AHasanCharacter::StopAiming()
 
 void AHasanCharacter::StartFiring()
 {
+	if (Trunk.IsValid())
+	{
+		SwapInTrunk();
+		return;
+	}
+	if (Weapons->IsWheelOpen() || DownTime >= 0.f)
+	{
+		return;
+	}
 	Weapons->SetTrigger(true);
 }
 
@@ -596,6 +941,11 @@ void AHasanCharacter::StopFiring()
 
 void AHasanCharacter::ReloadWeapon()
 {
+	if (Trunk.IsValid())
+	{
+		CloseTrunk();
+		return;
+	}
 	Weapons->Reload();
 }
 
@@ -606,11 +956,21 @@ void AHasanCharacter::SetOffBombs()
 
 void AHasanCharacter::NextWeapon()
 {
+	if (Trunk.IsValid())
+	{
+		StepInTrunk(-1);
+		return;
+	}
 	Weapons->SelectNext(1);
 }
 
 void AHasanCharacter::LastWeapon()
 {
+	if (Trunk.IsValid())
+	{
+		StepInTrunk(1);
+		return;
+	}
 	Weapons->SelectNext(-1);
 }
 
@@ -621,6 +981,11 @@ void AHasanCharacter::SelectWeapon(const FInputActionValue& Value)
 
 void AHasanCharacter::StartSprint()
 {
+	if (Trunk.IsValid())
+	{
+		SwapInTrunk();
+		return;
+	}
 	bSprinting = true; // UpdateFacing sets the speed
 }
 
@@ -631,7 +996,12 @@ void AHasanCharacter::StopSprint()
 
 void AHasanCharacter::Interact()
 {
-	if (!GetWorld() || bTumbling || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (Trunk.IsValid())
+	{
+		CloseTrunk();
+		return;
+	}
+	if (!GetWorld() || bTumbling || IsRolling() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}

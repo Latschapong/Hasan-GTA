@@ -105,6 +105,18 @@ namespace
 		return Guns[FMath::Clamp(Slot, 1, static_cast<int32>(UE_ARRAY_COUNT(Guns))) - 1];
 	}
 
+	/** Middle of each long gun, and where the left hand carries it (in the gun's own space, cm). Slots 1 to 8, the small ones are not used */
+	const FVector GunMiddles[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 2.5), FVector(12.0, 0.0, 3.0),
+		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(5.0, 0.0, 9.0) };
+	const FVector GunBalance[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 5.0), FVector(17.0, 0.0, 6.0),
+		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(14.0, 0.0, 13.0) };
+	/** Half as thick as the gun, plus the strap */
+	const double GunDepths[] = { 0.0, 0.0, 3.4, 2.8, 0.0, 0.0, 0.0, 6.2 };
+
+	/** Clockwise from the bottom: small guns on the left, long ones at the top, things to throw on the right */
+	const int32 WheelOrder[] = { 0, 1, 2, 3, 4, 8, 5, 6, 7 };
+	static_assert(UE_ARRAY_COUNT(WheelOrder) == UHasanWeaponsComponent::NumSlots);
+
 	/** 0 -> 1 -> 0 while Time runs from 0 to Length */
 	float ThereAndBack(float Time, float Length)
 	{
@@ -118,6 +130,8 @@ UHasanWeaponsComponent::UHasanWeaponsComponent()
 	for (int32 Index = 1; Index < NumSlots; ++Index)
 	{
 		Ammo[Index] = DataOf(Index).Magazine;
+		// Until there is a shop he owns everything. The rocket launcher waits in the trunk
+		Places[Index] = Index == 8 ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
 	}
 }
 
@@ -144,6 +158,15 @@ void UHasanWeaponsComponent::BeginPlay()
 		Part->RegisterComponent();
 		Part->SetVisibility(false);
 	}
+	for (int32 Index = 0; Index < MaxLongGuns; ++Index)
+	{
+		UProceduralMeshComponent* Spare = NewObject<UProceduralMeshComponent>(GetOwner());
+		Spare->SetupAttachment(Body);
+		Spare->RegisterComponent();
+		Spare->SetVisibility(false);
+		SpareMeshes.Add(Spare);
+	}
+	ShowTrunk();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -158,12 +181,277 @@ void UHasanWeaponsComponent::SetTrigger(bool bPressed)
 
 void UHasanWeaponsComponent::Select(int32 NewSlot)
 {
-	WantedSlot = FMath::Clamp(NewSlot, 0, NumSlots - 1);
+	const int32 New = FMath::Clamp(NewSlot, 0, NumSlots - 1);
+	if (!IsCarried(New))
+	{
+		Say(Places[New] == EWeaponPlace::InTrunk ? TEXT("That one is in the trunk of your car") : TEXT("You do not have that one"));
+		return;
+	}
+	if (WantedSlot > 0 && New == 0)
+	{
+		LastUsed = WantedSlot;
+	}
+	WantedSlot = New;
 }
 
 void UHasanWeaponsComponent::SelectNext(int32 Step)
 {
-	WantedSlot = (WantedSlot + Step + NumSlots) % NumSlots;
+	int32 New = WantedSlot;
+	do
+	{
+		New = (New + Step + NumSlots) % NumSlots;
+	}
+	while (!IsCarried(New));
+	Select(New);
+}
+
+// ---------------------------------------------------------------------------------------------
+// What he carries
+// ---------------------------------------------------------------------------------------------
+
+bool UHasanWeaponsComponent::IsLong(int32 OfSlot)
+{
+	return OfSlot > 0 && DataOf(OfSlot).Hold.bLong;
+}
+
+const TCHAR* UHasanWeaponsComponent::GetName(int32 OfSlot)
+{
+	return OfSlot > 0 ? DataOf(OfSlot).Name : TEXT("Empty hands");
+}
+
+int32 UHasanWeaponsComponent::GetMagazineOf(int32 OfSlot)
+{
+	return DataOf(OfSlot).Magazine;
+}
+
+bool UHasanWeaponsComponent::HasMagazineOf(int32 OfSlot)
+{
+	return OfSlot > 0 && DataOf(OfSlot).Kind != EGunKind::Thrown;
+}
+
+int32 UHasanWeaponsComponent::CountLongGuns() const
+{
+	int32 Count = 0;
+	for (int32 Index = 1; Index < NumSlots; ++Index)
+	{
+		Count += IsLong(Index) && Places[Index] == EWeaponPlace::OnHasan ? 1 : 0;
+	}
+	return Count;
+}
+
+bool UHasanWeaponsComponent::MoveTo(int32 OfSlot, EWeaponPlace NewPlace)
+{
+	if (OfSlot <= 0 || OfSlot >= NumSlots || Places[OfSlot] == NewPlace)
+	{
+		return false;
+	}
+	if (NewPlace == EWeaponPlace::OnHasan && IsLong(OfSlot) && CountLongGuns() >= MaxLongGuns)
+	{
+		Say(TEXT("Two long guns are enough. Put one back first"));
+		return false;
+	}
+	Places[OfSlot] = NewPlace;
+	if (NewPlace != EWeaponPlace::OnHasan)
+	{
+		WantedSlot = WantedSlot == OfSlot ? 0 : WantedSlot;
+		LastUsed = LastUsed == OfSlot ? 0 : LastUsed;
+	}
+	PrepareVoices();
+	Play(EGunSound::Click);
+	ShowTrunk();
+	return true;
+}
+
+void UHasanWeaponsComponent::ShowTrunk() const
+{
+	TArray<int32> Inside;
+	for (int32 Index = 1; Index < NumSlots; ++Index)
+	{
+		if (Places[Index] == EWeaponPlace::InTrunk)
+		{
+			Inside.Add(Index);
+		}
+	}
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOwnedByHasan() && !It->IsWrecked())
+		{
+			It->ShowInTrunk(Inside);
+		}
+	}
+}
+
+EArmedLook UHasanWeaponsComponent::GetArmedLook() const
+{
+	if (CountLongGuns() > 0)
+	{
+		return EArmedLook::LongGun;
+	}
+	return HasGun() ? EArmedLook::WeaponInHand : EArmedLook::Harmless;
+}
+
+void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
+{
+	// ---- Which ones ----
+	if (IsLong(Slot) && HasGun())
+	{
+		LastLongGun = Slot;
+	}
+	const int32 InUse = HasGun() && IsLong(Slot) ? Slot : 0;
+	int32 Others[MaxLongGuns] = {};
+	int32 Count = 0;
+	for (int32 Index = 1; Index < NumSlots && Count < MaxLongGuns; ++Index)
+	{
+		if (IsLong(Index) && Places[Index] == EWeaponPlace::OnHasan && Index != InUse)
+		{
+			Others[Count++] = Index;
+		}
+	}
+	// A gun keeps its mesh while he carries it, so nothing jumps
+	for (FSpareGun& Spare : Spares)
+	{
+		if (Spare.Slot != 0 && Spare.Slot != Others[0] && Spare.Slot != Others[1])
+		{
+			Spare.Slot = 0;
+		}
+	}
+	for (const int32 Wanted : Others)
+	{
+		if (Wanted == 0 || Wanted == Spares[0].Slot || Wanted == Spares[1].Slot)
+		{
+			continue;
+		}
+		const int32 Free = Spares[0].Slot == 0 ? 0 : 1;
+		Spares[Free].Slot = Wanted;
+		Spares[Free].InHand = 0.f;
+		SpareMeshes[Free]->ClearAllMeshSections();
+		AutoModels::Build(SpareMeshes[Free], AutoModels::Weapon(Wanted - 1));
+	}
+
+	// ---- Two and no long gun in use: one hangs in his left hand, unless he needs that hand ----
+	const bool bHandFree = Count == 2 && !Body->IsBusyWithCar() && !Body->IsTumbling() && !bReloading && AwayTime <= 0.f && Hasan->GetController();
+	const int32 ForHand = !bHandFree ? 0 : Others[1] == LastLongGun ? Others[1] : Others[0];
+	float Carry = 0.f;
+	int32 Behind = 0;
+	for (int32 Index = 0; Index < MaxLongGuns; ++Index)
+	{
+		FSpareGun& Spare = Spares[Index];
+		UProceduralMeshComponent* Mesh = SpareMeshes[Index];
+		// Behind the wheel they lie on the back seat
+		const bool bShow = Spare.Slot > 0 && Body->IsVisible() && !Body->IsSitting();
+		if (Mesh->IsVisible() != bShow)
+		{
+			Mesh->SetVisibility(bShow);
+		}
+		Spare.InHand = FMath::FInterpConstantTo(Spare.InHand, Spare.Slot > 0 && Spare.Slot == ForHand ? 1.f : 0.f, DeltaTime, 1.f / 0.35f);
+		if (Spare.Slot == 0)
+		{
+			continue;
+		}
+
+		// ---- On his back: muzzle over the left shoulder, a second one crosswise over it ----
+		const int32 Kind = Spare.Slot - 1;
+		const double Way = Behind == 0 ? -1.0 : 1.0;
+		const double Depth = -18.2 - GunDepths[Kind] - (Behind == 0 ? 0.0 : 6.5);
+		const FQuat Across = FRotationMatrix::MakeFromXZ(FVector(0.0, 0.5 * Way, 0.87), FVector(0.0, -0.87 * Way, 0.5)).ToQuat();
+		const FTransform& Chest = Body->GetChestMove();
+		const FQuat BackTurn = Chest.GetRotation() * Across;
+		const FVector BackPlace = Chest.TransformPosition(FVector(Depth, 0.0, 119.0)) - BackTurn.RotateVector(GunMiddles[Kind]);
+		if (Spare.InHand > 0.f)
+		{
+			const float Part = Spare.InHand * Spare.InHand * (3.f - 2.f * Spare.InHand);
+			Carry = Part;
+			Body->SetLeftCarry(GunBalance[Kind], Part);
+			const FTransform& Hand = Body->GetLeftCarryPlace();
+			// On the way he swings it around his side, not through his belly
+			const FVector Around(-6.0, -34.0 * FMath::Sin(Part * UE_PI), 0.0);
+			Mesh->SetRelativeLocationAndRotation(FMath::Lerp(BackPlace, Hand.GetLocation(), static_cast<double>(Part)) + (Part < 1.f ? Around * FMath::Sin(Part * UE_PI) : FVector::ZeroVector),
+				FQuat::Slerp(BackTurn, Hand.GetRotation(), Part));
+		}
+		else
+		{
+			Mesh->SetRelativeLocationAndRotation(BackPlace, BackTurn);
+		}
+		if (Spare.Slot != ForHand)
+		{
+			++Behind;
+		}
+	}
+	if (Carry <= 0.f)
+	{
+		Body->SetLeftCarry(FVector::ZeroVector, 0.f);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// The weapon wheel
+// ---------------------------------------------------------------------------------------------
+
+int32 UHasanWeaponsComponent::GetWheelOrder(int32 Index)
+{
+	return WheelOrder[(Index % NumSlots + NumSlots) % NumSlots];
+}
+
+void UHasanWeaponsComponent::OpenWheel()
+{
+	bWheelOpen = true;
+	bWheelPointed = false;
+	WheelSlot = WantedSlot;
+	WheelTime = 0.f;
+	WheelWay = FVector2D(0.0, 0.0);
+	bTriggerHeld = false;
+	bShotWanted = false;
+}
+
+void UHasanWeaponsComponent::PointWheel(const FVector2D& RightUp, bool bMouse)
+{
+	if (!bWheelOpen)
+	{
+		return;
+	}
+	const double Size = RightUp.Size();
+	if (bMouse)
+	{
+		// Only the direction counts, so it feels the same with every mouse
+		if (Size > 0.0)
+		{
+			WheelWay += RightUp * (0.24 / Size);
+			const double Length = WheelWay.Size();
+			WheelWay = Length > 1.0 ? WheelWay * (1.0 / Length) : WheelWay;
+		}
+	}
+	else
+	{
+		WheelWay = RightUp;
+	}
+	if (WheelWay.Size() > 0.5)
+	{
+		// Clockwise from the bottom
+		const double Angle = FMath::RadiansToDegrees(FMath::Atan2(-WheelWay.X, -WheelWay.Y));
+		WheelSlot = GetWheelOrder(FMath::RoundToInt32(Angle / (360.0 / NumSlots)));
+		bWheelPointed = true;
+	}
+}
+
+void UHasanWeaponsComponent::CloseWheel(bool bTake)
+{
+	if (!bWheelOpen)
+	{
+		return;
+	}
+	bWheelOpen = false;
+	if (!bTake)
+	{
+		return;
+	}
+	if (bWheelPointed)
+	{
+		Select(WheelSlot);
+	}
+	else if (WheelTime < 0.22f)
+	{
+		Select(WantedSlot > 0 ? 0 : LastUsed);
+	}
 }
 
 void UHasanWeaponsComponent::Reload()
@@ -201,7 +489,8 @@ bool UHasanWeaponsComponent::IsSticky() const
 
 float UHasanWeaponsComponent::GetCameraZoom() const
 {
-	return !bFacing ? 0.f : bAimWanted ? 1.f : HipZoom;
+	// It stays at his shoulder while he rolls
+	return !bFacing && !(bAimWanted && Hasan && Hasan->IsRolling()) ? 0.f : bAimWanted ? 1.f : HipZoom;
 }
 
 float UHasanWeaponsComponent::GetLookSpeed() const
@@ -243,12 +532,16 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		return;
 	}
 
+	const float RealTime = DeltaTime / FMath::Max(0.01f, GetOwner()->GetActorTimeDilation());
+	WheelTime += RealTime;
+	NoticeTime = FMath::Max(0.f, NoticeTime - RealTime);
 	AwayTime = FMath::Max(0.f, AwayTime - DeltaTime);
 	const bool bHandsFree = Hasan->GetController() && !Body->IsBusyWithCar() && !Body->IsTumbling() && AwayTime <= 0.f;
 	UpdateHands(DeltaTime, bHandsFree);
+	UpdateSpareGuns(DeltaTime);
 
 	const FGunData& Gun = DataOf(Slot);
-	const bool bReady = HasGun() && bHandsFree && Slot == WantedSlot;
+	const bool bReady = HasGun() && bHandsFree && Slot == WantedSlot && !Hasan->IsRolling();
 	if (!bReady)
 	{
 		bReloading = false;
