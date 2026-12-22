@@ -30,6 +30,8 @@ enum class ECarPart : uint8
 	Bonnet,
 	BumperFront,
 	BumperRear,
+	/** The rear window and the spoiler */
+	Hatch,
 	Num
 };
 
@@ -74,6 +76,7 @@ struct FStiffZone
 
 struct FCarWindow
 {
+	ECarPart Part = ECarPart::Body;
 	int32 Section = -1;
 	FVector Middle = FVector::ZeroVector;
 	/** 0 = fine, above CrackedAt = cracked, 1 = gone */

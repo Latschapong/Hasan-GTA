@@ -9,6 +9,7 @@
 #include "GunSounds.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
+#include "HasanHealth.h"
 #include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
 
@@ -120,7 +121,8 @@ AHasanCar::AHasanCar()
 	BonnetMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Bonnet"));
 	BumperMeshes.Add(CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BumperFront")));
 	BumperMeshes.Add(CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BumperRear")));
-	for (UProceduralMeshComponent* Part : { BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() })
+	HatchMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Hatch"));
+	for (UProceduralMeshComponent* Part : { BonnetMesh.Get(), HatchMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() })
 	{
 		Part->SetupAttachment(BodyMesh);
 		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -187,13 +189,14 @@ void AHasanCar::BeginPlay()
 	// Build the model and paint it
 	AutoModels::Build(BodyMesh, AutoModels::CarBody());
 	AutoModels::Build(BonnetMesh, AutoModels::CarBonnet());
+	AutoModels::Build(HatchMesh, AutoModels::CarHatch());
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		AutoModels::Build(DoorMeshes[Side], AutoModels::CarDoor(Side));
 		AutoModels::Build(BumperMeshes[Side], AutoModels::CarBumper(Side));
 	}
 	SetBodyColor(BodyColor);
-	Damage->Setup({ BodyMesh.Get(), DoorMeshes[0].Get(), DoorMeshes[1].Get(), BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() });
+	Damage->Setup({ BodyMesh.Get(), DoorMeshes[0].Get(), DoorMeshes[1].Get(), BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get(), HatchMesh.Get() });
 	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
@@ -213,6 +216,7 @@ void AHasanCar::GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) c
 	OutMeshes.Reset();
 	OutMeshes.Add(BodyMesh);
 	OutMeshes.Add(BonnetMesh);
+	OutMeshes.Add(HatchMesh);
 	for (const TArray<TObjectPtr<UProceduralMeshComponent>>* Group : { &DoorMeshes, &BumperMeshes, &WheelMeshes })
 	{
 		for (UProceduralMeshComponent* Part : *Group)
@@ -336,6 +340,9 @@ void AHasanCar::BlowUp()
 	AHasanCharacter* Victim = Driver;
 	if (Victim)
 	{
+		// He is out just in time, but not in good shape
+		Victim->Health->Hurt(68.f);
+		Victim->Health->Protect(0.4f);
 		BailOut();
 	}
 	bHandbrake = true;
@@ -344,6 +351,9 @@ void AHasanCar::BlowUp()
 	WakeUp(3.f);
 	AutoModels::Burn(BodyMesh, AutoModels::CarBody());
 	AutoModels::Burn(BonnetMesh, AutoModels::CarBonnet());
+	AutoModels::Burn(HatchMesh, AutoModels::CarHatch());
+	bTrunkOpen = false;
+	ShowInTrunk({});
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
 		AutoModels::Burn(DoorMeshes[Side], AutoModels::CarDoor(Side));
@@ -388,6 +398,88 @@ float AHasanCar::GetTyreRadius(int32 Wheel) const
 	return WheelRadius - (Wheels[Wheel].bRubberGone ? RimDrop : FlatDrop * Wheels[Wheel].Flat);
 }
 
+// ---------------------------------------------------------------------------------------------
+// The trunk
+// ---------------------------------------------------------------------------------------------
+
+namespace
+{
+	/** The tailgate turns around the back edge of the roof (car space, cm) */
+	const FVector HatchHinge(-140.0, 0.0, 133.0 + HasanCarShape::GroundHeight);
+	constexpr float HatchAngle = 56.f;
+
+	/** Where each weapon lies in the trunk: place on its floor, and which way the barrel points (degrees). Order: slots 1 to 8 */
+	struct FTrunkPlace
+	{
+		double X;
+		double Y;
+		double Height;
+		float Yaw;
+	};
+	constexpr double TrunkFloor = 80.5 + HasanCarShape::GroundHeight;
+	const FTrunkPlace TrunkPlaces[] = {
+		{ -181.0, -50.0, 1.7, 90.f }, { -181.0, -18.0, 2.2, 90.f }, { -152.0, -16.0, 2.6, 90.f }, { -167.0, -14.0, 2.6, 90.f },
+		{ -183.0, 30.0, 3.5, 40.f }, { -183.0, 41.0, 3.2, 90.f }, { -183.0, 54.0, 3.0, 20.f }, { -139.0, 2.0, 5.5, 90.f }
+	};
+}
+
+FVector AHasanCar::GetTrunkPlace() const
+{
+	return GetActorTransform().TransformPosition(FVector(-262.0, 0.0, HasanCarShape::GroundHeight));
+}
+
+void AHasanCar::UpdateHatch(float DeltaSeconds)
+{
+	const float Wanted = bTrunkOpen ? 1.f : 0.f;
+	if (HatchOpen == Wanted && HatchSpeed == 0.f)
+	{
+		return;
+	}
+	// The gas struts push it up; it swings a little at the top, and falls shut with a bang
+	const float Step = FMath::Min(DeltaSeconds, 0.05f);
+	HatchSpeed += ((Wanted - HatchOpen) * (bTrunkOpen ? 42.f : 55.f) - HatchSpeed * (bTrunkOpen ? 9.f : 8.f)) * Step;
+	HatchOpen += HatchSpeed * Step;
+	if (!bTrunkOpen && HatchOpen <= 0.f)
+	{
+		HatchOpen = 0.f;
+		HatchSpeed = 0.f;
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Bounce, GetTrunkPlace(), 0.8f);
+	}
+	else if (bTrunkOpen && FMath::Abs(HatchOpen - 1.f) < 0.002f && FMath::Abs(HatchSpeed) < 0.01f)
+	{
+		HatchOpen = 1.f;
+		HatchSpeed = 0.f;
+	}
+	const FQuat Turn(FVector(0.0, 1.0, 0.0), FMath::DegreesToRadians(HatchAngle * HatchOpen));
+	HatchMesh->SetRelativeLocationAndRotation(HatchHinge - Turn.RotateVector(HatchHinge), Turn);
+}
+
+void AHasanCar::ShowInTrunk(const TArray<int32>& Slots)
+{
+	TrunkMeshes.SetNum(UE_ARRAY_COUNT(TrunkPlaces));
+	for (int32 Index = 0; Index < TrunkMeshes.Num(); ++Index)
+	{
+		const bool bInside = Slots.Contains(Index + 1);
+		if (bInside && !TrunkMeshes[Index])
+		{
+			const FTrunkPlace& Place = TrunkPlaces[Index];
+			UProceduralMeshComponent* Thing = NewObject<UProceduralMeshComponent>(this);
+			Thing->SetupAttachment(BodyMesh);
+			Thing->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			// Guns lie on their side
+			const FQuat Flat = FQuat(FVector(0.0, 0.0, 1.0), FMath::DegreesToRadians(Place.Yaw)) * FQuat(FVector(1.0, 0.0, 0.0), FMath::DegreesToRadians(-90.f));
+			Thing->SetRelativeLocationAndRotation(FVector(Place.X, Place.Y, TrunkFloor + Place.Height), Flat);
+			Thing->RegisterComponent();
+			AutoModels::Build(Thing, AutoModels::Weapon(Index));
+			TrunkMeshes[Index] = Thing;
+		}
+		if (TrunkMeshes[Index])
+		{
+			TrunkMeshes[Index]->SetVisibility(bInside);
+		}
+	}
+}
+
 float AHasanCar::GetSpeedKmh() const
 {
 	// Unreal measures in cm per second. 1 cm/s = 0.036 km/h
@@ -406,6 +498,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
+	UpdateHatch(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 
 	// After a jump the door falls shut by itself, and in the end the car stops
@@ -912,6 +1005,7 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 	const FVector Velocity = Chassis->IsSimulatingPhysics() ? Chassis->GetPhysicsLinearVelocity() : FVector::ZeroVector;
 	const float Now = GetWorld()->GetTimeSeconds();
 
+	float HardestKnock = 0.f;
 	for (const FCarHit& NewHit : NewHits)
 	{
 		const UBoxComponent* Other = NewHit.Other.Get();
@@ -942,6 +1036,9 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 			}
 			continue;
 		}
+
+		// The belt helps, up to a point
+		HardestKnock = FMath::Max(HardestKnock, SpeedLost);
 
 		// ---- Where exactly? Physics only tells one point, so compare the outlines of both boxes ----
 		const FVector Inwards = FVector(Local.X, Local.Y, 0.0).GetSafeNormal();
@@ -992,6 +1089,10 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		}
 	}
 	NewHits.Reset();
+	if (Driver && CanDrive())
+	{
+		Driver->Health->Hurt((HardestKnock - 1000.f) / 55.f);
+	}
 
 	// ---- Bumper or sill on the road after a jump ----
 	if (ScrapeSpeed > 450.f && Now > NextSparkTime)
@@ -1324,6 +1425,7 @@ void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
 	BodyColor = NewColor;
 	AutoModels::PaintBodywork(BodyMesh, AutoModels::CarBody(), BodyColor);
 	AutoModels::PaintBodywork(BonnetMesh, AutoModels::CarBonnet(), BodyColor);
+	AutoModels::PaintBodywork(HatchMesh, AutoModels::CarHatch(), BodyColor);
 	for (int32 Door = 0; Door < DoorMeshes.Num(); ++Door)
 	{
 		AutoModels::PaintBodywork(DoorMeshes[Door], AutoModels::CarDoor(Door), BodyColor);
@@ -1777,6 +1879,26 @@ void AHasanCar::ReleaseDriver()
 	UE_LOG(LogAuto, Log, TEXT("Hasan got out of %s"), *GetName());
 }
 
+void AHasanCar::DropDriver()
+{
+	AHasanCharacter* OldDriver = Driver;
+	if (!OldDriver)
+	{
+		return;
+	}
+	ClearInputs();
+	bHandbrake = true;
+	bRollingOn = false;
+	SetDoorAngle(GetDoor(), 0.f);
+	AController* Player = GetController();
+	PlaceDriver(DoorCloseOffset, StandHeight, 0.f);
+	ReleaseDriver();
+	if (Player)
+	{
+		Player->Possess(OldDriver);
+	}
+}
+
 void AHasanCar::BailOut()
 {
 	AHasanCharacter* Jumper = Driver;
@@ -1801,6 +1923,8 @@ void AHasanCar::BailOut()
 	}
 	Jumper->StartCameraFrom(ViewPlace, Jump, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
 	Jumper->Tumble(Jump);
+	// The road is harder than the seat
+	Jumper->Health->Hurt(static_cast<float>(CarVelocity.Size() * 0.036 - 25.0) * 0.32f);
 
 	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt32(CarVelocity.Size() * 0.036));
 }

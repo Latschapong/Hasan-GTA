@@ -7,6 +7,7 @@
 #include "AutoGameMode.generated.h"
 
 class AHasanCar;
+class AHasanCharacter;
 
 /**
  * The rules of the game. For now: "the player is Hasan" and "put a test car next to him".
@@ -21,6 +22,10 @@ public:
 	AAutoGameMode();
 
 	virtual void StartPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** After a knockout: Hasan stands at the garage again, and so does his car. */
+	void BringHome(AHasanCharacter* Hasan);
 
 	/** Build the demo street (Garage Buenzli and surroundings) in Unreal's empty template map. Your own maps stay untouched. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Demo")
@@ -42,6 +47,13 @@ public:
 	FVector TestCarOffset = FVector(600.f, 300.f, 20.f);
 
 private:
+	/** Hasan's own car in front of the garage. If it burnt out, he gets another one. */
+	void BringCarHome();
+	AHasanCar* FindHasansCar() const;
+	FTransform GetStartPlace() const;
+	/** Seconds since his car burnt out */
+	float WithoutCar = 0.f;
+
 	/** Swaps the template map's small floor for the demo street. */
 	void BuildDemoStreet(const FTransform& StartTransform);
 };

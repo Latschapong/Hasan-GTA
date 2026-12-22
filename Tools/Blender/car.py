@@ -343,7 +343,7 @@ def build():
     m.rbox((68, 0, 64), (30, 142, 50), INSIDE, 7)
     m.rbox((58, 36, 86), (18, 40, 10), INSIDE, 4)
     m.box((-152, 0, 56), (6, 2 * WELL_IN - 3, 66), INSIDE)
-    m.box((-166, 0, 87), (34, 138, 2), INSIDE)
+    m.box((-163, 0, 79.5), (62, 138, 2), INSIDE)          # floor of the trunk: Hasan's long guns lie here
     for s in (1, -1):
         m.rbox((-20, 36 * s, 34), (50, 46, 15), SEAT, 5)
         m.rbox((-50, 36 * s, 66), (13, 46, 62), SEAT, 5, pitch=-12, taper=0.85)
@@ -366,16 +366,14 @@ def build():
     m.patch([[roof(x, y) for y in ys] for x in xs], PAINT, (0, 0, 1))
     m.patch([[roof(x, y * 0.96, 3) for y in ys] for x in xs], INSIDE, (0, 0, -1))
     window(m, [(A0, -BELT_Y, BELT), (A0, BELT_Y, BELT), (A1, ROOF_Y, ROOF), (A1, -ROOF_Y, ROOF)], GLASS_FRONT, 7, (0.94, 0, 0.34), 12)
-    window(m, [(C0, -BELT_Y, BELT), (C0, BELT_Y, BELT), (C1, ROOF_Y, ROOF), (C1, -ROOF_Y, ROOF)], GLASS_REAR, 5, (-0.94, 0, 0.34), 12)
     for s, glass in ((1, GLASS_LEFT), (-1, GLASS_RIGHT)):
         m.rbeam((A1 + 2, (ROOF_Y + .6) * s, ROOF - 0.5), (C1 - 1, (ROOF_Y + .4) * s, ROOF - 1), 5, 6, PAINT, end=(4, 4))
         m.rbeam((A0 + 1, BELT_Y * s, BELT - 2), (A1 + 1, (ROOF_Y + .2) * s, ROOF - 0.5), 6.5, 6.5, PAINT, end=(5, 5))
         m.rbeam((C0 - 1, BELT_Y * s, BELT - 2), (C1 + 2, (ROOF_Y + .2) * s, ROOF - 2), 8, 15, PAINT, end=(5, 10))
         m.rbeam((-50, BELT_Y * s, BELT - 2), (-53, (ROOF_Y + .4) * s, ROOF), 4.5, 9, PLASTIC, up=(1, 0, 0))
         window(m, [(-52, BELT_Y * s, BELT), (C0 + 6, BELT_Y * s, BELT), (C1 + 3, ROOF_Y * s, ROOF), (-54, ROOF_Y * s, ROOF)], glass, 1.2, (0, s, 0.2))
-        # black rubber around the windscreen and the rear window
-        for a, b in (((A0 + 1, (BELT_Y - 4) * s, BELT + 1), (A1 + 2, (ROOF_Y - 3.5) * s, ROOF)), ((C0 - 2, (BELT_Y - 6) * s, BELT + 1), (C1 - 3, (ROOF_Y - 6) * s, ROOF))):
-            m.rbeam(a, b, 2.2, 2.2, BLACK, n=6)
+        # black rubber around the windscreen
+        m.rbeam((A0 + 1, (BELT_Y - 4) * s, BELT + 1), (A1 + 2, (ROOF_Y - 3.5) * s, ROOF), 2.2, 2.2, BLACK, n=6)
         for xa, xb in ((-87, -53.4), (53.4, 87)):
             m.rbox(((xa + xb) / 2, 85.0 * s, 52), (xb - xa, 2.6, 6.4), PLASTIC, 1.2)
         m.patch([[(x, (side_y(x, z) + 0.15) * s, z) for z in (20.5, 23.5, 26.5, 30)] for x in (-84, -76, -68, -59)], RUST, (0, s, 0))
@@ -404,14 +402,24 @@ def build():
     for s in (1, -1):
         m.rbox((-198.5, 60 * s, 64), (8, 26, 18), TAIL_LEFT if s > 0 else TAIL_RIGHT, 3)
         m.rbox((-202.3, 56 * s, 59), (1.6, 14, 5), LAMP, 0.8)
-        # spoiler legs: from the back edge of the roof up into the wing
-        m.rbeam((-133, 47 * s, 132), (-170, 47 * s, 157), 4, 13, PLASTIC, end=(4, 15))
-    m.rbox((-174, 0, 158), (32, 140, 4), PAINT, 1.9, pitch=-8)
-    for s in (1, -1):
-        m.rbox((-174, 70.5 * s, 159), (36, 3, 13), PAINT, 1.4, pitch=-8)
     m.text("GÖPPEL GTI", (-202.4, -22, 73), 9, LETTERS, yaw=180)
     m.loft([tube_ring((x, -48, z), (-1, 0, 0), r, r, 16, ref=(0, 1, 0)) for x, z, r in ((-190, 23, 5.5), (-208, 23.5, 6), (-215, 23.8, 7), (-215.6, 23.8, 6.4), (-214, 23.8, 5.6))], CHROME, smooth=True, cap1=False)
     m.quad(tube_ring((-213, -48, 23.8), (-1, 0, 0), 5.7, 5.7, 16, ref=(0, 1, 0)), BLACK, (-1, 0, 0))
+    return m
+
+
+def build_hatch():
+    """The tailgate: the rear window in its frame, with the spoiler on it. It swings up around the back edge of the roof (C1, ROOF)."""
+    m = Model("CarHatch")
+    window(m, [(C0, -BELT_Y, BELT), (C0, BELT_Y, BELT), (C1, ROOF_Y, ROOF), (C1, -ROOF_Y, ROOF)], GLASS_REAR, 5, (-0.94, 0, 0.34), 12)
+    for s in (1, -1):
+        m.rbeam((C0 - 2, (BELT_Y - 6) * s, BELT + 1), (C1 - 3, (ROOF_Y - 6) * s, ROOF), 2.2, 2.2, BLACK, n=6)
+        # spoiler legs: from the back edge of the roof up into the wing
+        m.rbeam((-133, 47 * s, 132), (-170, 47 * s, 157), 4, 13, PLASTIC, end=(4, 15))
+        m.rbox((-174, 70.5 * s, 159), (36, 3, 13), PAINT, 1.4, pitch=-8)
+    m.rbeam((C0 - 1.5, -(BELT_Y - 6), BELT + 1.2), (C0 - 1.5, BELT_Y - 6, BELT + 1.2), 2.4, 2.4, BLACK, n=6)
+    m.rbox((C0 - 3.4, 0, BELT + 1.6), (3, 20, 2.6), PLASTIC, 1)      # handle
+    m.rbox((-174, 0, 158), (32, 140, 4), PAINT, 1.9, pitch=-8)
     return m
 
 

@@ -25,6 +25,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Look | Mouse | Right stick |
 | Sprint (hold) | Left Shift | A / Cross |
 | Jump | Space | X / Square |
+| Roll where the stick points (while aiming) | Space | X / Square |
 | Get into car | F | Y / Triangle |
 | Camera distance | V | View / Share |
 
@@ -37,10 +38,21 @@ Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbang
 | Aim | Right mouse button | LT |
 | Shoot / throw | Left mouse button | RT |
 | Reload | R | B |
-| Next / previous weapon | Mouse wheel | D-pad right / left |
+| Weapon wheel (hold, point, let go; a short tap: empty hands or the last weapon) | Tab + mouse | LB + right stick |
+| Next / previous weapon | Mouse wheel | |
 | Empty hands, pistol, SMG, shotgun, rifle | 1, 2, 3, 4, 5 | |
 | Grenade, flashbang, sticky bomb, RPG | 6, 7, 8, 9 | |
+| Open / close the trunk (behind his own car) | E | D-pad right |
+| In the trunk: choose, move it, close | W S, Space, E | Left stick, A, B |
 | Set off the sticky bombs (on foot or in the car) | G | D-pad down |
+
+Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
+one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
+
+The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
+back by itself. When it is empty he wakes up at the garage, and so does his car.
+
+Shot tyres go flat: the car sags, pulls to that side and slides more.
 
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).

@@ -8,7 +8,9 @@
 
 class USpringArmComponent;
 class UCameraComponent;
+class AHasanCar;
 class UHasanBodyComponent;
+class UHasanHealthComponent;
 class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -30,6 +32,8 @@ public:
 	AHasanCharacter();
 
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Hit) override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 	/** Thrown out at this speed (cm/s): he rolls over the ground, gets up, and only then listens to the player again. */
 	void Tumble(const FVector& LaunchVelocity);
@@ -37,6 +41,21 @@ public:
 	/** An explosion. Away: from it to him. Push: 0 = far away, 1 = right next to it. */
 	void TakeBlast(const FVector& Away, float Push);
 	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
+
+	/** The car whose trunk he is looking into, or null. */
+	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
+	/** The weapon that is marked in the menu of the trunk (slot) */
+	int32 GetTrunkSlot() const { return TrunkSlot; }
+	/** He stands behind his own car and could open its trunk. */
+	bool IsAtTrunk() const { return bAtTrunk; }
+
+	/** The quick roll while he aims */
+	bool IsRolling() const { return RollTime >= 0.f; }
+
+	/** Knocked out: seconds since then in real time, or negative. */
+	float GetDownTime() const { return DownTime; }
+	/** Back on his feet at the garage: how much of the black picture is left, 1 to 0. */
+	float GetWakingUp() const { return WakingUp; }
 
 	/** The camera starts with these values and glides back to its normal place behind him. */
 	void StartCameraFrom(const FVector& Place, const FVector& Velocity, float ArmLength, float Rise, float FieldOfView, float Blur);
@@ -61,6 +80,9 @@ public:
 	/** Pistol, SMG, shotgun and assault rifle */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanWeaponsComponent> Weapons;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanHealthComponent> Health;
 
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
@@ -116,6 +138,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SelectWeaponAction;
 
+	/** Tab or LB, held: the weapon wheel */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> WheelAction;
+
+	/** E or D-pad right: opens the trunk of his car */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> TrunkAction;
+
 	/** G: sets off the sticky bombs */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -168,6 +198,24 @@ private:
 	void NextWeapon();
 	void LastWeapon();
 	void SelectWeapon(const FInputActionValue& Value);
+	void OpenWheel();
+	void CloseWheel();
+	void SetSlowMotion(bool bSlow);
+
+	void UseTrunk();
+	void CloseTrunk();
+	void StepInTrunk(int32 Step);
+	/** From the trunk to Hasan, or back */
+	void SwapInTrunk();
+	void UpdateTrunk(float DeltaSeconds);
+	AHasanCar* FindTrunk() const;
+
+	void UpdateHealth(float DeltaSeconds);
+
+	/** Aiming and the jump button: he rolls where the stick points, like in San Andreas. */
+	void StartRoll();
+	void UpdateRoll(float DeltaSeconds);
+	void EndRoll();
 
 	void GetIntoCar();
 	/** Turns him to where he aims, and sets how fast he may walk. */
@@ -175,9 +223,24 @@ private:
 	/** Puts together the camera from its normal place and the place over his shoulder. */
 	void UpdateCamera(float DeltaSeconds);
 
+	TWeakObjectPtr<AHasanCar> Trunk;
+	int32 TrunkSlot = 1;
+	bool bAtTrunk = false;
+	/** Seconds since he put his hand on the tailgate */
+	float TrunkTime = 0.f;
+	/** The stick was pushed up or down: seconds until it counts again */
+	float TrunkStepPause = 0.f;
+	bool bSlowMotion = false;
+	float DownTime = -1.f;
+	float WakingUp = 0.f;
+
 	bool bSprinting = false;
 	bool bTumbling = false;
 	float TumbleTime = 0.f;
+	/** Seconds since the roll began, negative = he does not roll */
+	float RollTime = -1.f;
+	FVector RollWay = FVector::ForwardVector;
+	bool bRollBackwards = false;
 	/** Seconds until his feet leave the ground, negative = no jump. */
 	float JumpCountdown = -1.f;
 	/** Seconds until he runs to the car: first the gun goes away and the camera back. Negative = not asked. */

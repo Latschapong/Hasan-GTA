@@ -28,8 +28,30 @@ struct FBulletHit
 	bool bHit = false;
 };
 
+/** Where a weapon of his is. */
+enum class EWeaponPlace : uint8
+{
+	/** Not his (later: he has to buy it) */
+	None,
+	OnHasan,
+	InTrunk
+};
+
+/** What other people see when they look at him. For pedestrians and police later. */
+enum class EArmedLook : uint8
+{
+	/** Empty hands, or everything under the hoodie */
+	Harmless,
+	/** A pistol or something like that in his hand */
+	WeaponInHand,
+	/** Rifle, shotgun or rocket launcher: that cannot be hidden */
+	LongGun
+};
+
 /**
- * Hasan's weapons: pistol, SMG, shotgun, assault rifle, grenades, flashbangs, sticky bombs and a rocket launcher. He carries all of them, with spare ammunition that never runs out.
+ * Hasan's weapons: pistol, SMG, shotgun, assault rifle, grenades, flashbangs, sticky bombs and a rocket launcher, with spare ammunition that never runs out.
+ * Small ones disappear under his hoodie. Of the long ones he carries at most two, and everybody can see them: one on his back, one in his hand.
+ * The others stay in the trunk of his car.
  * This component decides what the gun does; how he holds it is up to UHasanBodyComponent.
  */
 UCLASS()
@@ -57,6 +79,8 @@ public:
 	// ---- What the others want to know ----
 	bool HasGun() const { return Slot > 0 && !bHidden; }
 	bool IsReloading() const { return bReloading; }
+	bool IsAiming() const { return bAimWanted && bFacing; }
+	bool IsThrowing() const { return ThrowTime >= 0.f; }
 	/** Does he look where the camera looks, or where he walks? */
 	bool IsFacingAim() const { return bFacing; }
 	/** 0 = normal camera, 1 = close over the shoulder */
@@ -67,7 +91,44 @@ public:
 	float GetRaised() const { return Raised; }
 	/** Half the opening angle of the shots right now (degrees) */
 	float GetSpread() const;
+	/** What he has in his hands right now, 0 = nothing */
+	int32 GetHeldSlot() const { return HasGun() ? Slot : 0; }
 	int32 GetAmmo() const { return Ammo[Slot]; }
+
+	// ---- What he carries ----
+	static constexpr int32 MaxLongGuns = 2;
+	EWeaponPlace GetPlace(int32 OfSlot) const { return Places[OfSlot]; }
+	/** Can he have it in his hands right now? Empty hands always work. */
+	bool IsCarried(int32 OfSlot) const { return OfSlot == 0 || Places[OfSlot] == EWeaponPlace::OnHasan; }
+	int32 CountLongGuns() const;
+	/** Between his body and the trunk. False if he already carries two long guns; then he says so. */
+	bool MoveTo(int32 OfSlot, EWeaponPlace NewPlace);
+	/** Puts what is in the trunk into the trunk of his car, so that you see it. */
+	void ShowTrunk() const;
+	EArmedLook GetArmedLook() const;
+	static bool IsLong(int32 OfSlot);
+	static const TCHAR* GetName(int32 OfSlot);
+	int32 GetAmmoOf(int32 OfSlot) const { return Ammo[OfSlot]; }
+	static int32 GetMagazineOf(int32 OfSlot);
+	static bool HasMagazineOf(int32 OfSlot);
+
+	// ---- The weapon wheel ----
+	void OpenWheel();
+	/** Takes what the wheel points at. A short tap without pointing: the last gun, or empty hands. */
+	void CloseWheel(bool bTake);
+	bool IsWheelOpen() const { return bWheelOpen; }
+	/** Right: + = right, Up: + = up. A stick points by itself, a mouse adds up. */
+	void PointWheel(const FVector2D& RightUp, bool bMouse);
+	int32 GetWheelSlot() const { return WheelSlot; }
+	/** Seconds since it opened, in real time */
+	float GetWheelTime() const { return WheelTime; }
+	/** The slots around the wheel, clockwise, starting at the bottom */
+	static int32 GetWheelOrder(int32 Index);
+
+	/** A short line on the screen. */
+	void Say(const TCHAR* Text) { Notice = Text; NoticeTime = 3.f; }
+	const FString& GetNotice() const { return Notice; }
+	float GetNoticeTime() const { return NoticeTime; }
 	int32 GetMagazine() const;
 	const TCHAR* GetGunName() const;
 
@@ -88,6 +149,8 @@ protected:
 
 private:
 	void ShowGun(int32 NewSlot);
+	/** The long guns that he does not use: on his back and in his left hand */
+	void UpdateSpareGuns(float DeltaTime);
 	void UpdateHands(float DeltaTime, bool bHandsFree);
 	void UpdateReload(float DeltaTime);
 	void UpdateRecoil(float DeltaTime);
@@ -124,6 +187,31 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<USoundWaveProcedural>> Waves;
+
+	/** A long gun that he only carries */
+	struct FSpareGun
+	{
+		int32 Slot = 0;
+		/** 0 = on his back, 1 = in his left hand */
+		float InHand = 0.f;
+	};
+	FSpareGun Spares[MaxLongGuns];
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> SpareMeshes;
+
+	EWeaponPlace Places[NumSlots] = {};
+	/** The long gun he used last goes into his left hand */
+	int32 LastLongGun = 0;
+	int32 LastUsed = 1;
+
+	bool bWheelOpen = false;
+	bool bWheelPointed = false;
+	int32 WheelSlot = 0;
+	float WheelTime = 0.f;
+	FVector2D WheelWay = FVector2D(0.0, 0.0);
+	FString Notice;
+	float NoticeTime = 0.f;
 
 	int32 Slot = 0;
 	int32 WantedSlot = 0;

@@ -118,6 +118,8 @@ public:
 	void SetTumbling(bool bNewTumbling) { bTumbling = bNewTumbling; }
 	/** Still rolling or getting up. */
 	bool IsTumbling() const { return bTumbling || TumbleAlpha > 0.03f; }
+	/** The quick roll while he aims. Angle: 0..360 degrees forwards, or negative to roll backwards. Amount: 0 = standing, 1 = a ball. */
+	void SetRoll(float Angle, float Amount) { RollAngle = Angle; RollAmount = FMath::Clamp(Amount, 0.f, 1.f); }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }
 
 	/** Puts a gun into his hands, or takes it away (null). It is attached to this component and follows the hands. */
@@ -132,9 +134,25 @@ public:
 	void SetGunThrow(float NewThrow) { GunThrow = NewThrow; }
 	/** The gun jumps back (cm) and its muzzle up (degrees). Support: the left hand moves back with a pump (cm). */
 	void SetGunKick(float Back, float Up, float Support) { GunKickBack = Back; GunKickUp = Up; GunPump = Support; }
+	/**
+	 * A second gun hangs in his left hand. Balance: the place on it where he carries it, in its own space.
+	 * Amount: 0 = the hand is empty, 1 = he carries it. Where the gun is then: GetLeftCarryPlace.
+	 */
+	void SetLeftCarry(const FVector& Balance, float Amount) { CarryBalance = Balance; LeftCarry = FMath::Clamp(Amount, 0.f, 1.f); }
+	/** All in the space of this component */
+	const FTransform& GetLeftCarryPlace() const { return LeftCarryPlace; }
+	/** Moves a place on his back (measured on the standing model) along with his chest. */
+	const FTransform& GetChestMove() const { return ChestMove; }
+	/** On: his legs give way and he falls on his back. Off: he stands again, at once. */
+	void SetCollapsed(bool bNewCollapsed) { bCollapsed = bNewCollapsed; if (!bCollapsed) { CollapseAlpha = 0.f; } }
+
 	/** Where the left hand holds things, in the world. */
 	FVector GetLeftPalm() const;
 	FVector GetRightPalm() const;
+	/** His 3D model, standing with his arms down */
+	static const struct FAutoModel& GetModel();
+	/** More in the car than out of it */
+	bool IsSitting() const { return Seated > 0.45f; }
 	/** Is a car, or getting into one, using his hands? */
 	bool IsBusyWithCar() const { return Seated > 0.f || Reach > 0.f || ScriptedSpeed >= 0.f; }
 
@@ -156,6 +174,9 @@ private:
 	TArray<FVector> BentNormals;
 
 	FHasanPose MakeIdlePose(float DeltaTime);
+
+	/** The left arm hangs a little away from his body and the hand closes around the second gun. */
+	void CarryOnTheLeft(FQuat* BoneRotation, FVector* BonePosition);
 
 	/** Works out where the gun is and moves both arms to it. */
 	void HoldGun(FQuat* BoneRotation, FVector* BonePosition);
@@ -179,6 +200,13 @@ private:
 	float Fist[2] = { 0.f, 0.f };
 	FVector LeftPalm = FVector::ZeroVector;
 	FVector RightPalm = FVector::ZeroVector;
+
+	FVector CarryBalance = FVector::ZeroVector;
+	float LeftCarry = 0.f;
+	FTransform LeftCarryPlace;
+	FTransform ChestMove;
+	bool bCollapsed = false;
+	float CollapseAlpha = 0.f;
 
 	TWeakObjectPtr<USceneComponent> Gun;
 	FGunHold GunHold;
@@ -205,6 +233,8 @@ private:
 	bool bTumbling = false;
 	/** 0 = on his feet, 1 = rolling */
 	float TumbleAlpha = 0.f;
+	float RollAngle = 0.f;
+	float RollAmount = 0.f;
 	/** Degrees rolled so far */
 	float TumbleAngle = 0.f;
 	float Seated = 0.f;

@@ -694,14 +694,15 @@ namespace
 			const uint32 Greens[] = { 0x5E7C38, 0x6C8A3E, 0x54743A, 0x7A8F3F };
 			const uint32 Green = Greens[Mix(Seed) % 4];
 			const double R = H * 0.33 * Fat * (0.85 + 0.3 * Chance(Seed, 3));
-			const double Rings[][2] = { { R * 0.35, H * 0.24 }, { R, H * 0.48 }, { R * 0.86, H * 0.76 }, { R * 0.1, H } };
+			const double Rings[][2] = { { R * 0.35, bDetails ? H * 0.24 : 0.0 }, // far trees have no trunk, so the leaves reach the ground
+				 { R, H * 0.48 }, { R * 0.86, H * 0.76 }, { R * 0.1, H } };
 			AddBody(Leaves, Foot, Rings, 4, Turn, 2.0, Paint(Green, Tone * 0.55f), Paint(Green, Tone * 1.1f));
 		}
 		else
 		{
 			const double R = H * 0.21 * Fat * (0.85 + 0.3 * Chance(Seed, 3));
 			const FColor Dark = Paint(0x26402A, Tone * 0.8f), Light = Paint(0x3F6238, Tone);
-			const double Lower[][2] = { { R, H * 0.12 }, { R * 0.12, H * 0.68 } };
+			const double Lower[][2] = { { R, bDetails ? H * 0.12 : 0.0 }, { R * 0.12, H * 0.68 } };
 			const double Upper[][2] = { { R * 0.72, H * 0.45 }, { 0.02, H } };
 			AddBody(Leaves, Foot, Lower, 2, Turn, 1.0, Dark, Light);
 			AddBody(Leaves, Foot, Upper, 2, Turn + 0.5, 1.0, Dark, Light);

@@ -13,6 +13,7 @@
 #include "ModelData/CarBumperRear.inl"
 #include "ModelData/CarDoorLeft.inl"
 #include "ModelData/CarDoorRight.inl"
+#include "ModelData/CarHatch.inl"
 #include "ModelData/CarWheel.inl"
 #include "ModelData/Flashbang.inl"
 #include "ModelData/Grenade.inl"
@@ -39,6 +40,11 @@ namespace AutoModels
 	const FAutoModel& CarBonnet()
 	{
 		return AutoData_CarBonnet::Model;
+	}
+
+	const FAutoModel& CarHatch()
+	{
+		return AutoData_CarHatch::Model;
 	}
 
 	const FAutoModel& CarBumper(int32 End)
