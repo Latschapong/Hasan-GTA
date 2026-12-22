@@ -26,6 +26,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Sprint (hold) | Left Shift | A / Cross |
 | Jump | Space | X / Square |
 | Get into car | F | Y / Triangle |
+| Camera distance | V | View / Share |
 
 ## Controls (driving)
 
@@ -37,6 +38,9 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Steer | A D or Left Right | Left stick |
 | Handbrake | Space | RB / R1 |
 | Look around | Mouse | Right stick |
+| Camera distance | V | View / Share |
+
+The camera has four distances (near, normal, far, very far), separate for walking and driving. The game remembers them.
 
 Above 20 km/h Hasan does not wait for the car to stop: he jumps out and rolls.
 Hasan gets in through the nearer door. From the passenger side he slides across to the wheel.

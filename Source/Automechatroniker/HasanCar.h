@@ -166,6 +166,9 @@ public:
 	TObjectPtr<UInputAction> ExitAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CameraAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
@@ -279,6 +282,8 @@ private:
 	void LookStick(const FInputActionValue& Value);
 	void TurnCamera(float YawDegrees, float PitchDegrees);
 	void UpdateCamera(float DeltaSeconds);
+	/** Nearer or further away, see UAutoPlayerSettings. */
+	void ChangeCamera();
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();
@@ -345,6 +350,9 @@ private:
 	float SteerInput = 0.f;
 	bool bHandbrake = true;
 
+	/** Camera distance and height, on their way to what the player chose. */
+	float CarArmLength = 650.f;
+	float CarCameraRise = 150.f;
 	float CameraYaw = 0.f;
 	float CameraPitch = 0.f;
 	float LastLookTime = -100.f;

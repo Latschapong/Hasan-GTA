@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -26,8 +27,6 @@
 namespace
 {
 	// ---- Camera behind Hasan ----
-	constexpr float ArmLengthOnFoot = 380.f;
-	constexpr float RiseOnFoot = 70.f;
 	constexpr float FieldOfViewOnFoot = 75.f;
 
 	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----
@@ -68,8 +67,8 @@ AHasanCharacter::AHasanCharacter()
 	// Camera a bit far back and high, like San Andreas
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = ArmLengthOnFoot;
-	CameraBoom->SocketOffset = FVector(0.f, 0.f, RiseOnFoot);
+	CameraBoom->TargetArmLength = 380.f; // the player's own choice follows in BeginPlay
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, 70.f);
 	CameraBoom->bUsePawnControlRotation = true;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 10.f;
@@ -93,6 +92,10 @@ void AHasanCharacter::BeginPlay()
 
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	GetCharacterMovement()->JumpZVelocity = JumpHeightVelocity;
+
+	const FCameraDistance& Distance = UAutoPlayerSettings::Get()->GetCameraOnFoot();
+	CameraBoom->TargetArmLength = Distance.ArmLength;
+	CameraBoom->SocketOffset.Z = Distance.Rise;
 
 	// If a Blueprint child ever gets a skeletal mesh, that one is shown instead
 	const bool bHasSkeletalMesh = GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
@@ -125,6 +128,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(JumpAction, TEXT("IA_Jump_Code"), EInputActionValueType::Boolean);
 	MakeAction(SprintAction, TEXT("IA_Sprint_Code"), EInputActionValueType::Boolean);
 	MakeAction(InteractAction, TEXT("IA_Interact_Code"), EInputActionValueType::Boolean);
+	MakeAction(CameraAction, TEXT("IA_Camera_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Hasan_Code"));
 
@@ -172,6 +176,10 @@ void AHasanCharacter::EnsureDefaultInput()
 	// Interact (get into a car): F / Y (Xbox) / Triangle (PlayStation)
 	Context->MapKey(InteractAction, EKeys::F);
 	Context->MapKey(InteractAction, EKeys::Gamepad_FaceButton_Top);
+
+	// Camera distance: V / View button (Xbox) / Share (PlayStation), like in GTA
+	Context->MapKey(CameraAction, EKeys::V);
+	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 
 	DefaultMappingContext = Context;
 	UE_LOG(LogAuto, Log, TEXT("Hasan: no input assets set, using the built-in key layout"));
@@ -252,6 +260,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AHasanCharacter::Interact);
 	}
+	if (CameraAction)
+	{
+		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCharacter::ChangeCamera);
+	}
 }
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
@@ -320,6 +332,14 @@ void AHasanCharacter::StartCameraFrom(float ArmLength, float Rise, float FieldOf
 	FollowCamera->SetFieldOfView(FieldOfView);
 	FollowCamera->PostProcessSettings.MotionBlurAmount = Blur;
 	bCameraReturning = true;
+	CameraReturnSpeed = 2.6f;
+}
+
+void AHasanCharacter::ChangeCamera()
+{
+	UAutoPlayerSettings::Get()->NextCameraOnFoot();
+	bCameraReturning = true;
+	CameraReturnSpeed = 8.f;
 }
 
 void AHasanCharacter::Tick(float DeltaSeconds)
@@ -359,13 +379,14 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 
 	if (bCameraReturning)
 	{
-		const float Speed = 2.6f;
+		const FCameraDistance& Distance = UAutoPlayerSettings::Get()->GetCameraOnFoot();
+		const float Speed = CameraReturnSpeed;
 		float& Blur = FollowCamera->PostProcessSettings.MotionBlurAmount;
-		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, ArmLengthOnFoot, DeltaSeconds, Speed);
-		CameraBoom->SocketOffset.Z = FMath::FInterpTo(static_cast<float>(CameraBoom->SocketOffset.Z), RiseOnFoot, DeltaSeconds, Speed);
+		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Distance.ArmLength, DeltaSeconds, Speed);
+		CameraBoom->SocketOffset.Z = FMath::FInterpTo(static_cast<float>(CameraBoom->SocketOffset.Z), Distance.Rise, DeltaSeconds, Speed);
 		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, FieldOfViewOnFoot, DeltaSeconds, Speed));
 		Blur = FMath::FInterpTo(Blur, 0.f, DeltaSeconds, 5.f);
-		if (CameraBoom->TargetArmLength < ArmLengthOnFoot + 0.5f)
+		if (FMath::Abs(CameraBoom->TargetArmLength - Distance.ArmLength) < 0.5f && Blur < 0.01f)
 		{
 			Blur = 0.f;
 			bCameraReturning = false;

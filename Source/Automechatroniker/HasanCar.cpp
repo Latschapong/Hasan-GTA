@@ -7,6 +7,7 @@
 #include "CrashEffects.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
+#include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -32,8 +33,6 @@
 namespace
 {
 	// ---- Chase camera ----
-	constexpr float CarArmLength = 650.f;
-	constexpr float CarCameraRise = 150.f;
 	constexpr float CarCameraPitch = -8.f;
 	constexpr float CarFieldOfView = 80.f;
 	/** How quickly the camera swings round behind the car */
@@ -663,6 +662,7 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(LookAction, TEXT("IA_CarLook_Code"), EInputActionValueType::Axis2D);
 	MakeAction(LookStickAction, TEXT("IA_CarLookStick_Code"), EInputActionValueType::Axis2D);
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
+	MakeAction(CameraAction, TEXT("IA_CarCamera_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Car_Code"));
 
@@ -694,6 +694,10 @@ void AHasanCar::EnsureDefaultInput()
 	// Get out: F / Y (Xbox) / Triangle (PlayStation), same key as getting in
 	Context->MapKey(ExitAction, EKeys::F);
 	Context->MapKey(ExitAction, EKeys::Gamepad_FaceButton_Top);
+
+	// Camera distance: V / View button (Xbox) / Share (PlayStation), like in GTA
+	Context->MapKey(CameraAction, EKeys::V);
+	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 
 	CarMappingContext = Context;
 }
@@ -777,6 +781,10 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	{
 		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AHasanCar::ExitCar);
 	}
+	if (CameraAction)
+	{
+		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCar::ChangeCamera);
+	}
 }
 
 void AHasanCar::Throttle(const FInputActionValue& Value)
@@ -817,8 +825,17 @@ void AHasanCar::TurnCamera(float YawDegrees, float PitchDegrees)
 	LastLookTime = GetWorld()->GetTimeSeconds();
 }
 
+void AHasanCar::ChangeCamera()
+{
+	UAutoPlayerSettings::Get()->NextCameraInCar();
+}
+
 void AHasanCar::UpdateCamera(float DeltaSeconds)
 {
+	const FCameraDistance& Distance = UAutoPlayerSettings::Get()->GetCameraInCar();
+	CarArmLength = FMath::FInterpTo(CarArmLength, Distance.ArmLength, DeltaSeconds, 8.f);
+	CarCameraRise = FMath::FInterpTo(CarCameraRise, Distance.Rise, DeltaSeconds, 8.f);
+
 	// Nobody touches the camera and the car is moving: swing back behind it
 	const bool bLookingAround = GetWorld()->GetTimeSeconds() - LastLookTime < 1.5f;
 	if (!bLookingAround && FMath::Abs(GetSpeedKmh()) > 8.f)

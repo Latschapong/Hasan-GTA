@@ -80,6 +80,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> InteractAction;
 
+	/** V: camera nearer or further away */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CameraAction;
+
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float WalkSpeed = 170.f;
@@ -114,6 +118,7 @@ private:
 	void StartSprint();
 	void StopSprint();
 	void Interact();
+	void ChangeCamera();
 
 	bool bSprinting = false;
 	bool bTumbling = false;
@@ -121,6 +126,8 @@ private:
 	/** Seconds until his feet leave the ground, negative = no jump. */
 	float JumpCountdown = -1.f;
 	bool bCameraReturning = false;
+	/** How fast the camera glides to its place. */
+	float CameraReturnSpeed = 2.6f;
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;
 };
