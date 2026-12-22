@@ -48,6 +48,28 @@ struct FCrashPuff
 	float Size = 40.f;
 	float Turn = 0.f;
 	float Darkness = 0.f;
+	/** 1 = as thick as engine smoke */
+	float Strength = 1.f;
+};
+
+/** The fire at the muzzle of a gun: only there for a blink. */
+struct FMuzzleFlash
+{
+	FVector Position = FVector::ZeroVector;
+	FVector Direction = FVector(1.0, 0.0, 0.0);
+	float Size = 1.f;
+	float Turn = 0.f;
+	float Age = 1.f;
+};
+
+/** The glowing streak of a bullet on its way. */
+struct FBulletTracer
+{
+	FVector Start = FVector::ZeroVector;
+	FVector Way = FVector::ZeroVector;
+	double Length = 0.0;
+	double Travelled = 0.0;
+	bool bFlying = false;
 };
 
 /**
@@ -72,6 +94,12 @@ public:
 	void AddChips(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, int32 Count, float Size);
 	/** Darkness: 0 = white steam, 1 = black smoke. */
 	void AddSmoke(const FVector& Location, const FVector& Along, float Darkness);
+	/** A short puff of stone dust where a bullet went in. */
+	void AddDust(const FVector& Location, const FVector& Away, float Size);
+	void AddMuzzleFlash(const FVector& Location, const FVector& Direction, float Size);
+	void AddTracer(const FVector& Start, const FVector& End);
+	/** An empty case that jumps out of a gun. */
+	void AddCasing(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, float Size);
 
 protected:
 	virtual void BeginPlay() override;
@@ -80,6 +108,7 @@ private:
 	void UpdateSparks(float DeltaSeconds, const FVector& Eye);
 	void UpdateChips(float DeltaSeconds);
 	void UpdateSmoke(float DeltaSeconds, const FVector& Eye);
+	void UpdateShots(float DeltaSeconds, const FVector& Eye);
 	float FindGround(const FVector& Location) const;
 
 	UPROPERTY(Transient)
@@ -91,8 +120,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> SmokeMesh;
 
+	/** Muzzle flashes and tracers */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> ShotMesh;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> Flash;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> MuzzleLight;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> SmokeMaterials;
@@ -100,6 +136,12 @@ private:
 	TArray<FCrashSpark> Sparks;
 	TArray<FCrashChips> ChipGroups;
 	TArray<FCrashPuff> Puffs;
+	TArray<FMuzzleFlash> MuzzleFlashes;
+	TArray<FBulletTracer> Tracers;
+	int32 NextFlash = 0;
+	int32 NextTracer = 0;
+	int32 NextCasing = 0;
+	float MuzzlePower = 0.f;
 	int32 NextSpark = 0;
 	int32 NextChips = 0;
 	int32 NextPuff = 0;

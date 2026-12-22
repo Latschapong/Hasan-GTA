@@ -42,7 +42,7 @@ void ALoosePart::BreakOff(UProceduralMeshComponent* Source, const FVector& Veloc
 	{
 		return;
 	}
-	Source->SetVisibility(false);
+	Source->SetVisibility(false, /*bPropagateToChildren*/ true); // the bullet holes in it too
 
 	// The oldest one makes room
 	TArray<ALoosePart*> Others;

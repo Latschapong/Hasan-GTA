@@ -22,6 +22,15 @@ namespace
 	/** Seconds until splinters are gone */
 	constexpr float ChipLife = 7.f;
 	constexpr double Gravity = 980.0;
+	/** Empty cases have a group of their own, so that a burst does not wipe away the splinters of a crash */
+	constexpr int32 CasingGroup = MaxChipGroups;
+	constexpr int32 MaxFlashes = 4;
+	constexpr int32 QuadsPerFlash = 3;
+	constexpr int32 MaxTracers = 12;
+	constexpr int32 ShotQuads = MaxFlashes * QuadsPerFlash + MaxTracers;
+	constexpr float FlashLife = 0.045f;
+	constexpr double TracerSpeed = 24000.0;
+	constexpr double TracerLength = 420.0;
 
 	/** The four corners of a splinter: a flat, crooked pyramid */
 	const FVector ChipCorners[4] = { FVector(1.0, 0.1, -0.25), FVector(-0.6, 0.9, -0.2), FVector(-0.5, -0.8, -0.15), FVector(0.05, 0.0, 0.45) };
@@ -59,7 +68,8 @@ ACrashEffects::ACrashEffects()
 	SparkMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SparkMesh"));
 	ChipMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ChipMesh"));
 	SmokeMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SmokeMesh"));
-	for (UProceduralMeshComponent* Mesh : { SparkMesh.Get(), ChipMesh.Get(), SmokeMesh.Get() })
+	ShotMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ShotMesh"));
+	for (UProceduralMeshComponent* Mesh : { SparkMesh.Get(), ChipMesh.Get(), SmokeMesh.Get(), ShotMesh.Get() })
 	{
 		Mesh->SetupAttachment(RootComponent);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -67,6 +77,7 @@ ACrashEffects::ACrashEffects()
 	}
 	SparkMesh->SetCastShadow(false);
 	SmokeMesh->SetCastShadow(false);
+	ShotMesh->SetCastShadow(false);
 
 	Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flash"));
 	Flash->SetupAttachment(RootComponent);
@@ -75,6 +86,14 @@ ACrashEffects::ACrashEffects()
 	Flash->SetAttenuationRadius(300.f);
 	Flash->SetCastShadows(false);
 	Flash->SetIntensity(0.f);
+
+	MuzzleLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("MuzzleLight"));
+	MuzzleLight->SetupAttachment(RootComponent);
+	MuzzleLight->SetMobility(EComponentMobility::Movable);
+	MuzzleLight->SetLightColor(FLinearColor(1.f, 0.66f, 0.3f));
+	MuzzleLight->SetAttenuationRadius(420.f);
+	MuzzleLight->SetCastShadows(false);
+	MuzzleLight->SetIntensity(0.f);
 }
 
 ACrashEffects* ACrashEffects::Get(UWorld* World)
@@ -97,22 +116,30 @@ void ACrashEffects::BeginPlay()
 	Super::BeginPlay();
 
 	Sparks.SetNum(MaxSparks);
-	ChipGroups.SetNum(MaxChipGroups);
+	ChipGroups.SetNum(MaxChipGroups + 1);
 	Puffs.SetNum(MaxPuffs);
+	MuzzleFlashes.SetNum(MaxFlashes);
+	Tracers.SetNum(MaxTracers);
 
 	UMaterialInterface* Puff = AutoMaterials::SoftPuff();
 	MakeEmptyQuads(SparkMesh, 0, MaxSparks);
+	MakeEmptyQuads(ShotMesh, 0, ShotQuads);
 	if (Puff)
 	{
 		UMaterialInstanceDynamic* Glow = UMaterialInstanceDynamic::Create(Puff, this);
 		Glow->SetVectorParameterValue(TEXT("Color"), FLinearColor(11.f, 3.1f, 0.35f, 1.f)); // brighter than the sun on white, so it glows, but still orange
 		SparkMesh->SetMaterial(0, Glow);
+		UMaterialInstanceDynamic* Fire = UMaterialInstanceDynamic::Create(Puff, this);
+		Fire->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 6.5f, 1.6f, 1.f));
+		ShotMesh->SetMaterial(0, Fire);
 	}
 	else
 	{
 		AutoModels::Paint(SparkMesh, 0, FLinearColor(1.f, 0.6f, 0.15f));
+		AutoModels::Paint(ShotMesh, 0, FLinearColor(1.f, 0.7f, 0.25f));
 	}
 	SparkMesh->SetVisibility(false);
+	ShotMesh->SetVisibility(false);
 
 	// Splinters: every face has its own corners, so the edges stay sharp
 	TArray<FVector> Positions;
@@ -124,7 +151,7 @@ void ACrashEffects::BeginPlay()
 	{
 		Triangles.Add(Index);
 	}
-	for (int32 Group = 0; Group < MaxChipGroups; ++Group)
+	for (int32 Group = 0; Group <= CasingGroup; ++Group)
 	{
 		ChipMesh->CreateMeshSection(Group, Positions, Triangles, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), false);
 		ChipMesh->SetMeshSectionVisible(Group, false);
@@ -206,6 +233,79 @@ void ACrashEffects::AddSmoke(const FVector& Location, const FVector& Along, floa
 	Puff.Size = FMath::FRandRange(24.f, 36.f);
 	Puff.Turn = FMath::FRandRange(0.f, UE_TWO_PI);
 	Puff.Darkness = Darkness;
+	Puff.Strength = 1.f;
+}
+
+void ACrashEffects::AddDust(const FVector& Location, const FVector& Away, float Size)
+{
+	AddSmoke(Location, FVector::ZeroVector, 0.12f);
+	if (SmokeMaterials.Num() == 0)
+	{
+		return;
+	}
+	FCrashPuff& Puff = Puffs[(NextPuff + MaxPuffs - 1) % MaxPuffs];
+	Puff.Position = Location;
+	Puff.Velocity = Away * FMath::FRandRange(60.0, 130.0) + FVector(0.0, 0.0, FMath::FRandRange(10.0, 40.0));
+	Puff.Life = FMath::FRandRange(0.35f, 0.7f);
+	Puff.Size = Size * FMath::FRandRange(0.8f, 1.2f);
+	Puff.Strength = 0.9f;
+}
+
+void ACrashEffects::AddMuzzleFlash(const FVector& Location, const FVector& Direction, float Size)
+{
+	FMuzzleFlash& Fire = MuzzleFlashes[NextFlash];
+	NextFlash = (NextFlash + 1) % MaxFlashes;
+	Fire.Position = Location;
+	Fire.Direction = Direction;
+	Fire.Size = Size * FMath::FRandRange(0.8f, 1.2f);
+	Fire.Turn = FMath::FRandRange(0.f, UE_PI);
+	Fire.Age = 0.f;
+	MuzzleLight->SetWorldLocation(Location + Direction * 20.0);
+	MuzzlePower = FMath::Min(1.f, 0.6f * Size);
+	ShotMesh->SetVisibility(true);
+}
+
+void ACrashEffects::AddTracer(const FVector& Start, const FVector& End)
+{
+	const double Length = (End - Start).Size();
+	if (Length < 200.0)
+	{
+		return; // too short to see
+	}
+	FBulletTracer& Tracer = Tracers[NextTracer];
+	NextTracer = (NextTracer + 1) % MaxTracers;
+	Tracer.Start = Start;
+	Tracer.Way = (End - Start) / Length;
+	Tracer.Length = Length;
+	Tracer.Travelled = FMath::FRandRange(60.0, 300.0);
+	Tracer.bFlying = true;
+	ShotMesh->SetVisibility(true);
+}
+
+void ACrashEffects::AddCasing(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, float Size)
+{
+	FCrashChips& Group = ChipGroups[CasingGroup];
+	if (Group.Age > ChipLife || Group.Chips.Num() != ChipsPerGroup)
+	{
+		Group.Chips.Reset();
+		Group.Chips.SetNum(ChipsPerGroup);
+		for (FCrashChip& Old : Group.Chips)
+		{
+			Old.Shape = FVector::ZeroVector;
+		}
+	}
+	Group.Age = 0.f;
+	Group.GroundHeight = FindGround(Location);
+	FCrashChip& Case = Group.Chips[NextCasing];
+	NextCasing = (NextCasing + 1) % ChipsPerGroup;
+	Case.Position = Location;
+	Case.Velocity = Along + Away * FMath::FRandRange(150.0, 230.0) + FMath::VRand() * 25.0;
+	Case.SpinAxis = FMath::VRand();
+	Case.Shape = FVector(1.0, 0.45, 0.6) * Size;
+	Case.Angle = FMath::FRandRange(0.f, UE_TWO_PI);
+	Case.Spin = FMath::FRandRange(-25.f, 25.f);
+	AutoModels::Paint(ChipMesh, CasingGroup, Color);
+	ChipMesh->SetMeshSectionVisible(CasingGroup, true);
 }
 
 void ACrashEffects::Tick(float DeltaSeconds)
@@ -223,6 +323,85 @@ void ACrashEffects::Tick(float DeltaSeconds)
 	UpdateSparks(DeltaSeconds, Eye);
 	UpdateChips(DeltaSeconds);
 	UpdateSmoke(DeltaSeconds, Eye);
+	UpdateShots(DeltaSeconds, Eye);
+}
+
+void ACrashEffects::UpdateShots(float DeltaSeconds, const FVector& Eye)
+{
+	if (MuzzlePower > 0.f)
+	{
+		MuzzleLight->SetIntensity(2600.f * MuzzlePower);
+		MuzzlePower = MuzzlePower < 0.03f ? 0.f : MuzzlePower * FMath::Exp(-DeltaSeconds * 32.f);
+		if (MuzzlePower <= 0.f)
+		{
+			MuzzleLight->SetIntensity(0.f);
+		}
+	}
+	if (!ShotMesh->IsVisible())
+	{
+		return;
+	}
+
+	bool bAny = false;
+	TArray<FVector> Positions;
+	TArray<FVector> Normals;
+	Positions.Init(FVector::ZeroVector, ShotQuads * 4);
+	Normals.Init(FVector(0.0, 0.0, 1.0), ShotQuads * 4);
+	auto SetQuad = [&Positions](int32 Quad, const FVector& Middle, const FVector& Along, const FVector& Across)
+	{
+		Positions[Quad * 4] = Middle - Along - Across;
+		Positions[Quad * 4 + 1] = Middle + Along - Across;
+		Positions[Quad * 4 + 2] = Middle + Along + Across;
+		Positions[Quad * 4 + 3] = Middle - Along + Across;
+	};
+
+	for (int32 Index = 0; Index < MaxFlashes; ++Index)
+	{
+		FMuzzleFlash& Fire = MuzzleFlashes[Index];
+		if (Fire.Age >= FlashLife)
+		{
+			continue;
+		}
+		bAny = true;
+		const double Size = Fire.Size * (1.0 - 0.5 * Fire.Age / FlashLife);
+		const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), Fire.Direction).GetSafeNormal();
+		const FVector UpDir = FVector::CrossProduct(Fire.Direction, Right);
+		// Two crossed flames along the barrel, and a round one that always faces the camera
+		for (int32 Flame = 0; Flame < 2; ++Flame)
+		{
+			const double Angle = Fire.Turn + Flame * 1.5708;
+			const FVector Across = Right * FMath::Cos(Angle) + UpDir * FMath::Sin(Angle);
+			SetQuad(Index * QuadsPerFlash + Flame, Fire.Position + Fire.Direction * (15.0 * Size), Fire.Direction * (24.0 * Size), Across * (7.0 * Size));
+		}
+		const FVector ToEye = (Eye - Fire.Position).GetSafeNormal();
+		const FVector Side = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToEye).GetSafeNormal();
+		SetQuad(Index * QuadsPerFlash + 2, Fire.Position + Fire.Direction * (6.0 * Size), Side * (11.0 * Size), FVector::CrossProduct(ToEye, Side) * (11.0 * Size));
+		Fire.Age += DeltaSeconds; // counted after drawing: even at 20 pictures per second it is seen once
+	}
+
+	for (int32 Index = 0; Index < MaxTracers; ++Index)
+	{
+		FBulletTracer& Tracer = Tracers[Index];
+		if (!Tracer.bFlying)
+		{
+			continue;
+		}
+		bAny = true;
+		const double Head = FMath::Min(Tracer.Travelled, Tracer.Length);
+		const double Tail = FMath::Max(0.0, Tracer.Travelled - TracerLength);
+		const FVector Middle = Tracer.Start + Tracer.Way * ((Head + Tail) * 0.5);
+		const double Far = FMath::Clamp((Eye - Middle).Size() / 1500.0, 0.5, 3.0); // stays visible in the distance
+		const FVector Across = FVector::CrossProduct(Tracer.Way, Eye - Middle).GetSafeNormal() * (0.9 * Far);
+		SetQuad(MaxFlashes * QuadsPerFlash + Index, Middle, Tracer.Way * ((Head - Tail) * 0.5), Across);
+		Tracer.Travelled += TracerSpeed * DeltaSeconds;
+		Tracer.bFlying = Tracer.Travelled - TracerLength < Tracer.Length;
+	}
+
+	ShotMesh->UpdateMeshSection(0, Positions, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
+	if (!bAny)
+	{
+		ShotMesh->SetVisibility(false);
+	}
 }
 
 void ACrashEffects::UpdateSparks(float DeltaSeconds, const FVector& Eye)
@@ -375,7 +554,7 @@ void ACrashEffects::UpdateSmoke(float DeltaSeconds, const FVector& Eye)
 		SmokeMesh->UpdateMeshSection(Index, Positions, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 
 		const float Grey = FMath::Lerp(0.55f, 0.03f, Puff.Darkness);
-		const float Strength = FMath::Lerp(0.34f, 0.6f, Puff.Darkness) * FMath::Min(1.f, Puff.Age * 7.f) * (1.f - Part);
+		const float Strength = FMath::Lerp(0.34f, 0.6f, Puff.Darkness) * FMath::Min(1.f, Puff.Age * 7.f) * (1.f - Part) * Puff.Strength;
 		SmokeMaterials[Index]->SetVectorParameterValue(TEXT("Color"), FLinearColor(Grey, Grey, Grey * 1.03f, Strength));
 	}
 }

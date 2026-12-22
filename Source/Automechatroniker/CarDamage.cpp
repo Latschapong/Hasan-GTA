@@ -3,6 +3,7 @@
 #include "CarDamage.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
+#include "BulletMarks.h"
 #include "CrashEffects.h"
 #include "HasanCar.h"
 #include "LoosePart.h"
@@ -440,6 +441,11 @@ float UCarDamageComponent::Crash(const FVector& Point, const FVector& Inwards, f
 		}
 	}
 
+	for (const FDentedPart& Part : Parts)
+	{
+		UBulletMarksComponent::ClearNear(Part.Mesh, Push.Point - Part.Offset, Push.HalfWidth + 45.0);
+	}
+
 	Amount = FMath::Min(1.f, Amount + 0.45f * Depth / DeepestDent);
 	if (Push.Inwards.X < -0.7)
 	{
@@ -451,6 +457,55 @@ float UCarDamageComponent::Crash(const FVector& Point, const FVector& Inwards, f
 	}
 	HurtWindows(Point, Push.Inwards, Speed);
 	return Depth;
+}
+
+ECarSurface UCarDamageComponent::Shoot(const UProceduralMeshComponent* Mesh, int32 SectionIndex, const FVector& Point, float Power)
+{
+	int32 PartIndex = 0;
+	while (PartIndex < Parts.Num() && Parts[PartIndex].Mesh != Mesh)
+	{
+		++PartIndex;
+	}
+	if (PartIndex >= Parts.Num() || SectionIndex < 0 || SectionIndex >= Parts[PartIndex].Model->NumSections)
+	{
+		return ECarSurface::Soft; // a wheel
+	}
+	ReadModels();
+
+	const uint32 Color = Parts[PartIndex].Model->Sections[SectionIndex].Color;
+	if (Parts[PartIndex].Sections[SectionIndex].bWindow)
+	{
+		FCarWindow& Window = Windows[static_cast<int32>(Color - AutoModels::FirstWindowColor)];
+		Window.Hurt += Power;
+		if (Window.Hurt >= 1.f)
+		{
+			BreakWindow(Window);
+		}
+		else if (!Window.bCracked)
+		{
+			Window.bCracked = true;
+			CrackWindow(Window, Point);
+		}
+		return ECarSurface::Glass;
+	}
+	for (int32 Lamp = 0; Lamp < AutoModels::NumLamps; ++Lamp)
+	{
+		if (Color == AutoModels::LampColors[Lamp])
+		{
+			if (!bLampBroken[Lamp])
+			{
+				BreakLamp(Lamp);
+			}
+			return ECarSurface::Lamp;
+		}
+	}
+
+	const ECarPart Kind = static_cast<ECarPart>(PartIndex);
+	if (Kind == ECarPart::Bonnet || (Kind == ECarPart::Body && Point.X > 95.0))
+	{
+		EngineHurt = FMath::Min(1.f, EngineHurt + 0.09f * Power);
+	}
+	return AutoModels::IsBodywork(Color) ? ECarSurface::Metal : ECarSurface::Soft;
 }
 
 void UCarDamageComponent::Scrape(const FVector& Point, const FVector& Inwards, float HalfWidth)
@@ -487,31 +542,36 @@ void UCarDamageComponent::Scrape(const FVector& Point, const FVector& Inwards, f
 	}
 }
 
-void UCarDamageComponent::BreakLamps()
+void UCarDamageComponent::BreakLamp(int32 Lamp)
 {
+	bLampBroken[Lamp] = true;
 	UProceduralMeshComponent* BodyMesh = GetMesh(ECarPart::Body);
 	const FTransform& Body = BodyMesh->GetComponentTransform();
+	const FAutoModel& Model = AutoModels::CarBody();
+	for (int32 Section = 0; Section < Model.NumSections; ++Section)
+	{
+		if (Model.Sections[Section].Color == AutoModels::LampColors[Lamp])
+		{
+			AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(0x141416)); // an empty hole
+		}
+	}
+	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+	{
+		const bool bFront = Lamp < 2;
+		const FVector Away = Body.TransformVectorNoScale(FVector(bFront ? 0.5 : -0.5, 0.0, 0.5));
+		Effects->AddChips(Body.TransformPosition(ZoneBoxes[Lamp].Middle + Zones[Lamp].Move), Away, GetOwner()->GetVelocity() * 0.4,
+			bFront ? FLinearColor(0.7f, 0.72f, 0.65f) : FLinearColor(0.35f, 0.01f, 0.01f), 12, 1.8f);
+	}
+}
+
+void UCarDamageComponent::BreakLamps()
+{
 	for (int32 Lamp = 0; Lamp < AutoModels::NumLamps; ++Lamp)
 	{
 		FStiffZone& Zone = Zones[Lamp];
 		if (!bLampBroken[Lamp] && Zone.Move.Size() > 6.0)
 		{
-			bLampBroken[Lamp] = true;
-			const FAutoModel& Model = AutoModels::CarBody();
-			for (int32 Section = 0; Section < Model.NumSections; ++Section)
-			{
-				if (Model.Sections[Section].Color == AutoModels::LampColors[Lamp])
-				{
-					AutoModels::Paint(BodyMesh, Section, AutoModels::ToLinear(0x141416)); // an empty hole
-				}
-			}
-			if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
-			{
-				const bool bFront = Lamp < 2;
-				const FVector Away = Body.TransformVectorNoScale(FVector(bFront ? 0.5 : -0.5, 0.0, 0.5));
-				Effects->AddChips(Body.TransformPosition(ZoneBoxes[Lamp].Middle + Zone.Move), Away, GetOwner()->GetVelocity() * 0.4,
-					bFront ? FLinearColor(0.7f, 0.72f, 0.65f) : FLinearColor(0.35f, 0.01f, 0.01f), 12, 1.8f);
-			}
+			BreakLamp(Lamp);
 		}
 		if (bLampBroken[Lamp])
 		{

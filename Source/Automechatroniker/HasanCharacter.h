@@ -9,6 +9,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UHasanBodyComponent;
+class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -53,6 +54,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanBodyComponent> Body;
 
+	/** Pistol, SMG, shotgun and assault rifle */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanWeaponsComponent> Weapons;
+
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
@@ -84,12 +89,39 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CameraAction;
 
+	/** Right mouse button: aim */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> AimAction;
+
+	/** Left mouse button: shoot */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> FireAction;
+
+	/** R: reload */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> ReloadAction;
+
+	/** Mouse wheel: next gun, gun before */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NextWeaponAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LastWeaponAction;
+
+	/** 1 to 5: empty hands, pistol, SMG, shotgun, assault rifle */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SelectWeaponAction;
+
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float WalkSpeed = 170.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float SprintSpeed = 610.f;
+
+	/** While he aims, in every direction */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float AimWalkSpeed = 150.f;
 
 	// Hasan is not an athlete: about half a metre high
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
@@ -119,12 +151,35 @@ private:
 	void StopSprint();
 	void Interact();
 	void ChangeCamera();
+	void StartAiming();
+	void StopAiming();
+	void StartFiring();
+	void StopFiring();
+	void ReloadWeapon();
+	void NextWeapon();
+	void LastWeapon();
+	void SelectWeapon(const FInputActionValue& Value);
+
+	void GetIntoCar();
+	/** Turns him to where he aims, and sets how fast he may walk. */
+	void UpdateFacing(float DeltaSeconds);
+	/** Puts together the camera from its normal place and the place over his shoulder. */
+	void UpdateCamera(float DeltaSeconds);
 
 	bool bSprinting = false;
 	bool bTumbling = false;
 	float TumbleTime = 0.f;
 	/** Seconds until his feet leave the ground, negative = no jump. */
 	float JumpCountdown = -1.f;
+	/** Seconds until he runs to the car: first the gun goes away and the camera back. Negative = not asked. */
+	float EnterCarCountdown = -1.f;
+	/** The camera without aiming */
+	float CameraArm = 380.f;
+	float CameraRise = 70.f;
+	float CameraView = 75.f;
+	/** 0 = there, 1 = close over his shoulder */
+	float CameraZoom = 0.f;
+	float ZoomView = 58.f;
 	bool bCameraReturning = false;
 	/** How fast the camera glides to its place. */
 	float CameraReturnSpeed = 2.6f;

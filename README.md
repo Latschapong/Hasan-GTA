@@ -28,6 +28,18 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Get into car | F | Y / Triangle |
 | Camera distance | V | View / Share |
 
+### Guns
+
+Hasan carries a pistol, an SMG, a shotgun and an assault rifle. Spare ammunition never runs out for now.
+
+| Action | Keyboard / mouse | Xbox |
+|---|---|---|
+| Aim | Right mouse button | LT |
+| Shoot | Left mouse button | RT |
+| Reload | R | B |
+| Next / previous gun | Mouse wheel | D-pad right / left |
+| Empty hands, pistol, SMG, shotgun, rifle | 1, 2, 3, 4, 5 | |
+
 ## Controls (driving)
 
 | Action | Keyboard | Gamepad |

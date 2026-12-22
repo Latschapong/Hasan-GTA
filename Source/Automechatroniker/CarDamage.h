@@ -10,6 +10,16 @@ class UMaterialInterface;
 class UProceduralMeshComponent;
 struct FAutoModel;
 
+/** What a bullet meets on a car. */
+enum class ECarSurface : uint8
+{
+	Metal,
+	Glass,
+	Lamp,
+	/** Tyres, plastic, seats */
+	Soft
+};
+
 /** The parts of the car's body that can be damaged. */
 enum class ECarPart : uint8
 {
@@ -114,6 +124,12 @@ public:
 	 */
 	float Crash(const FVector& Point, const FVector& Inwards, float HalfWidth, float Speed);
 
+	/**
+	 * A bullet. Point: in the car's own space. Power: 1 breaks a window.
+	 * Windows crack and fall out, lamps go dark, the engine does not like it either.
+	 */
+	ECarSurface Shoot(const UProceduralMeshComponent* Mesh, int32 SectionIndex, const FVector& Point, float Power);
+
 	/** Sliding along something: costs paint, not shape. Same space as Crash. */
 	void Scrape(const FVector& Point, const FVector& Inwards, float HalfWidth);
 
@@ -139,6 +155,7 @@ private:
 	void Relight(FDentedPart& Part, int32 SectionIndex);
 	void LoosenParts(const FCrashPush& Push);
 	void BreakLamps();
+	void BreakLamp(int32 Lamp);
 	void HurtWindows(const FVector& Point, const FVector& Inwards, float Speed);
 	void CrackWindow(const FCarWindow& Window, const FVector& Point);
 	void BreakWindow(FCarWindow& Window);

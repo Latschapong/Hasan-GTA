@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "AutoGameMode.h"
+#include "AutoHud.h"
 #include "Automechatroniker.h"
 #include "DemoStreet.h"
 #include "HasanCar.h"
@@ -17,6 +18,7 @@ AAutoGameMode::AAutoGameMode()
 	// Spawn Hasan at the PlayerStart. A Blueprint child can replace him later.
 	DefaultPawnClass = AHasanCharacter::StaticClass();
 	TestCarClass = AHasanCar::StaticClass();
+	HUDClass = AAutoHud::StaticClass();
 }
 
 void AAutoGameMode::StartPlay()
@@ -50,7 +52,7 @@ void AAutoGameMode::StartPlay()
 	if (GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(/*Key*/ 4712, /*Time*/ 15.f, FColor::Yellow,
-			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out"), true, FVector2D(1.5f, 1.5f));
+			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out   V camera\n1-5 or mouse wheel: guns   Right mouse aim   Left mouse shoot   R reload"), true, FVector2D(1.5f, 1.5f));
 	}
 
 	if (!bSpawnTestCar || !TestCarClass || bHasCar)

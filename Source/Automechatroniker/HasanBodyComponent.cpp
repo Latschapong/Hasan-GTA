@@ -485,6 +485,7 @@ void UHasanBodyComponent::BeginPlay()
 	{
 		AutoModels::ReadSection(Model, SectionIndex, RestSections[SectionIndex].Positions, RestSections[SectionIndex].Normals);
 	}
+	PrepareHands();
 }
 
 FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
@@ -528,6 +529,10 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 
 	Steer = FMath::FInterpTo(Steer, TargetSteer, DeltaTime, 8.f);
+	{
+		const FVector ToTarget = GetComponentTransform().InverseTransformPosition(GunAimAt) - FVector(0.0, 0.0, 145.0);
+		AimPitch = Gun.IsValid() && GunRaised > 0.f ? FMath::Clamp(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToTarget.Z, FMath::Max(1.0, ToTarget.Size2D())))), -60.f, 60.f) : 0.f;
+	}
 
 	float Speed = 0.f;
 	float ClimbSpeed = 0.f;
@@ -621,7 +626,23 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	// Steps follow the distance covered, so the feet do not slide. Slow walking means shorter steps
 	const float CycleLength = FMath::Lerp(FMath::Clamp(62.f + Speed * 0.55f, 70.f, 158.f), FMath::Clamp(165.f + Speed * 0.27f, 200.f, 335.f), RunAlpha);
-	StepPhase = FMath::Fmod(StepPhase + (bInAir ? 0.f : Speed) * DeltaTime / CycleLength * UE_TWO_PI, UE_TWO_PI);
+	// Aiming, he looks at the target and walks in any direction: the legs turn, and backwards the steps run backwards
+	float WantedLegYaw = 0.f;
+	float StepWay = 1.f;
+	if (GunRaised > 0.05f && Speed > 20.f && !bScripted)
+	{
+		const FVector Way = GetComponentTransform().InverseTransformVectorNoScale(GetOwner()->GetVelocity());
+		WantedLegYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
+		if (FMath::Abs(WantedLegYaw) > 100.f)
+		{
+			StepWay = -1.f;
+			WantedLegYaw -= WantedLegYaw > 0.f ? 180.f : -180.f;
+		}
+		WantedLegYaw *= GunRaised;
+	}
+	LegYaw = FMath::FInterpTo(LegYaw, WantedLegYaw, DeltaTime, 10.f);
+	const float Steps = StepPhase + StepWay * (bInAir ? 0.f : Speed) * DeltaTime / CycleLength * UE_TWO_PI;
+	StepPhase = FMath::Fmod(Steps + UE_TWO_PI, UE_TWO_PI);
 
 	FHasanPose Pose = MakeIdlePose(DeltaTime);
 	Pose.Blend(FHasanPose::OutOfBreath(IdleTime), BreathAlpha);
@@ -640,6 +661,43 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::ThighR] = Swing(1.5f * Brake) * Pose[EHasanBone::ThighR];
 		Pose[EHasanBone::UpperArmL] = Spread(1.1f * Brake, -1.f) * Pose[EHasanBone::UpperArmL];
 		Pose[EHasanBone::UpperArmR] = Spread(1.1f * Brake, 1.f) * Pose[EHasanBone::UpperArmR];
+	}
+	if (Gun.IsValid())
+	{
+		// Half of the turn in the hips, half in the legs; the chest stays with the target
+		const float InHips = LegYaw * 0.5f;
+		Pose[EHasanBone::Pelvis] = Turn(InHips) * Pose[EHasanBone::Pelvis];
+		Pose[EHasanBone::ThighL] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighL];
+		Pose[EHasanBone::ThighR] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighR];
+		// Ready to shoot, he stands like somebody who means it: one foot forward, knees soft, weight on the front foot
+		const float Stand = SmoothRamp(GunRaised) * (1.f - MoveAlpha);
+		if (Stand > 0.f)
+		{
+			const bool bLeftFront = !GunHold.bOneHand;
+			const float Way = bLeftFront ? 1.f : -1.f;
+			FHasanPose Stance = Pose;
+			Stance[EHasanBone::Pelvis] = Turn(Way * 16.f) * Lean(3.f);
+			Stance[bLeftFront ? EHasanBone::ThighL : EHasanBone::ThighR] = Turn(Way * -16.f) * Spread(3.f, -Way) * Swing(22.f);
+			Stance[bLeftFront ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-20.f);
+			Stance[bLeftFront ? EHasanBone::FootL : EHasanBone::FootR] = Swing(-2.f);
+			Stance[bLeftFront ? EHasanBone::ThighR : EHasanBone::ThighL] = Turn(Way * 20.f) * Spread(7.f, Way) * Swing(-6.f);
+			Stance[bLeftFront ? EHasanBone::ShinR : EHasanBone::ShinL] = Swing(-14.f);
+			Stance[bLeftFront ? EHasanBone::FootR : EHasanBone::FootL] = Swing(20.f);
+			Pose.Blend(Stance, Stand);
+		}
+		// A long gun: left shoulder forward, cheek on the stock. One hand: that shoulder forward, the other arm hangs.
+		// The chest takes a part of looking up and down, the head the rest
+		const float InPelvis = InHips + (GunHold.bOneHand ? -16.f : 16.f) * Stand;
+		const float Side = GunHold.bLong ? 34.f : GunHold.bOneHand ? -42.f : 6.f;
+		const FQuat AimChest = Turn(Side - InPelvis) * Lean((GunHold.bLong ? 9.f : 3.f) - 0.35f * AimPitch);
+		const FQuat AimHead = Tip(GunHold.bLong ? 17.f : 5.f) * Turn(-Side) * Lean((GunHold.bLong ? 17.f : 3.f) - 0.6f * AimPitch);
+		Pose[EHasanBone::Chest] = FQuat::Slerp(Pose[EHasanBone::Chest], AimChest, GunRaised);
+		Pose[EHasanBone::Head] = FQuat::Slerp(Pose[EHasanBone::Head], AimHead, GunRaised);
+		if (GunHold.bOneHand)
+		{
+			Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Spread(9.f, -1.f) * Swing(-10.f), GunRaised * (1.f - MoveAlpha));
+			Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(28.f), GunRaised * (1.f - MoveAlpha));
+		}
 	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
 	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
@@ -879,6 +937,220 @@ void UHasanBodyComponent::ReachForTarget(FQuat* BoneRotation, FVector* BonePosit
 	BonePosition[Fore] = BonePosition[Upper] + BoneRotation[Upper].RotateVector(UpperRest);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Guns
+// ---------------------------------------------------------------------------------------------
+
+namespace
+{
+	/** The wrists as he was drawn (cm); left, right. */
+	const FVector WristJoints[2] = { FVector(1.5, -32.6, 87.5), FVector(1.5, 32.6, 87.5) };
+	/** The hollow of the hand, seen from the wrist: this far along the hand, and this far towards the palm */
+	constexpr double PalmAlong = 9.6;
+	constexpr double PalmDepth = 2.7;
+
+	int32 ForearmOf(int32 Hand)
+	{
+		return static_cast<int32>(Hand == 0 ? EHasanBone::ForearmL : EHasanBone::ForearmR);
+	}
+
+	/** The hand as he was drawn: X = along the fingers, Z = thumb side, Y = to the right of that (left hand: palm, right hand: back). */
+	FQuat HandAtRest(int32 Hand)
+	{
+		const FVector Along = (WristJoints[Hand] - FVector(AutoData_Hasan::Joints[ForearmOf(Hand)])).GetSafeNormal();
+		return FRotationMatrix::MakeFromXZ(Along, FVector(1.0, 0.0, 0.0)).ToQuat();
+	}
+}
+
+void UHasanBodyComponent::PrepareHands()
+{
+	const FAutoModel& Model = AutoData_Hasan::Model;
+	const TArray<FVector>& Positions = RestSections[0].Positions;
+	const TArray<FVector>& Normals = RestSections[0].Normals;
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		const FQuat Frame = HandAtRest(Hand);
+		const double ToPalm = Hand == 0 ? 1.0 : -1.0;
+		for (int32 Vertex = 0; Vertex < Positions.Num(); ++Vertex)
+		{
+			if (Model.Skin[Vertex * 3] != ForearmOf(Hand) && Model.Skin[Vertex * 3 + 1] != ForearmOf(Hand))
+			{
+				continue;
+			}
+			// X along the hand, Y to the palm, Z to the thumb
+			FVector Local = Frame.Inverse().RotateVector(Positions[Vertex] - WristJoints[Hand]);
+			FVector Normal = Frame.Inverse().RotateVector(Normals[Vertex]);
+			if (Local.X < -1.5)
+			{
+				continue;
+			}
+			FHandPoint Point;
+			Point.Vertex = Vertex;
+			Point.Hand = Hand;
+			Point.Weight = static_cast<float>(FMath::Clamp((Local.X + 1.5) / 3.0, 0.0, 1.0));
+
+			// The thumb lies along the top, the fingers bend at two knuckles around the grip
+			const bool bThumb = Local.Z > 4.2 || (Local.Y * ToPalm > 1.2 && Local.X < 9.0 && Local.Z > 1.6);
+			if (!bThumb)
+			{
+				for (const FVector2D& Knuckle : { FVector2D(13.2, 58.0), FVector2D(9.8, 62.0) })
+				{
+					const double Bend = FMath::DegreesToRadians(Knuckle.Y) * FMath::Clamp((Local.X - Knuckle.X + 0.7) / 1.4, 0.0, 1.0);
+					const FQuat Curl(FVector(0.0, 0.0, 1.0), Bend * ToPalm);
+					const FVector Pivot(Knuckle.X, 0.4 * ToPalm, 0.0);
+					Local = Pivot + Curl.RotateVector(Local - Pivot);
+					Normal = Curl.RotateVector(Normal);
+				}
+			}
+			Point.Position = WristJoints[Hand] + Frame.RotateVector(Local);
+			Point.Normal = Frame.RotateVector(Normal);
+			HandPoints.Add(Point);
+		}
+	}
+}
+
+void UHasanBodyComponent::SetGun(USceneComponent* NewGun, const FGunHold& Hold)
+{
+	Gun = NewGun;
+	GunHold = Hold;
+}
+
+FVector UHasanBodyComponent::GetLeftPalm() const
+{
+	return GetComponentTransform().TransformPosition(LeftPalm);
+}
+
+void UHasanBodyComponent::PlaceHand(FQuat* BoneRotation, FVector* BonePosition, bool bRight, const FVector& Wrist, const FQuat& HandTurn, float Strength)
+{
+	const int32 Hand = bRight ? 1 : 0;
+	const double Side = bRight ? 1.0 : -1.0;
+	const int32 Fore = ForearmOf(Hand);
+	const int32 Upper = Fore - 1;
+	const FVector UpperRest = FVector(AutoData_Hasan::Joints[Fore]) - FVector(AutoData_Hasan::Joints[Upper]);
+	const FVector ForeRest = WristJoints[Hand] - FVector(AutoData_Hasan::Joints[Fore]);
+	const double UpperLength = UpperRest.Size();
+	const double ForeLength = ForeRest.Size();
+
+	const FVector ToTarget = Wrist - BonePosition[Upper];
+	const FVector Way = ToTarget.GetSafeNormal();
+	const double Distance = FMath::Clamp(ToTarget.Size(), FMath::Abs(ForeLength - UpperLength) + 6.0, (UpperLength + ForeLength) * 0.99);
+	const FVector Hang(-0.15, Side * (bRight && GunHold.bLong ? 0.95 : 0.35), -1.0); // elbows down, the one behind a long gun also out
+	const FVector ElbowSide = (Hang - Way * FVector::DotProduct(Hang, Way)).GetSafeNormal();
+	const double Along = (UpperLength * UpperLength + Distance * Distance - ForeLength * ForeLength) / (2.0 * Distance);
+	const FVector ToElbow = Way * Along + ElbowSide * FMath::Sqrt(FMath::Max(0.0, UpperLength * UpperLength - Along * Along));
+
+	auto Aim = [](const FQuat& Now, const FVector& Rest, const FVector& Wanted)
+	{
+		return FQuat::FindBetweenNormals(Now.RotateVector(Rest).GetSafeNormal(), Wanted.GetSafeNormal()) * Now;
+	};
+	BoneRotation[Upper] = FQuat::Slerp(BoneRotation[Upper], Aim(BoneRotation[Upper], UpperRest, ToElbow), Strength);
+	BonePosition[Fore] = BonePosition[Upper] + BoneRotation[Upper].RotateVector(UpperRest);
+
+	// The forearm turns with the hand as far as it can, the wrist does the rest
+	const FQuat Pointing = Aim(BoneRotation[Fore], ForeRest, Way * Distance - ToElbow);
+	const FVector Axis = Pointing.RotateVector(ForeRest).GetSafeNormal();
+	const FVector ThumbNow = (Pointing * HandAtRest(Hand)).RotateVector(FVector(0.0, 0.0, 1.0));
+	const FVector ThumbWanted = HandTurn.RotateVector(FVector(0.0, 0.0, 1.0));
+	const FVector FlatNow = (ThumbNow - Axis * FVector::DotProduct(ThumbNow, Axis)).GetSafeNormal();
+	const FVector FlatWanted = (ThumbWanted - Axis * FVector::DotProduct(ThumbWanted, Axis)).GetSafeNormal();
+	const double Twist = FMath::Atan2(FVector::DotProduct(FVector::CrossProduct(FlatNow, FlatWanted), Axis), FVector::DotProduct(FlatNow, FlatWanted));
+	BoneRotation[Fore] = FQuat::Slerp(BoneRotation[Fore], FQuat(Axis, FMath::Clamp(Twist * 0.7, -1.5, 1.5)) * Pointing, Strength);
+
+	WristPlace[Hand] = BonePosition[Fore] + BoneRotation[Fore].RotateVector(ForeRest);
+	WristTurn[Hand] = FQuat::Slerp(FQuat::Identity, HandTurn * (BoneRotation[Fore] * HandAtRest(Hand)).Inverse(), Strength);
+	Fist[Hand] = Strength;
+}
+
+void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
+{
+	const int32 Chest = static_cast<int32>(EHasanBone::Chest);
+	const int32 ForeR = static_cast<int32>(EHasanBone::ForearmR);
+
+	// ---- 1) Hanging in the right hand while the arm swings: where the hand is, the gun is ----
+	const FQuat HandNow = BoneRotation[ForeR] * HandAtRest(1);
+	const FVector WristNow = BonePosition[ForeR] + BoneRotation[ForeR].RotateVector(WristJoints[1] - FVector(AutoData_Hasan::Joints[ForeR]));
+	FQuat Turned = HandNow;
+	FVector Place = WristNow + HandNow.RotateVector(FVector(PalmAlong, -PalmDepth, 0.0));
+
+	// ---- 2) A long gun lies across the belly, muzzle to the lower left ----
+	const FQuat& ChestTurn = BoneRotation[Chest];
+	const FVector ChestPlace = BonePosition[Chest] - ChestTurn.RotateVector(FVector(AutoData_Hasan::Joints[Chest]));
+	if (GunHold.bLong)
+	{
+		Turned = ChestTurn * FRotationMatrix::MakeFromXZ(FVector(0.62, -0.62, -0.48), FVector(0.45, 0.0, 1.0)).ToQuat();
+		Place = ChestPlace + ChestTurn.RotateVector(FVector(23.0, 13.0, 113.0));
+	}
+
+	// ---- 3) Aiming: in front of the eye, turned around the shoulder ----
+	if (GunRaised > 0.f)
+	{
+		const FVector Sway = BonePosition[Chest] - FVector(AutoData_Hasan::Joints[Chest]);
+		const FVector Pivot = FVector(0.0, 8.0, 145.0) + Sway;
+		FVector Way = GetComponentTransform().InverseTransformPosition(GunAimAt) - Pivot;
+		if (Way.Size() < 250.0)
+		{
+			Way = Way.GetSafeNormal() * 250.0; // too close to look along the barrel
+		}
+		// A long gun rests on the front of his shoulder. One hand: as far out as the arm reaches, in front of the right eye
+		const FVector Grip = GunHold.bLong ? FVector(GunHold.Stock + 9.0, 4.0, 0.0) : GunHold.bOneHand ? FVector(77.0, 3.0, 4.0) : FVector(44.0, -3.0, 5.0);
+		// First around the shoulder, then exactly from the gun to the target
+		const FQuat Look = FRotationMatrix::MakeFromXZ(Way, FVector(0.0, 0.0, 1.0)).ToQuat();
+		const FVector AimPlace = Pivot + Look.RotateVector(Grip);
+		const FQuat Straight = FRotationMatrix::MakeFromXZ(Pivot + Way - AimPlace, FVector(0.0, 0.0, 1.0)).ToQuat();
+		const FQuat AimTurn = GunHold.bOneHand ? Straight * Tip(-38.f) : Straight; // top of the gun to the left
+		const float Up = SmoothRamp(GunRaised);
+		Place = FMath::Lerp(Place, AimPlace, static_cast<double>(Up));
+		Turned = FQuat::Slerp(Turned, AimTurn, Up);
+	}
+
+	// ---- 4) Reloading tips the gun over, every shot throws it back, and new guns come from the belt ----
+	const float Reloading = FMath::Min(1.f, GunReload);
+	Turned = Turned * Swing(GunKickUp + 14.f * Reloading) * Tip(-26.f * Reloading);
+	Place += Turned.RotateVector(FVector(-GunKickBack, 0.0, 0.0));
+	if (GunDraw > 0.f)
+	{
+		const FVector Belt = ChestPlace + ChestTurn.RotateVector(FVector(-9.0, 24.0, 98.0));
+		const float Down = SmoothRamp(GunDraw);
+		Place = FMath::Lerp(Place, Belt, static_cast<double>(Down));
+		Turned = FQuat::Slerp(Turned, ChestTurn * Swing(-70.f), Down);
+	}
+
+	// ---- The hands follow the gun ----
+	const float Right = GunHold.bLong ? 1.f : FMath::Clamp(FMath::Max(GunRaised, FMath::Max(GunDraw, Reloading)) * 6.f, 0.f, 1.f);
+	const FQuat RightTurn = Turned * Swing(-10.f);
+	const FVector RightWrist = Place - RightTurn.RotateVector(FVector(PalmAlong, -PalmDepth, 0.0));
+	PlaceHand(BoneRotation, BonePosition, true, RightWrist, RightTurn, Right);
+	Place += (WristPlace[1] - RightWrist) * Right; // an arm only reaches so far: the gun stays in the hand
+	Fist[1] = 1.f;
+	if (Right <= 0.f)
+	{
+		WristTurn[1] = FQuat::Identity;
+	}
+
+	const float Left = GunHold.bLong ? 1.f - GunDraw : FMath::Max(Reloading, GunHold.bOneHand ? 0.f : SmoothRamp(GunRaised * 1.4f - 0.4f)) * (1.f - GunDraw);
+	if (Left > 0.f)
+	{
+		// Long guns lie in the open hand, a pistol is held from the left side
+		const FQuat Under = FRotationMatrix::MakeFromXZ(FVector(0.72, 0.68, 0.12), FVector(0.68, -0.72, 0.0)).ToQuat();
+		const FQuat Beside = FRotationMatrix::MakeFromXZ(FVector(0.93, 0.3, -0.2), FVector(0.0, 0.0, 1.0)).ToQuat();
+		FQuat LeftTurn = Turned * (GunHold.bLong ? Under : Beside);
+		FVector Palm = Place + Turned.RotateVector(GunHold.Support - FVector(GunPump, 0.0, 0.0));
+		if (GunReload > 0.f)
+		{
+			const FVector Magazine = Place + Turned.RotateVector(GunHold.Magazine);
+			const FVector Pocket = ChestPlace + ChestTurn.RotateVector(FVector(10.0, -21.0, 97.0));
+			const float ToBelt = SmoothRamp(GunReload - 1.f);
+			Palm = FMath::Lerp(FMath::Lerp(Palm, Magazine, static_cast<double>(SmoothRamp(GunReload))), Pocket, static_cast<double>(ToBelt));
+			LeftTurn = FQuat::Slerp(LeftTurn, ChestTurn * Swing(-55.f), ToBelt);
+		}
+		const FVector LeftWrist = Palm - LeftTurn.RotateVector(FVector(PalmAlong, PalmDepth, 0.0));
+		PlaceHand(BoneRotation, BonePosition, false, LeftWrist, LeftTurn, Left);
+		LeftPalm = WristPlace[0] + LeftTurn.RotateVector(FVector(PalmAlong, PalmDepth, 0.0));
+	}
+
+	Gun->SetRelativeLocationAndRotation(Place, Turned);
+}
+
 void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset)
 {
 	const FAutoModel& Model = AutoData_Hasan::Model;
@@ -954,6 +1226,11 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	{
 		ReachForTarget(BoneRotation, BonePosition);
 	}
+	Fist[0] = Fist[1] = 0.f;
+	if (Gun.IsValid())
+	{
+		HoldGun(BoneRotation, BonePosition);
+	}
 
 	// ---- Skin: every vertex follows up to two bones ----
 	const TArray<FVector2D> NoUVs;
@@ -985,6 +1262,23 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			}
 			BentPositions[Index] = Position;
 			BentNormals[Index] = Normal;
+		}
+
+		// Hands that hold something: closed fingers, and the wrist bends
+		for (int32 Point = 0; SectionIndex == 0 && Point < HandPoints.Num(); ++Point)
+		{
+			const FHandPoint& Hand = HandPoints[Point];
+			if (Fist[Hand.Hand] <= 0.f)
+			{
+				continue;
+			}
+			const int32 Bone = static_cast<int32>(Hand.Hand == 0 ? EHasanBone::ForearmL : EHasanBone::ForearmR);
+			const FVector Closed = FMath::Lerp(Rest.Positions[Hand.Vertex], Hand.Position, static_cast<double>(Fist[Hand.Hand]));
+			const FVector ClosedNormal = FMath::Lerp(Rest.Normals[Hand.Vertex], Hand.Normal, static_cast<double>(Fist[Hand.Hand]));
+			const FVector Place = BonePosition[Bone] + BoneRotation[Bone].RotateVector(Closed - FVector(AutoData_Hasan::Joints[Bone]));
+			const FQuat Wrist = FQuat::Slerp(FQuat::Identity, WristTurn[Hand.Hand], Hand.Weight);
+			BentPositions[Hand.Vertex] = WristPlace[Hand.Hand] + Wrist.RotateVector(Place - WristPlace[Hand.Hand]);
+			BentNormals[Hand.Vertex] = Wrist.RotateVector(BoneRotation[Bone].RotateVector(ClosedNormal)).GetSafeNormal();
 		}
 
 		UpdateMeshSection(SectionIndex, BentPositions, BentNormals, NoUVs, NoColors, NoTangents);

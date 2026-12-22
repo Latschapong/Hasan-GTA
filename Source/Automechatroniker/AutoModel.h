@@ -49,6 +49,16 @@ struct FAutoParkedCar
 	uint32 Color;
 };
 
+/** Where a line meets a model. All in the world. */
+struct FModelHit
+{
+	FVector Point = FVector::ZeroVector;
+	/** Points towards the start of the line */
+	FVector Normal = FVector::ZeroVector;
+	double Distance = 0.0;
+	int32 Section = -1;
+};
+
 namespace AutoModels
 {
 	const FAutoModel& CarBody();
@@ -58,6 +68,13 @@ namespace AutoModels
 	/** End: 0 = front, 1 = back */
 	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();
+	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle */
+	const FAutoModel& Weapon(int32 Kind);
+
+	/** Parts of a gun with a job: the slide or the pump moves back with every shot, and the magazine comes out to reload. */
+	inline constexpr uint32 GunSlideColor = 0x474b52;
+	inline constexpr uint32 GunPumpColor = 0x6e4528;
+	inline constexpr uint32 GunMagazineColor = 0x2a2b30;
 
 	/** Reads one section as arrays the procedural mesh component understands. */
 	void ReadSection(const FAutoModel& Model, int32 SectionIndex, TArray<FVector>& OutPositions, TArray<FVector>& OutNormals);
@@ -81,6 +98,9 @@ namespace AutoModels
 
 	/** Gives the bodywork of a car part its paint, which can be scratched off (see AutoMaterials::CarPaint). */
 	void PaintBodywork(UProceduralMeshComponent* Target, const FAutoModel& Model, const FLinearColor& PaintColor);
+
+	/** First visible triangle on the way from Start to End that is nearer than MaxDistance. Our models have no collision of their own. */
+	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit);
 
 	FLinearColor ToLinear(uint32 HexColor);
 }

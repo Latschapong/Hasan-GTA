@@ -180,6 +180,26 @@ void AHasanCar::BeginPlay()
 	}
 }
 
+void AHasanCar::GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const
+{
+	OutMeshes.Reset();
+	OutMeshes.Add(BodyMesh);
+	OutMeshes.Add(BonnetMesh);
+	for (const TArray<TObjectPtr<UProceduralMeshComponent>>* Group : { &DoorMeshes, &BumperMeshes, &WheelMeshes })
+	{
+		for (UProceduralMeshComponent* Part : *Group)
+		{
+			OutMeshes.Add(Part);
+		}
+	}
+}
+
+ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Point, const FVector& Way, float Push, float Power)
+{
+	Chassis->AddImpulseAtLocation(Way * Push, Point);
+	return Damage->Shoot(Mesh, Section, BodyMesh->GetComponentTransform().InverseTransformPosition(Point), Power);
+}
+
 float AHasanCar::GetSpeedKmh() const
 {
 	// Unreal measures in cm per second. 1 cm/s = 0.036 km/h

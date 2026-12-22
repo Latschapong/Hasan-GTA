@@ -14,6 +14,10 @@
 #include "ModelData/CarDoorLeft.inl"
 #include "ModelData/CarDoorRight.inl"
 #include "ModelData/CarWheel.inl"
+#include "ModelData/Pistol.inl"
+#include "ModelData/Rifle.inl"
+#include "ModelData/Shotgun.inl"
+#include "ModelData/Smg.inl"
 
 namespace AutoModels
 {
@@ -40,6 +44,79 @@ namespace AutoModels
 	const FAutoModel& CarWheel()
 	{
 		return AutoData_CarWheel::Model;
+	}
+
+	const FAutoModel& Weapon(int32 Kind)
+	{
+		static const FAutoModel* const Guns[] = { &AutoData_Pistol::Model, &AutoData_Smg::Model, &AutoData_Shotgun::Model, &AutoData_Rifle::Model };
+		return *Guns[FMath::Clamp(Kind, 0, 3)];
+	}
+
+	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit)
+	{
+		if (!Target)
+		{
+			return false;
+		}
+		const FTransform& Place = Target->GetComponentTransform();
+		const FVector From = Place.InverseTransformPosition(Start);
+		const FVector Way = Place.InverseTransformVectorNoScale(End - Start).GetSafeNormal();
+		double Nearest = FMath::Min(MaxDistance, (End - Start).Size());
+		FVector Normal = FVector::ZeroVector;
+		int32 Found = -1;
+
+		for (int32 SectionIndex = 0; SectionIndex < Target->GetNumSections(); ++SectionIndex)
+		{
+			const FProcMeshSection* Section = Target->GetProcMeshSection(SectionIndex);
+			if (!Section || !Section->bSectionVisible || Section->ProcIndexBuffer.Num() == 0
+				|| !FMath::LineBoxIntersection(Section->SectionLocalBox.ExpandBy(2.0), From, From + Way * Nearest, Way * Nearest))
+			{
+				continue;
+			}
+			const TArray<FProcMeshVertex>& Vertices = Section->ProcVertexBuffer;
+			const TArray<uint32>& Indices = Section->ProcIndexBuffer;
+			for (int32 Index = 0; Index + 2 < Indices.Num(); Index += 3)
+			{
+				// Moeller and Trumbore's test: is the line inside the triangle, and how far away?
+				const FVector A = Vertices[Indices[Index]].Position;
+				const FVector AB = Vertices[Indices[Index + 1]].Position - A;
+				const FVector AC = Vertices[Indices[Index + 2]].Position - A;
+				const FVector Across = FVector::CrossProduct(Way, AC);
+				const double Size = FVector::DotProduct(AB, Across);
+				if (FMath::Abs(Size) < 1e-9)
+				{
+					continue;
+				}
+				const FVector ToStart = From - A;
+				const double U = FVector::DotProduct(ToStart, Across) / Size;
+				if (U < 0.0 || U > 1.0)
+				{
+					continue;
+				}
+				const FVector Other = FVector::CrossProduct(ToStart, AB);
+				const double V = FVector::DotProduct(Way, Other) / Size;
+				const double Distance = FVector::DotProduct(AC, Other) / Size;
+				if (V >= 0.0 && U + V <= 1.0 && Distance > 0.0 && Distance < Nearest)
+				{
+					Nearest = Distance;
+					Normal = FVector::CrossProduct(AB, AC).GetSafeNormal();
+					Found = SectionIndex;
+				}
+			}
+		}
+		if (Found < 0)
+		{
+			return false;
+		}
+		if (FVector::DotProduct(Normal, Way) > 0.0)
+		{
+			Normal = -Normal;
+		}
+		OutHit.Point = Place.TransformPosition(From + Way * Nearest);
+		OutHit.Normal = Place.TransformVectorNoScale(Normal);
+		OutHit.Distance = Nearest;
+		OutHit.Section = Found;
+		return true;
 	}
 
 	FLinearColor ToLinear(uint32 HexColor)

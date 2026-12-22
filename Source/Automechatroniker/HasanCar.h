@@ -9,6 +9,7 @@
 class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
+enum class ECarSurface : uint8;
 class USceneComponent;
 class UProceduralMeshComponent;
 class USpringArmComponent;
@@ -97,6 +98,12 @@ public:
 	/** Forward speed, negative when reversing. */
 	UFUNCTION(BlueprintPure, Category = "Car")
 	float GetSpeedKmh() const;
+
+	/** Everything of the car that can be seen and hit. */
+	void GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const;
+
+	/** A bullet hits one of these meshes. Point and Way in the world, Push in kg cm/s, Power: 1 breaks a window. */
+	ECarSurface TakeBullet(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Point, const FVector& Way, float Push, float Power);
 
 	UFUNCTION(BlueprintPure, Category = "Car")
 	bool HasDriver() const { return Driver != nullptr; }

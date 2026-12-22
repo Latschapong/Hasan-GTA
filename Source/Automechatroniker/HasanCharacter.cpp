@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
@@ -28,6 +29,10 @@ namespace
 {
 	// ---- Camera behind Hasan ----
 	constexpr float FieldOfViewOnFoot = 75.f;
+	/** Aiming: close behind his right shoulder (cm) */
+	constexpr float AimArm = 175.f;
+	constexpr float AimRise = 66.f;
+	constexpr float AimSide = 58.f;
 
 	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----
 	constexpr float NormalBraking = 1100.f;
@@ -84,6 +89,8 @@ AHasanCharacter::AHasanCharacter()
 	Body = CreateDefaultSubobject<UHasanBodyComponent>(TEXT("Body"));
 	Body->SetupAttachment(RootComponent);
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f));
+
+	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 }
 
 void AHasanCharacter::BeginPlay()
@@ -94,8 +101,9 @@ void AHasanCharacter::BeginPlay()
 	GetCharacterMovement()->JumpZVelocity = JumpHeightVelocity;
 
 	const FCameraDistance& Distance = UAutoPlayerSettings::Get()->GetCameraOnFoot();
-	CameraBoom->TargetArmLength = Distance.ArmLength;
-	CameraBoom->SocketOffset.Z = Distance.Rise;
+	CameraArm = Distance.ArmLength;
+	CameraRise = Distance.Rise;
+	UpdateCamera(0.f);
 
 	// If a Blueprint child ever gets a skeletal mesh, that one is shown instead
 	const bool bHasSkeletalMesh = GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
@@ -129,6 +137,12 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(SprintAction, TEXT("IA_Sprint_Code"), EInputActionValueType::Boolean);
 	MakeAction(InteractAction, TEXT("IA_Interact_Code"), EInputActionValueType::Boolean);
 	MakeAction(CameraAction, TEXT("IA_Camera_Code"), EInputActionValueType::Boolean);
+	MakeAction(AimAction, TEXT("IA_Aim_Code"), EInputActionValueType::Boolean);
+	MakeAction(FireAction, TEXT("IA_Fire_Code"), EInputActionValueType::Boolean);
+	MakeAction(ReloadAction, TEXT("IA_Reload_Code"), EInputActionValueType::Boolean);
+	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
+	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
+	MakeAction(SelectWeaponAction, TEXT("IA_SelectWeapon_Code"), EInputActionValueType::Axis1D);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Hasan_Code"));
 
@@ -181,6 +195,27 @@ void AHasanCharacter::EnsureDefaultInput()
 	Context->MapKey(CameraAction, EKeys::V);
 	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 
+	// Guns: right mouse button / LT aims, left mouse button / RT shoots, R / B reloads
+	Context->MapKey(AimAction, EKeys::RightMouseButton);
+	Context->MapKey(AimAction, EKeys::Gamepad_LeftTrigger);
+	Context->MapKey(FireAction, EKeys::LeftMouseButton);
+	Context->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
+	Context->MapKey(ReloadAction, EKeys::R);
+	Context->MapKey(ReloadAction, EKeys::Gamepad_FaceButton_Right);
+
+	// Choose a gun: mouse wheel, D-pad left and right, or 1 to 5
+	Context->MapKey(NextWeaponAction, EKeys::MouseScrollUp);
+	Context->MapKey(NextWeaponAction, EKeys::Gamepad_DPad_Right);
+	Context->MapKey(LastWeaponAction, EKeys::MouseScrollDown);
+	Context->MapKey(LastWeaponAction, EKeys::Gamepad_DPad_Left);
+	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five };
+	for (int32 Index = 0; Index < UHasanWeaponsComponent::NumSlots; ++Index)
+	{
+		UInputModifierScalar* Number = NewObject<UInputModifierScalar>(Context);
+		Number->Scalar = FVector(Index + 1.0, 1.0, 1.0);
+		Context->MapKey(SelectWeaponAction, Numbers[Index]).Modifiers.Add(Number);
+	}
+
 	DefaultMappingContext = Context;
 	UE_LOG(LogAuto, Log, TEXT("Hasan: no input assets set, using the built-in key layout"));
 }
@@ -215,8 +250,11 @@ void AHasanCharacter::NotifyControllerChanged()
 		ControlChangedTime = GetWorld()->GetTimeSeconds();
 	}
 
-	// Coming back from the car: never stay stuck in sprint
+	// Coming back from the car: never stay stuck in sprint or with a finger on the trigger
 	StopSprint();
+	StopAiming();
+	StopFiring();
+	EnterCarCountdown = -1.f;
 
 	EnsureDefaultInput();
 	ApplyMappingContext();
@@ -264,6 +302,32 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCharacter::ChangeCamera);
 	}
+	if (AimAction)
+	{
+		Input->BindAction(AimAction, ETriggerEvent::Started, this, &AHasanCharacter::StartAiming);
+		Input->BindAction(AimAction, ETriggerEvent::Completed, this, &AHasanCharacter::StopAiming);
+	}
+	if (FireAction)
+	{
+		Input->BindAction(FireAction, ETriggerEvent::Started, this, &AHasanCharacter::StartFiring);
+		Input->BindAction(FireAction, ETriggerEvent::Completed, this, &AHasanCharacter::StopFiring);
+	}
+	if (ReloadAction)
+	{
+		Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AHasanCharacter::ReloadWeapon);
+	}
+	if (NextWeaponAction)
+	{
+		Input->BindAction(NextWeaponAction, ETriggerEvent::Started, this, &AHasanCharacter::NextWeapon);
+	}
+	if (LastWeaponAction)
+	{
+		Input->BindAction(LastWeaponAction, ETriggerEvent::Started, this, &AHasanCharacter::LastWeapon);
+	}
+	if (SelectWeaponAction)
+	{
+		Input->BindAction(SelectWeaponAction, ETriggerEvent::Started, this, &AHasanCharacter::SelectWeapon);
+	}
 }
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
@@ -286,7 +350,7 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 
 void AHasanCharacter::Look(const FInputActionValue& Value)
 {
-	const FVector2D Axis = Value.Get<FVector2D>();
+	const FVector2D Axis = Value.Get<FVector2D>() * Weapons->GetLookSpeed();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
 }
@@ -295,7 +359,7 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 {
 	// A stick stays pushed, so its speed must not depend on the frame rate (a mouse only reports movement)
 	const FVector2D Axis = Value.Get<FVector2D>();
-	const float Amount = CameraStickSpeed * GetWorld()->GetDeltaSeconds();
+	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * GetWorld()->GetDeltaSeconds();
 	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
 }
@@ -327,9 +391,11 @@ void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 
 void AHasanCharacter::StartCameraFrom(float ArmLength, float Rise, float FieldOfView, float Blur)
 {
-	CameraBoom->TargetArmLength = ArmLength;
-	CameraBoom->SocketOffset = FVector(0.f, 0.f, Rise);
-	FollowCamera->SetFieldOfView(FieldOfView);
+	CameraArm = ArmLength;
+	CameraRise = Rise;
+	CameraView = FieldOfView;
+	CameraZoom = 0.f;
+	UpdateCamera(0.f);
 	FollowCamera->PostProcessSettings.MotionBlurAmount = Blur;
 	bCameraReturning = true;
 	CameraReturnSpeed = 2.6f;
@@ -377,42 +443,143 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (EnterCarCountdown >= 0.f)
+	{
+		EnterCarCountdown -= DeltaSeconds;
+		if (CameraZoom < 0.01f || EnterCarCountdown < 0.f)
+		{
+			EnterCarCountdown = -1.f;
+			GetIntoCar();
+		}
+	}
+
+	UpdateFacing(DeltaSeconds);
+	UpdateCamera(DeltaSeconds);
+}
+
+void AHasanCharacter::UpdateFacing(float DeltaSeconds)
+{
+	if (!Controller || bTumbling)
+	{
+		return;
+	}
+	const bool bFacing = Weapons->IsFacingAim();
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = !bFacing;
+	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : bSprinting ? SprintSpeed : WalkSpeed;
+	if (bFacing)
+	{
+		const double Now = GetActorRotation().Yaw;
+		const double Turn = FRotator::NormalizeAxis(Controller->GetControlRotation().Yaw - Now);
+		SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-15.0 * DeltaSeconds)), 0.0));
+	}
+}
+
+void AHasanCharacter::UpdateCamera(float DeltaSeconds)
+{
 	if (bCameraReturning)
 	{
 		const FCameraDistance& Distance = UAutoPlayerSettings::Get()->GetCameraOnFoot();
 		const float Speed = CameraReturnSpeed;
 		float& Blur = FollowCamera->PostProcessSettings.MotionBlurAmount;
-		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, Distance.ArmLength, DeltaSeconds, Speed);
-		CameraBoom->SocketOffset.Z = FMath::FInterpTo(static_cast<float>(CameraBoom->SocketOffset.Z), Distance.Rise, DeltaSeconds, Speed);
-		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, FieldOfViewOnFoot, DeltaSeconds, Speed));
+		CameraArm = FMath::FInterpTo(CameraArm, Distance.ArmLength, DeltaSeconds, Speed);
+		CameraRise = FMath::FInterpTo(CameraRise, Distance.Rise, DeltaSeconds, Speed);
+		CameraView = FMath::FInterpTo(CameraView, FieldOfViewOnFoot, DeltaSeconds, Speed);
 		Blur = FMath::FInterpTo(Blur, 0.f, DeltaSeconds, 5.f);
-		if (FMath::Abs(CameraBoom->TargetArmLength - Distance.ArmLength) < 0.5f && Blur < 0.01f)
+		if (FMath::Abs(CameraArm - Distance.ArmLength) < 0.5f && Blur < 0.01f)
 		{
 			Blur = 0.f;
 			bCameraReturning = false;
 		}
 	}
+
+	// Aiming: closer, to the right, and a narrower view. The same glide at every frame rate
+	const float WantedZoom = Weapons->GetCameraZoom();
+	CameraZoom += (WantedZoom - CameraZoom) * (1.f - FMath::Exp(-11.f * DeltaSeconds));
+	if (WantedZoom <= 0.f && CameraZoom < 0.002f)
+	{
+		CameraZoom = 0.f;
+	}
+	if (WantedZoom > 0.f)
+	{
+		ZoomView = Weapons->GetAimFieldOfView();
+	}
+	CameraBoom->TargetArmLength = FMath::Lerp(CameraArm, AimArm, CameraZoom);
+	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f), FMath::Lerp(CameraRise, AimRise, CameraZoom));
+	FollowCamera->SetFieldOfView(FMath::Lerp(CameraView, ZoomView, CameraZoom));
+}
+
+void AHasanCharacter::StartAiming()
+{
+	Weapons->SetAiming(true);
+}
+
+void AHasanCharacter::StopAiming()
+{
+	Weapons->SetAiming(false);
+}
+
+void AHasanCharacter::StartFiring()
+{
+	Weapons->SetTrigger(true);
+}
+
+void AHasanCharacter::StopFiring()
+{
+	Weapons->SetTrigger(false);
+}
+
+void AHasanCharacter::ReloadWeapon()
+{
+	Weapons->Reload();
+}
+
+void AHasanCharacter::NextWeapon()
+{
+	Weapons->SelectNext(1);
+}
+
+void AHasanCharacter::LastWeapon()
+{
+	Weapons->SelectNext(-1);
+}
+
+void AHasanCharacter::SelectWeapon(const FInputActionValue& Value)
+{
+	Weapons->Select(FMath::RoundToInt32(Value.Get<float>()) - 1);
 }
 
 void AHasanCharacter::StartSprint()
 {
-	bSprinting = true;
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	bSprinting = true; // UpdateFacing sets the speed
 }
 
 void AHasanCharacter::StopSprint()
 {
 	bSprinting = false;
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 }
 
 void AHasanCharacter::Interact()
 {
-	UWorld* World = GetWorld();
-	if (!World || bTumbling || World->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!GetWorld() || bTumbling || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}
+	// The gun goes away and the camera leaves his shoulder first: the car's camera takes over from its normal place
+	if (CameraZoom > 0.f)
+	{
+		Weapons->PutAwayFor(0.8f);
+		EnterCarCountdown = 0.45f;
+	}
+	else
+	{
+		GetIntoCar();
+	}
+}
+
+void AHasanCharacter::GetIntoCar()
+{
+	UWorld* World = GetWorld();
 
 	// Find the closest free car within EnterCarDistance
 	AHasanCar* Closest = nullptr;

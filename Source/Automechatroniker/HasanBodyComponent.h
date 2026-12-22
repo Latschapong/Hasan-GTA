@@ -57,6 +57,21 @@ struct FHasanPose
 	static FHasanPose Drive(float Steer);
 };
 
+/** What the body has to know about the gun in his hands. In the gun's own space: its middle is where the right hand holds it. */
+struct FGunHold
+{
+	/** Long guns: against the shoulder, both hands on them all the time. Others hang in one hand until he aims */
+	bool bLong = false;
+	/** One stretched arm, gun tilted, like a gangster; the left hand only helps to reload */
+	bool bOneHand = false;
+	/** From the hand back to the end of the stock (cm) */
+	float Stock = 0.f;
+	/** Where the left hand supports it */
+	FVector Support = FVector::ZeroVector;
+	/** Where the magazine or the shells go in */
+	FVector Magazine = FVector::ZeroVector;
+};
+
 /**
  * Hasan's low-poly body. It bends its own vertices every frame (about 3,000 triangles, cheap),
  * so there is no skeleton asset or animation file to import.
@@ -101,6 +116,21 @@ public:
 	bool IsTumbling() const { return bTumbling || TumbleAlpha > 0.03f; }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }
 
+	/** Puts a gun into his hands, or takes it away (null). It is attached to this component and follows the hands. */
+	void SetGun(USceneComponent* NewGun, const FGunHold& Hold);
+	/** 0 = gun lowered, 1 = ready to shoot at a place in the world. While he aims he can walk in every direction. */
+	void SetGunAim(float NewRaised, const FVector& AimAt) { GunRaised = FMath::Clamp(NewRaised, 0.f, 1.f); GunAimAt = AimAt; }
+	/** 0..1: reaches for his pocket or his back, where the guns are. */
+	void SetGunDraw(float NewDraw) { GunDraw = FMath::Clamp(NewDraw, 0.f, 1.f); }
+	/** The left hand while reloading: 0 = on the gun, 1 = at the magazine, 2 = at his belt. */
+	void SetGunReload(float NewReload) { GunReload = FMath::Clamp(NewReload, 0.f, 2.f); }
+	/** The gun jumps back (cm) and its muzzle up (degrees). Support: the left hand moves back with a pump (cm). */
+	void SetGunKick(float Back, float Up, float Support) { GunKickBack = Back; GunKickUp = Up; GunPump = Support; }
+	/** Where the left hand holds things, in the world. */
+	FVector GetLeftPalm() const;
+	/** Is a car, or getting into one, using his hands? */
+	bool IsBusyWithCar() const { return Seated > 0.f || Reach > 0.f || ScriptedSpeed >= 0.f; }
+
 	/** Bends the model into a pose. bFeetOnGround moves the body up or down so the lower foot touches the floor. */
 	void ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset = FVector::ZeroVector);
 
@@ -119,6 +149,42 @@ private:
 	TArray<FVector> BentNormals;
 
 	FHasanPose MakeIdlePose(float DeltaTime);
+
+	/** Works out where the gun is and moves both arms to it. */
+	void HoldGun(FQuat* BoneRotation, FVector* BonePosition);
+	/** Two bones from the shoulder to the wrist, and the hand turned the way it holds something. */
+	void PlaceHand(FQuat* BoneRotation, FVector* BonePosition, bool bRight, const FVector& Wrist, const FQuat& HandTurn, float Strength);
+	/** Finds the points of both hands and closes the fingers once. */
+	void PrepareHands();
+
+	/** One point of a hand: how much it follows the wrist, and where it is with closed fingers. */
+	struct FHandPoint
+	{
+		int32 Vertex = 0;
+		int32 Hand = 0; // 0 left, 1 right
+		float Weight = 0.f;
+		FVector Position = FVector::ZeroVector;
+		FVector Normal = FVector::ZeroVector;
+	};
+	TArray<FHandPoint> HandPoints;
+	FQuat WristTurn[2] = { FQuat::Identity, FQuat::Identity };
+	FVector WristPlace[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	float Fist[2] = { 0.f, 0.f };
+	FVector LeftPalm = FVector::ZeroVector;
+
+	TWeakObjectPtr<USceneComponent> Gun;
+	FGunHold GunHold;
+	FVector GunAimAt = FVector::ZeroVector;
+	float GunRaised = 0.f;
+	float GunDraw = 0.f;
+	float GunReload = 0.f;
+	float GunKickBack = 0.f;
+	float GunKickUp = 0.f;
+	float GunPump = 0.f;
+	/** Up and down angle of the shot (degrees), + = up */
+	float AimPitch = 0.f;
+	/** Walking sideways while aiming: the legs turn this far (degrees) */
+	float LegYaw = 0.f;
 
 	/** Bends the arm (and if need be the back) until the hand is where it should be. */
 	void ReachForTarget(FQuat* BoneRotation, FVector* BonePosition) const;
