@@ -57,8 +57,8 @@ void UBulletMarksComponent::AddMark(USceneComponent* Target, const FVector& Poin
 			for (int32 Corner = 1; Corner + 1 < MarkCorners; ++Corner)
 			{
 				Triangles.Add(Mark * MarkCorners);
-				Triangles.Add(Mark * MarkCorners + Corner + 1);
 				Triangles.Add(Mark * MarkCorners + Corner);
+				Triangles.Add(Mark * MarkCorners + Corner + 1);
 			}
 		}
 		for (const int32 Section : { HoleSection, RimSection })

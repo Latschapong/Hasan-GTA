@@ -34,6 +34,10 @@ public:
 	/** Thrown out at this speed (cm/s): he rolls over the ground, gets up, and only then listens to the player again. */
 	void Tumble(const FVector& LaunchVelocity);
 
+	/** An explosion. Away: from it to him. Push: 0 = far away, 1 = right next to it. */
+	void TakeBlast(const FVector& Away, float Push);
+	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
+
 	/** The camera starts with these values and glides back to its normal place behind him. */
 	void StartCameraFrom(float ArmLength, float Rise, float FieldOfView, float Blur);
 
@@ -108,9 +112,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LastWeaponAction;
 
-	/** 1 to 5: empty hands, pistol, SMG, shotgun, assault rifle */
+	/** 1 to 9: empty hands, pistol, SMG, shotgun, assault rifle, grenade, flashbang, sticky bomb, rocket launcher */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SelectWeaponAction;
+
+	/** G: sets off the sticky bombs */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SetOffAction;
 
 	// ---- Tuning ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
@@ -156,6 +164,7 @@ private:
 	void StartFiring();
 	void StopFiring();
 	void ReloadWeapon();
+	void SetOffBombs();
 	void NextWeapon();
 	void LastWeapon();
 	void SelectWeapon(const FInputActionValue& Value);
@@ -180,6 +189,8 @@ private:
 	/** 0 = there, 1 = close over his shoulder */
 	float CameraZoom = 0.f;
 	float ZoomView = 58.f;
+	float CameraShake = 0.f;
+	float ShakeTime = 0.f;
 	bool bCameraReturning = false;
 	/** How fast the camera glides to its place. */
 	float CameraReturnSpeed = 2.6f;

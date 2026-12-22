@@ -688,12 +688,15 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		// A long gun: left shoulder forward, cheek on the stock. One hand: that shoulder forward, the other arm hangs.
 		// The chest takes a part of looking up and down, the head the rest
 		const float InPelvis = InHips + (GunHold.bOneHand ? -16.f : 16.f) * Stand;
-		const float Side = GunHold.bLong ? 34.f : GunHold.bOneHand ? -42.f : 6.f;
+		const float Side = GunHold.bShoulder ? 14.f
+			: GunHold.bLong ? 34.f
+			: GunHold.bThrown ? (GunThrow < 0.3f ? FMath::Lerp(20.f, 42.f, SmoothRamp(GunThrow / 0.3f)) : FMath::Lerp(42.f, -28.f, SmoothRamp((GunThrow - 0.3f) / 0.28f)))
+			: GunHold.bOneHand ? -42.f : 6.f;
 		const FQuat AimChest = Turn(Side - InPelvis) * Lean((GunHold.bLong ? 9.f : 3.f) - 0.35f * AimPitch);
-		const FQuat AimHead = Tip(GunHold.bLong ? 17.f : 5.f) * Turn(-Side) * Lean((GunHold.bLong ? 17.f : 3.f) - 0.6f * AimPitch);
+		const FQuat AimHead = Tip(GunHold.bShoulder ? -4.f : GunHold.bLong ? 17.f : GunHold.bThrown ? 0.f : 5.f) * Turn(-Side) * Lean((GunHold.bLong && !GunHold.bShoulder ? 17.f : 3.f) - 0.6f * AimPitch);
 		Pose[EHasanBone::Chest] = FQuat::Slerp(Pose[EHasanBone::Chest], AimChest, GunRaised);
 		Pose[EHasanBone::Head] = FQuat::Slerp(Pose[EHasanBone::Head], AimHead, GunRaised);
-		if (GunHold.bOneHand)
+		if (GunHold.bOneHand || GunHold.bThrown)
 		{
 			Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Spread(9.f, -1.f) * Swing(-10.f), GunRaised * (1.f - MoveAlpha));
 			Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(28.f), GunRaised * (1.f - MoveAlpha));
@@ -1020,6 +1023,11 @@ FVector UHasanBodyComponent::GetLeftPalm() const
 	return GetComponentTransform().TransformPosition(LeftPalm);
 }
 
+FVector UHasanBodyComponent::GetRightPalm() const
+{
+	return GetComponentTransform().TransformPosition(RightPalm);
+}
+
 void UHasanBodyComponent::PlaceHand(FQuat* BoneRotation, FVector* BonePosition, bool bRight, const FVector& Wrist, const FQuat& HandTurn, float Strength)
 {
 	const int32 Hand = bRight ? 1 : 0;
@@ -1092,15 +1100,35 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 			Way = Way.GetSafeNormal() * 250.0; // too close to look along the barrel
 		}
 		// A long gun rests on the front of his shoulder. One hand: as far out as the arm reaches, in front of the right eye
-		const FVector Grip = GunHold.bLong ? FVector(GunHold.Stock + 9.0, 4.0, 0.0) : GunHold.bOneHand ? FVector(77.0, 3.0, 4.0) : FVector(44.0, -3.0, 5.0);
+		const FVector Grip = GunHold.bLong ? FVector(GunHold.Stock + 9.0, 4.0, 0.0) : GunHold.bOneHand ? FVector(75.0, -7.0, 0.0) : FVector(44.0, -3.0, 5.0);
 		// First around the shoulder, then exactly from the gun to the target
 		const FQuat Look = FRotationMatrix::MakeFromXZ(Way, FVector(0.0, 0.0, 1.0)).ToQuat();
-		const FVector AimPlace = Pivot + Look.RotateVector(Grip);
+		const FVector AimPlace = Pivot + Look.RotateVector(GunHold.bShoulder ? FVector(27.0, 13.0, -3.0) : Grip);
 		const FQuat Straight = FRotationMatrix::MakeFromXZ(Pivot + Way - AimPlace, FVector(0.0, 0.0, 1.0)).ToQuat();
 		const FQuat AimTurn = GunHold.bOneHand ? Straight * Tip(-38.f) : Straight; // top of the gun to the left
 		const float Up = SmoothRamp(GunRaised);
-		Place = FMath::Lerp(Place, AimPlace, static_cast<double>(Up));
-		Turned = FQuat::Slerp(Turned, AimTurn, Up);
+		if (GunHold.bThrown)
+		{
+			// Beside the head, far back, over the shoulder to the front, and down
+			const FVector Places[] = { FVector(6.0, 27.0, 14.0), FVector(-20.0, 30.0, 12.0), FVector(44.0, 8.0, 18.0), FVector(26.0, -8.0, -28.0) };
+			const FVector Fingers[] = { FVector(-0.1, 0.1, 1.0), FVector(-0.75, 0.1, 0.6), FVector(0.85, -0.05, 0.5), FVector(0.6, -0.4, -0.7) };
+			const float Times[] = { 0.f, 0.3f, 0.52f, 0.95f };
+			int32 Key = 0;
+			while (Key < 2 && GunThrow > Times[Key + 1])
+			{
+				++Key;
+			}
+			const double Part = SmoothRamp((GunThrow - Times[Key]) / (Times[Key + 1] - Times[Key]));
+			const FVector Hand = Pivot + Look.RotateVector(FMath::Lerp(Places[Key], Places[Key + 1], Part));
+			const FVector Along = Look.RotateVector(FMath::Lerp(Fingers[Key], Fingers[Key + 1], Part));
+			Place = FMath::Lerp(Place, Hand, static_cast<double>(Up));
+			Turned = FQuat::Slerp(Turned, FRotationMatrix::MakeFromXZ(Along, Look.RotateVector(FVector(-0.25, -1.0, 0.0))).ToQuat(), Up);
+		}
+		else
+		{
+			Place = FMath::Lerp(Place, AimPlace, static_cast<double>(Up));
+			Turned = FQuat::Slerp(Turned, AimTurn, Up);
+		}
 	}
 
 	// ---- 4) Reloading tips the gun over, every shot throws it back, and new guns come from the belt ----
@@ -1121,13 +1149,14 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 	const FVector RightWrist = Place - RightTurn.RotateVector(FVector(PalmAlong, -PalmDepth, 0.0));
 	PlaceHand(BoneRotation, BonePosition, true, RightWrist, RightTurn, Right);
 	Place += (WristPlace[1] - RightWrist) * Right; // an arm only reaches so far: the gun stays in the hand
+	RightPalm = Place;
 	Fist[1] = 1.f;
 	if (Right <= 0.f)
 	{
 		WristTurn[1] = FQuat::Identity;
 	}
 
-	const float Left = GunHold.bLong ? 1.f - GunDraw : FMath::Max(Reloading, GunHold.bOneHand ? 0.f : SmoothRamp(GunRaised * 1.4f - 0.4f)) * (1.f - GunDraw);
+	const float Left = GunHold.bLong ? 1.f - GunDraw : FMath::Max(Reloading, GunHold.bOneHand || GunHold.bThrown ? 0.f : SmoothRamp(GunRaised * 1.4f - 0.4f)) * (1.f - GunDraw);
 	if (Left > 0.f)
 	{
 		// Long guns lie in the open hand, a pistol is held from the left side

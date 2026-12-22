@@ -64,6 +64,10 @@ struct FGunHold
 	bool bLong = false;
 	/** One stretched arm, gun tilted, like a gangster; the left hand only helps to reload */
 	bool bOneHand = false;
+	/** Grenades: he swings his arm back and throws */
+	bool bThrown = false;
+	/** The tube of a rocket launcher lies on his shoulder */
+	bool bShoulder = false;
 	/** From the hand back to the end of the stock (cm) */
 	float Stock = 0.f;
 	/** Where the left hand supports it */
@@ -124,10 +128,13 @@ public:
 	void SetGunDraw(float NewDraw) { GunDraw = FMath::Clamp(NewDraw, 0.f, 1.f); }
 	/** The left hand while reloading: 0 = on the gun, 1 = at the magazine, 2 = at his belt. */
 	void SetGunReload(float NewReload) { GunReload = FMath::Clamp(NewReload, 0.f, 2.f); }
+	/** 0 = arm ready, 0.3 = far back, 0.5 = the grenade leaves the hand, 1 = arm down again */
+	void SetGunThrow(float NewThrow) { GunThrow = NewThrow; }
 	/** The gun jumps back (cm) and its muzzle up (degrees). Support: the left hand moves back with a pump (cm). */
 	void SetGunKick(float Back, float Up, float Support) { GunKickBack = Back; GunKickUp = Up; GunPump = Support; }
 	/** Where the left hand holds things, in the world. */
 	FVector GetLeftPalm() const;
+	FVector GetRightPalm() const;
 	/** Is a car, or getting into one, using his hands? */
 	bool IsBusyWithCar() const { return Seated > 0.f || Reach > 0.f || ScriptedSpeed >= 0.f; }
 
@@ -171,6 +178,7 @@ private:
 	FVector WristPlace[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	float Fist[2] = { 0.f, 0.f };
 	FVector LeftPalm = FVector::ZeroVector;
+	FVector RightPalm = FVector::ZeroVector;
 
 	TWeakObjectPtr<USceneComponent> Gun;
 	FGunHold GunHold;
@@ -178,6 +186,7 @@ private:
 	float GunRaised = 0.f;
 	float GunDraw = 0.f;
 	float GunReload = 0.f;
+	float GunThrow = 0.f;
 	float GunKickBack = 0.f;
 	float GunKickUp = 0.f;
 	float GunPump = 0.f;

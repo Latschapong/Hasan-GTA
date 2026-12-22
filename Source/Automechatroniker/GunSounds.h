@@ -15,6 +15,18 @@ enum class EGunSound : uint8
 	Pump,
 	HitMetal,
 	HitGlass,
+	Explosion,
+	/** A rocket leaves the tube */
+	Rocket,
+	/** A grenade flies out of the hand */
+	Throw,
+	/** A grenade hits the ground */
+	Bounce,
+	/** Sticky bombs: ready, and about to go off */
+	Beep,
+	Flashbang,
+	/** What is left in the ears after a flashbang */
+	Ringing,
 	Num
 };
 

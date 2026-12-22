@@ -50,6 +50,10 @@ struct FCrashPuff
 	float Darkness = 0.f;
 	/** 1 = as thick as engine smoke */
 	float Strength = 1.f;
+	/** 1 = fire that turns into black smoke */
+	float Heat = 0.f;
+	/** How many times its size it grows */
+	float Growth = 2.6f;
 };
 
 /** The fire at the muzzle of a gun: only there for a blink. */
@@ -98,6 +102,14 @@ public:
 	void AddDust(const FVector& Location, const FVector& Away, float Size);
 	void AddMuzzleFlash(const FVector& Location, const FVector& Direction, float Size);
 	void AddTracer(const FVector& Start, const FVector& End);
+	/** Fireball, black smoke, sparks, splinters, light and a burnt spot. Power: 1 = a grenade. */
+	void AddExplosion(const FVector& Location, float Power);
+	/** A blinding white bang without fire. */
+	void AddFlashbang(const FVector& Location);
+	/** One flame of something that burns. */
+	void AddFlame(const FVector& Location, const FVector& Along, float Size);
+	/** White smoke behind a rocket. */
+	void AddTrail(const FVector& Location, const FVector& Away);
 	/** An empty case that jumps out of a gun. */
 	void AddCasing(const FVector& Location, const FVector& Away, const FVector& Along, const FLinearColor& Color, float Size);
 
@@ -108,6 +120,8 @@ private:
 	void UpdateSparks(float DeltaSeconds, const FVector& Eye);
 	void UpdateChips(float DeltaSeconds);
 	void UpdateSmoke(float DeltaSeconds, const FVector& Eye);
+	FCrashPuff& NewPuff(const FVector& Location, const FVector& Velocity, float Life, float Size);
+	void AddScorch(const FVector& Location, float Size);
 	void UpdateShots(float DeltaSeconds, const FVector& Eye);
 	float FindGround(const FVector& Location) const;
 
@@ -129,6 +143,19 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UPointLightComponent> MuzzleLight;
+
+	/** Explosions */
+	UPROPERTY(Transient)
+	TObjectPtr<UPointLightComponent> BlastLight;
+
+	/** Burnt spots on the road */
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> ScorchMesh;
+
+	TArray<FVector> ScorchPositions;
+	TArray<FVector> ScorchNormals;
+	int32 NextScorch = 0;
+	float BlastPower = 0.f;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UMaterialInstanceDynamic>> SmokeMaterials;

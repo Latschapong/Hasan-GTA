@@ -508,6 +508,43 @@ ECarSurface UCarDamageComponent::Shoot(const UProceduralMeshComponent* Mesh, int
 	return AutoModels::IsBodywork(Color) ? ECarSurface::Metal : ECarSurface::Soft;
 }
 
+void UCarDamageComponent::Wreck()
+{
+	ReadModels();
+	for (FCarWindow& Window : Windows)
+	{
+		if (Window.Section >= 0 && !Window.bGone)
+		{
+			BreakWindow(Window);
+		}
+	}
+	for (int32 Lamp = 0; Lamp < AutoModels::NumLamps; ++Lamp)
+	{
+		if (!bLampBroken[Lamp])
+		{
+			BreakLamp(Lamp);
+		}
+	}
+	const FVector Velocity = GetOwner()->GetVelocity();
+	const FVector Forward = GetOwner()->GetActorForwardVector();
+	auto Spin = []() { return FVector(FMath::FRandRange(-5.0, 5.0), FMath::FRandRange(-6.0, 6.0), FMath::FRandRange(-4.0, 4.0)); };
+	if (!Bonnet.bGone)
+	{
+		Bonnet.bGone = true;
+		ALoosePart::BreakOff(GetMesh(ECarPart::Bonnet), Velocity + FVector(FMath::FRandRange(-160.0, 160.0), FMath::FRandRange(-160.0, 160.0), 850.0), Spin());
+	}
+	for (int32 End = 0; End < 2; ++End)
+	{
+		if (!Bumpers[End].bGone)
+		{
+			Bumpers[End].bGone = true;
+			ALoosePart::BreakOff(GetMesh(End == 0 ? ECarPart::BumperFront : ECarPart::BumperRear), Velocity + Forward * (End == 0 ? 420.0 : -420.0) + FVector(0.0, 0.0, 380.0), Spin());
+		}
+	}
+	EngineHurt = 1.f;
+	Amount = 1.f;
+}
+
 void UCarDamageComponent::Scrape(const FVector& Point, const FVector& Inwards, float HalfWidth)
 {
 	ReadModels();

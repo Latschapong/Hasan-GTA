@@ -18,7 +18,8 @@ namespace
 	constexpr int32 MaxSparks = 110;
 	constexpr int32 MaxChipGroups = 12;
 	constexpr int32 ChipsPerGroup = 16;
-	constexpr int32 MaxPuffs = 26;
+	constexpr int32 MaxPuffs = 80;
+	constexpr int32 MaxScorches = 16;
 	/** Seconds until splinters are gone */
 	constexpr float ChipLife = 7.f;
 	constexpr double Gravity = 980.0;
@@ -69,7 +70,8 @@ ACrashEffects::ACrashEffects()
 	ChipMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ChipMesh"));
 	SmokeMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SmokeMesh"));
 	ShotMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ShotMesh"));
-	for (UProceduralMeshComponent* Mesh : { SparkMesh.Get(), ChipMesh.Get(), SmokeMesh.Get(), ShotMesh.Get() })
+	ScorchMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ScorchMesh"));
+	for (UProceduralMeshComponent* Mesh : { SparkMesh.Get(), ChipMesh.Get(), SmokeMesh.Get(), ShotMesh.Get(), ScorchMesh.Get() })
 	{
 		Mesh->SetupAttachment(RootComponent);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -78,6 +80,7 @@ ACrashEffects::ACrashEffects()
 	SparkMesh->SetCastShadow(false);
 	SmokeMesh->SetCastShadow(false);
 	ShotMesh->SetCastShadow(false);
+	ScorchMesh->SetCastShadow(false);
 
 	Flash = CreateDefaultSubobject<UPointLightComponent>(TEXT("Flash"));
 	Flash->SetupAttachment(RootComponent);
@@ -94,6 +97,13 @@ ACrashEffects::ACrashEffects()
 	MuzzleLight->SetAttenuationRadius(420.f);
 	MuzzleLight->SetCastShadows(false);
 	MuzzleLight->SetIntensity(0.f);
+
+	BlastLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BlastLight"));
+	BlastLight->SetupAttachment(RootComponent);
+	BlastLight->SetMobility(EComponentMobility::Movable);
+	BlastLight->SetAttenuationRadius(2200.f);
+	BlastLight->SetCastShadows(false);
+	BlastLight->SetIntensity(0.f);
 }
 
 ACrashEffects* ACrashEffects::Get(UWorld* World)
@@ -124,6 +134,9 @@ void ACrashEffects::BeginPlay()
 	UMaterialInterface* Puff = AutoMaterials::SoftPuff();
 	MakeEmptyQuads(SparkMesh, 0, MaxSparks);
 	MakeEmptyQuads(ShotMesh, 0, ShotQuads);
+	MakeEmptyQuads(ScorchMesh, 0, MaxScorches);
+	ScorchPositions.Init(FVector::ZeroVector, MaxScorches * 4);
+	ScorchNormals.Init(FVector(0.0, 0.0, 1.0), MaxScorches * 4);
 	if (Puff)
 	{
 		UMaterialInstanceDynamic* Glow = UMaterialInstanceDynamic::Create(Puff, this);
@@ -132,6 +145,9 @@ void ACrashEffects::BeginPlay()
 		UMaterialInstanceDynamic* Fire = UMaterialInstanceDynamic::Create(Puff, this);
 		Fire->SetVectorParameterValue(TEXT("Color"), FLinearColor(14.f, 6.5f, 1.6f, 1.f));
 		ShotMesh->SetMaterial(0, Fire);
+		UMaterialInstanceDynamic* Soot = UMaterialInstanceDynamic::Create(Puff, this);
+		Soot->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.006f, 0.005f, 0.005f, 0.9f));
+		ScorchMesh->SetMaterial(0, Soot);
 	}
 	else
 	{
@@ -234,6 +250,111 @@ void ACrashEffects::AddSmoke(const FVector& Location, const FVector& Along, floa
 	Puff.Turn = FMath::FRandRange(0.f, UE_TWO_PI);
 	Puff.Darkness = Darkness;
 	Puff.Strength = 1.f;
+	Puff.Heat = 0.f;
+	Puff.Growth = 2.6f;
+}
+
+FCrashPuff& ACrashEffects::NewPuff(const FVector& Location, const FVector& Velocity, float Life, float Size)
+{
+	AddSmoke(Location, FVector::ZeroVector, 0.f);
+	FCrashPuff& Puff = Puffs[(NextPuff + MaxPuffs - 1) % MaxPuffs];
+	Puff.Position = Location;
+	Puff.Velocity = Velocity;
+	Puff.Life = Life;
+	Puff.Size = Size;
+	return Puff;
+}
+
+void ACrashEffects::AddExplosion(const FVector& Location, float Power)
+{
+	const double Reach = 0.6 + 0.4 * Power;
+	for (int32 Index = 0; Index < 9; ++Index)
+	{
+		// Black smoke first: it lies behind the fire and stays longer
+		FVector Away = FMath::VRand();
+		Away.Z = FMath::Abs(Away.Z);
+		FCrashPuff& Cloud = NewPuff(Location + Away * 70.0 * Reach, Away * FMath::FRandRange(60.0, 190.0) + FVector(0.0, 0.0, FMath::FRandRange(110.0, 250.0)),
+			FMath::FRandRange(2.2f, 3.8f), FMath::FRandRange(60.f, 95.f) * static_cast<float>(Reach));
+		Cloud.Darkness = FMath::FRandRange(0.85f, 1.f);
+		Cloud.Growth = 1.8f;
+		Cloud.Strength = 1.2f;
+	}
+	for (int32 Index = 0; Index < 13; ++Index)
+	{
+		FVector Away = FMath::VRand();
+		Away.Z = FMath::Abs(Away.Z) * 1.2;
+		FCrashPuff& Fire = NewPuff(Location + Away * 35.0 * Reach, Away * FMath::FRandRange(180.0, 620.0) * Reach,
+			FMath::FRandRange(0.45f, 0.95f), FMath::FRandRange(48.f, 85.f) * static_cast<float>(Reach));
+		Fire.Heat = FMath::FRandRange(0.8f, 1.2f);
+		Fire.Darkness = 1.f;
+		Fire.Growth = 1.5f;
+		Fire.Strength = 1.6f;
+	}
+	const FVector Up(0.0, 0.0, 1.0);
+	AddSparks(Location, Up * 0.9, FVector::ZeroVector, 70);
+	for (int32 Index = 1; Index <= 70; ++Index)
+	{
+		FCrashSpark& Spark = Sparks[(NextSpark + MaxSparks - Index) % MaxSparks];
+		Spark.Velocity = Spark.Velocity * FMath::FRandRange(1.6, 3.4);
+		Spark.Life *= 1.6f;
+	}
+	AddChips(Location, Up, FVector::ZeroVector, FLinearColor(0.05f, 0.045f, 0.04f), ChipsPerGroup, 6.f);
+	AddChips(Location, Up, FVector::ZeroVector, FLinearColor(0.2f, 0.18f, 0.16f), ChipsPerGroup, 4.f);
+	AddScorch(Location, 150.f * Power);
+	BlastLight->SetWorldLocation(Location + FVector(0.0, 0.0, 130.0));
+	BlastLight->SetLightColor(FLinearColor(1.f, 0.52f, 0.2f));
+	BlastPower = 1.f;
+}
+
+void ACrashEffects::AddFlashbang(const FVector& Location)
+{
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		const FVector Away = FMath::VRand();
+		FCrashPuff& Cloud = NewPuff(Location + Away * 15.0, Away * 130.0 + FVector(0.0, 0.0, 60.0), FMath::FRandRange(0.9f, 1.6f), FMath::FRandRange(28.f, 45.f));
+		Cloud.Strength = 1.3f;
+	}
+	AddSparks(Location, FVector(0.0, 0.0, 0.6), FVector::ZeroVector, 35);
+	BlastLight->SetWorldLocation(Location + FVector(0.0, 0.0, 60.0));
+	BlastLight->SetLightColor(FLinearColor(0.9f, 0.95f, 1.f));
+	BlastPower = 1.f;
+}
+
+void ACrashEffects::AddFlame(const FVector& Location, const FVector& Along, float Size)
+{
+	FCrashPuff& Fire = NewPuff(Location, Along * 0.5 + FVector(FMath::FRandRange(-25.0, 25.0), FMath::FRandRange(-25.0, 25.0), FMath::FRandRange(130.0, 230.0)),
+		FMath::FRandRange(0.45f, 0.8f), Size * FMath::FRandRange(0.75f, 1.2f));
+	Fire.Heat = FMath::FRandRange(0.5f, 0.8f);
+	Fire.Darkness = 1.f;
+	Fire.Growth = 0.7f;
+	Fire.Strength = 1.2f;
+}
+
+void ACrashEffects::AddTrail(const FVector& Location, const FVector& Away)
+{
+	FCrashPuff& Cloud = NewPuff(Location, Away * 120.0 + FMath::VRand() * 25.0, FMath::FRandRange(0.6f, 1.1f), FMath::FRandRange(9.f, 14.f));
+	Cloud.Darkness = 0.15f;
+	Cloud.Growth = 3.2f;
+}
+
+void ACrashEffects::AddScorch(const FVector& Location, float Size)
+{
+	const double Ground = FindGround(Location);
+	if (Location.Z - Ground > 160.0)
+	{
+		return; // too high up
+	}
+	const FVector Middle(Location.X, Location.Y, Ground + 1.2 + 0.05 * NextScorch);
+	const double Angle = FMath::FRandRange(0.0, 3.1);
+	const FVector A = FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Size;
+	const FVector B = FVector(-FMath::Sin(Angle), FMath::Cos(Angle), 0.0) * Size;
+	const FVector Corners[4] = { Middle - A - B, Middle + A - B, Middle + A + B, Middle - A + B };
+	for (int32 Corner = 0; Corner < 4; ++Corner)
+	{
+		ScorchPositions[NextScorch * 4 + Corner] = Corners[Corner];
+	}
+	NextScorch = (NextScorch + 1) % MaxScorches;
+	ScorchMesh->UpdateMeshSection(0, ScorchPositions, ScorchNormals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>());
 }
 
 void ACrashEffects::AddDust(const FVector& Location, const FVector& Away, float Size)
@@ -335,6 +456,15 @@ void ACrashEffects::UpdateShots(float DeltaSeconds, const FVector& Eye)
 		if (MuzzlePower <= 0.f)
 		{
 			MuzzleLight->SetIntensity(0.f);
+		}
+	}
+	if (BlastPower > 0.f)
+	{
+		BlastLight->SetIntensity(60000.f * BlastPower);
+		BlastPower = BlastPower < 0.02f ? 0.f : BlastPower * FMath::Exp(-DeltaSeconds * 6.f);
+		if (BlastPower <= 0.f)
+		{
+			BlastLight->SetIntensity(0.f);
 		}
 	}
 	if (!ShotMesh->IsVisible())
@@ -542,7 +672,7 @@ void ACrashEffects::UpdateSmoke(float DeltaSeconds, const FVector& Eye)
 		Puff.Position += Puff.Velocity * DeltaSeconds;
 		Puff.Turn += 0.35f * DeltaSeconds;
 		const float Part = Puff.Age / Puff.Life;
-		const double Size = Puff.Size * (1.0 + 2.6 * Part);
+		const double Size = Puff.Size * (1.0 + Puff.Growth * (Puff.Heat > 0.f ? FMath::Sqrt(Part) : Part));
 
 		const FVector ToEye = (Eye - Puff.Position).GetSafeNormal();
 		const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToEye).GetSafeNormal();
@@ -555,6 +685,15 @@ void ACrashEffects::UpdateSmoke(float DeltaSeconds, const FVector& Eye)
 
 		const float Grey = FMath::Lerp(0.55f, 0.03f, Puff.Darkness);
 		const float Strength = FMath::Lerp(0.34f, 0.6f, Puff.Darkness) * FMath::Min(1.f, Puff.Age * 7.f) * (1.f - Part) * Puff.Strength;
-		SmokeMaterials[Index]->SetVectorParameterValue(TEXT("Color"), FLinearColor(Grey, Grey, Grey * 1.03f, Strength));
+		FLinearColor Color(Grey, Grey, Grey * 1.03f, FMath::Min(1.f, Strength));
+		if (Puff.Heat > 0.f)
+		{
+			// White-yellow, orange, dark red, and then it is just smoke
+			const float Glow = Puff.Heat * FMath::Square(FMath::Max(0.f, 1.f - Part * 1.25f));
+			Color.R += 13.f * Glow;
+			Color.G += 5.6f * Glow * FMath::Sqrt(Glow);
+			Color.B += 1.7f * Glow * Glow * Glow;
+		}
+		SmokeMaterials[Index]->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 }

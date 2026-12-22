@@ -14,10 +14,15 @@
 #include "ModelData/CarDoorLeft.inl"
 #include "ModelData/CarDoorRight.inl"
 #include "ModelData/CarWheel.inl"
+#include "ModelData/Flashbang.inl"
+#include "ModelData/Grenade.inl"
+#include "ModelData/Launcher.inl"
 #include "ModelData/Pistol.inl"
 #include "ModelData/Rifle.inl"
+#include "ModelData/Rocket.inl"
 #include "ModelData/Shotgun.inl"
 #include "ModelData/Smg.inl"
+#include "ModelData/StickyBomb.inl"
 
 namespace AutoModels
 {
@@ -48,8 +53,9 @@ namespace AutoModels
 
 	const FAutoModel& Weapon(int32 Kind)
 	{
-		static const FAutoModel* const Guns[] = { &AutoData_Pistol::Model, &AutoData_Smg::Model, &AutoData_Shotgun::Model, &AutoData_Rifle::Model };
-		return *Guns[FMath::Clamp(Kind, 0, 3)];
+		static const FAutoModel* const Guns[] = { &AutoData_Pistol::Model, &AutoData_Smg::Model, &AutoData_Shotgun::Model, &AutoData_Rifle::Model,
+			&AutoData_Grenade::Model, &AutoData_Flashbang::Model, &AutoData_StickyBomb::Model, &AutoData_Launcher::Model, &AutoData_Rocket::Model };
+		return *Guns[FMath::Clamp(Kind, 0, 8)];
 	}
 
 	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit)

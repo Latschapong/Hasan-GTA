@@ -68,13 +68,14 @@ namespace AutoModels
 	/** End: 0 = front, 1 = back */
 	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();
-	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle */
+	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle, 4 grenade, 5 flashbang, 6 sticky bomb, 7 rocket launcher, 8 its rocket in flight */
 	const FAutoModel& Weapon(int32 Kind);
 
 	/** Parts of a gun with a job: the slide or the pump moves back with every shot, and the magazine comes out to reload. */
 	inline constexpr uint32 GunSlideColor = 0x474b52;
 	inline constexpr uint32 GunPumpColor = 0x6e4528;
 	inline constexpr uint32 GunMagazineColor = 0x2a2b30;
+	inline constexpr uint32 GunRocketColor = 0x56603a;
 
 	/** Reads one section as arrays the procedural mesh component understands. */
 	void ReadSection(const FAutoModel& Model, int32 SectionIndex, TArray<FVector>& OutPositions, TArray<FVector>& OutNormals);

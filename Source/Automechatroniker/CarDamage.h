@@ -130,6 +130,9 @@ public:
 	 */
 	ECarSurface Shoot(const UProceduralMeshComponent* Mesh, int32 SectionIndex, const FVector& Point, float Power);
 
+	/** Blown up: no windows, no lamps, no bonnet and bumpers, and the engine smokes. */
+	void Wreck();
+
 	/** Sliding along something: costs paint, not shape. Same space as Crash. */
 	void Scrape(const FVector& Point, const FVector& Inwards, float HalfWidth);
 
