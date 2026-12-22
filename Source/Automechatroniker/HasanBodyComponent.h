@@ -33,6 +33,14 @@ struct FHasanPose
 	/** RunAlpha: 0 = walking, 1 = running. StepPhase goes round once per two steps (radians). */
 	static FHasanPose Walk(float StepPhase, float RunAlpha);
 	static FHasanPose Jump();
+	/** Knees bent after a landing, or ducking under a car roof. */
+	static FHasanPose Crouch();
+	/** Hands on the knees, wheezing. */
+	static FHasanPose OutOfBreath(float Time);
+	/** Small things he does while waiting. Kind: 0 phone, 1 scratches his belly, 2 stretches. */
+	static FHasanPose Bored(int32 Kind, float Time);
+	/** Halfway into the car: one leg in, head down. */
+	static FHasanPose StepIntoCar();
 	/** Steer: -1 (left) to 1 (right) */
 	static FHasanPose Drive(float Steer);
 };
@@ -53,8 +61,12 @@ public:
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/** Sit behind the wheel instead of standing. */
-	void SetDriving(bool bNewDriving);
+	/** 0 = standing, 1 = sitting behind the wheel. The car moves this while he gets in or out. */
+	void SetSeated(float NewSeated) { Seated = FMath::Clamp(NewSeated, 0.f, 1.f); }
+	/** 0..1: left hand on the door. */
+	void SetReach(float NewReach) { Reach = FMath::Clamp(NewReach, 0.f, 1.f); }
+	/** Walk on the spot at this speed (cm/s) while something else moves him. Negative = use his real speed. */
+	void SetScriptedSpeed(float NewSpeed) { ScriptedSpeed = NewSpeed; }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }
 
 	/** Bends the model into a pose. bFeetOnGround moves the body up or down so the lower foot touches the floor. */
@@ -74,7 +86,11 @@ private:
 	TArray<FVector> BentPositions;
 	TArray<FVector> BentNormals;
 
-	bool bDriving = false;
+	FHasanPose MakeIdlePose(float DeltaTime);
+
+	float Seated = 0.f;
+	float Reach = 0.f;
+	float ScriptedSpeed = -1.f;
 	float TargetSteer = 0.f;
 	float Steer = 0.f;
 	float StepPhase = 0.f;
@@ -82,4 +98,15 @@ private:
 	float RunAlpha = 0.f;
 	float AirAlpha = 0.f;
 	float IdleTime = 0.f;
+
+	/** 0 = fresh, 1 = needs a break. Fills up while running. */
+	float Tiredness = 0.f;
+	bool bCatchingBreath = false;
+	float BreathAlpha = 0.f;
+	/** Bent knees after a jump, fades out. */
+	float LandAlpha = 0.f;
+	bool bWasInAir = false;
+	int32 BoredKind = 0;
+	float BoredTime = 0.f;
+	float StandingTime = 0.f;
 };

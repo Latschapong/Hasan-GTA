@@ -23,8 +23,8 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 |---|---|---|
 | Walk | W A S D | Left stick |
 | Look | Mouse | Right stick |
-| Sprint (hold) | Left Shift | Left stick click |
-| Jump | Space | A / Cross |
+| Sprint (hold) | Left Shift | A / Cross |
+| Jump | Space | X / Square |
 | Get into car | F | Y / Triangle |
 
 ## Controls (driving)
@@ -35,7 +35,8 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Gas | W or Up | Right trigger |
 | Brake / reverse | S or Down | Left trigger |
 | Steer | A D or Left Right | Left stick |
-| Handbrake | Space | B / Circle |
+| Handbrake | Space | RB / R1 |
+| Look around | Mouse | Right stick |
 
 The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed.
 

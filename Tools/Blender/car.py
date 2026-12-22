@@ -38,60 +38,117 @@ def deck(x):
     return pts[-1][1]
 
 
-def build():
-    m = Model("CarBody")
+# The driver's door: from its hinges (front) to the handle side
+DOOR_X, DOOR_Y = (-52, 52), 80
 
-    # ---- lower body: slices from back to front ----
-    stations = [(-200, 0), (-194, 0), (-162.1, 0)]
+
+def body_rows():
+    """Slices through the lower body from back to front. Every slice runs from the sill up and over to the middle."""
+    stations = [(-200, 0), (-197, 0), (-190, 0), (-176, 0), (-162.1, 0)]
     for w in (-WHEEL_X, WHEEL_X):
-        stations += [(w - 37, 1), (w - 34, 1), (w - 19, 1), (w, 1), (w + 19, 1), (w + 34, 1), (w + 37, 1)]
+        stations += [(w + d, 1) for d in (-37, -34, -27, -15, 0, 15, 27, 34, 37)]
         if w < 0:
-            stations += [(-87.9, 0), (-45, 0), (0, 0), (50, 0), (87.9, 0)]
-    stations += [(162.1, 0), (192, 0), (200, 0)]
+            stations += [(-87.9, 0), (DOOR_X[0], 0), (-20, 0), (18, 0), (DOOR_X[1], 0), (80, 0), (87.9, 0)]
+    stations += [(162.1, 0), (178, 0), (190, 0), (197, 0), (200, 0)]
     rows = []
     for x, in_arch in stations:
-        low = arch(x) if in_arch else 19
-        top = deck(x)
-        nose = 1 - 0.05 * max(0, (abs(x) - 150) / 50) ** 2
-        side = []
-        for i, (y, z) in enumerate(((78, low), (83, 40), (84, 64), (81, top - 5), (74, top))):
-            side.append(Vector((x, y * nose, max(z, low + i * 1.5))))
-        rows.append([Vector((x, 0, low))] + side + [Vector((x, 0, top))])
+        low, top = arch(x) if in_arch else 19, deck(x)
+        nose = 1 - 0.07 * max(0, (abs(x) - 140) / 60) ** 2.5
+        # a small lip around the wheel openings
+        lip = 1.6 if in_arch else 0
+        side = [(77.5 + lip, low), (81.5 + lip, 32), (83.6 + lip * .5, 46), (84.4, 60), (83.6, 71), (81.0, top - 6), (77.5, top - 1.6), (72, top)]
+        row = [Vector((x, y * nose, max(z, low + i * 1.2))) for i, (y, z) in enumerate(side)]
+        crown = 2.2 if x > 60 else 0.0
+        row += [Vector((x, y * nose, top + crown * (1 - (y / 72) ** 2))) for y in (48, 24, 0)]
+        rows.append(row)
+    return rows
 
+
+def door_faces(outside):
+    """The body skin, either without the driver's door or only the door."""
+    rows = body_rows()
+    k = len(rows[0])
+    out = []
     for s in (1, -1):
-        pts = [Vector((p.x, p.y * s, p.z)) for row in rows for p in row]
-        k = 7
         faces, cols = [], []
         for r in range(len(rows) - 1):
             x0, x1 = rows[r][0].x, rows[r + 1][0].x
             if x1 - x0 < 0.2:
                 continue
-            for i in range(1, k - 1):  # no floor pan here
-                if i == 5 and x0 >= -194 and x1 <= 88:  # open under the glass house
+            for i in range(k - 1):
+                if i >= 7 and x0 >= -190 and x1 <= 80:          # open under the glass house
+                    continue
+                is_door = s > 0 and x0 >= DOOR_X[0] and x1 <= DOOR_X[1] and i >= 1
+                if is_door == outside:
                     continue
                 faces.append([r * k + i, (r + 1) * k + i, (r + 1) * k + i + 1, r * k + i + 1])
-                left_fender = s > 0 and x0 >= 87 and i in (2, 3)
-                cols.append(PRIMER if left_fender else PAINT_DARK if i == 1 else PAINT)
-        # flip so it faces outwards
-        a, b, c = (pts[faces[0][i]] for i in range(3))
-        if (b - a).cross(c - a).y * s < 0:
-            faces = [f[::-1] for f in faces]
-        m.add(pts, faces, cols, closed=False)
-        # close nose and tail
+                fender = s > 0 and x0 >= 80 and 1 <= i <= 5
+                cols.append(PRIMER if fender else PAINT)
+        if faces:
+            pts = [Vector((p.x, p.y * s, p.z)) for row in rows for p in row]
+            a, b, c = (pts[faces[0][i]] for i in range(3))
+            if (b - a).cross(c - a).y * s < 0:
+                faces = [f[::-1] for f in faces]
+            used = sorted({i for f in faces for i in f})
+            back = {u: n for n, u in enumerate(used)}
+            out.append(([pts[u] for u in used], [[back[i] for i in f] for f in faces], cols, s))
+    return rows, out
+
+
+def build_door():
+    """The driver's door. Its origin is the front edge (the hinges) at road height."""
+    m = Model("CarDoor")
+    shift = Vector((DOOR_X[1], DOOR_Y, 0))
+    rows, skins = door_faces(outside=False)
+    for pts, faces, cols, _ in skins:
+        m.add(pts, faces, cols, smooth=True, closed=False)
+    x0, x1 = DOOR_X
+    # inner trim, edges, arm rest, window crank
+    m.quad([(x0, 74, 33), (x1, 74, 33), (x1, 74, 89), (x0, 74, 89)], INSIDE, (0, -1, 0))
+    for x, f in ((x0, -1), (x1, 1)):
+        m.quad([(x, 74, 33), (x, 82.5, 33), (x, 84, 60), (x, 77, 88), (x, 74, 89)], PAINT_DARK, (f, 0, 0))
+    m.quad([(x0, 74, 33), (x1, 74, 33), (x1, 81.5, 33), (x0, 81.5, 33)], PAINT_DARK, (0, 0, -1))
+    m.beam((x0, 75.5, 88.5), (x1, 75.5, 88.5), 6, 3, PLASTIC)
+    m.box((-8, 70.5, 62), (52, 7, 6), PLASTIC)
+    m.box((26, 72.5, 58), (4, 3, 14), CHROME)
+    # handle, rub strip, mirror
+    m.box((-40, 84.6, 74), (15, 2.6, 3.4), PLASTIC)
+    m.box((0, 85.0, 52), (103, 2.4, 6), PLASTIC)
+    m.box((46, 88, 95), (9, 17, 11), PLASTIC, taper=0.8)
+    m.beam((47, 78, 90), (47, 84, 93), 3, 3, PLASTIC)
+    m.verts = [v - shift for v in m.verts]
+    return m
+
+
+def build():
+    m = Model("CarBody")
+
+    # ---- lower body without the driver's door ----
+    rows, skins = door_faces(outside=True)
+    for pts, faces, cols, _ in skins:
+        m.add(pts, faces, cols, smooth=True, closed=False)
+    for s in (1, -1):
         for r, f in ((0, -1), (len(rows) - 1, 1)):
-            m.quad([Vector((p.x, p.y * s, p.z)) for p in rows[r]], PAINT, (f, 0, 0))
+            m.quad([Vector((p.x, p.y * s, p.z)) for p in rows[r]] + [Vector((rows[r][0].x, 0, rows[r][0].z))], PAINT, (f, 0, 0))
         # wheel wells
         for w in (WHEEL_X, -WHEEL_X):
             ringpts = [(w + 37 * math.cos(math.radians(a)), WHEEL_R + 37 * math.sin(math.radians(a))) for a in range(-18, 199, 27)]
             for (xa, za), (xb, zb) in zip(ringpts, ringpts[1:]):
                 m.quad([(xa, 82 * s, za), (xb, 82 * s, zb), (xb, 46 * s, zb), (xa, 46 * s, za)], BLACK, (w - (xa + xb) / 2, 0, WHEEL_R - (za + zb) / 2))
             m.quad([(x, 46 * s, z) for x, z in ringpts], BLACK, (0, s, 0))
+    # door frame on the driver's side
+    for x, f in ((DOOR_X[0], 1), (DOOR_X[1], -1)):
+        m.quad([(x, 66, 24), (x, 82, 30), (x, 84, 60), (x, 77, 88), (x, 66, 88)], PAINT_DARK, (f, 0, 0))
+    m.quad([(DOOR_X[0], 66, 24), (DOOR_X[1], 66, 24), (DOOR_X[1], 81.5, 32), (DOOR_X[0], 81.5, 32)], PAINT_DARK, (0, 0, 1))
 
     # ---- inside: floor, side trims, dashboard, seats, steering wheel (left-hand drive) ----
     m.box((0, 0, 21), (396, 150, 4), PLASTIC)
     for s in (1, -1):
-        m.quad([(-150, 73 * s, 23), (78, 73 * s, 23), (78, 73 * s, 89), (-150, 73 * s, 89)], INSIDE, (0, -s, 0))
-        m.beam((-190, 74 * s, 89), (80, 74 * s, 88), 5, 3, PLASTIC)
+        for xa, xb in ((-150, DOOR_X[0]), DOOR_X, (DOOR_X[1], 78)):
+            if s > 0 and (xa, xb) == DOOR_X:
+                continue                                  # that is where the driver's door is
+            m.quad([(xa, 73 * s, 23), (xb, 73 * s, 23), (xb, 73 * s, 89), (xa, 73 * s, 89)], INSIDE, (0, -s, 0))
+            m.beam((xa if xa > -150 else -190, 74 * s, 89), (xb, 74 * s, 88), 5, 3, PLASTIC)
     m.box((66, 0, 62), (28, 144, 50), INSIDE)
     m.box((-152, 0, 56), (6, 146, 66), INSIDE)
     for s in (1, -1):
@@ -123,13 +180,16 @@ def build():
         m.beam((C0, by * s, base), (C1, ry * s, roof - 1), 11, 9, PAINT)
         m.beam((-50, by * s, base), (-52, ry * s, roof - 1), 4, 9, PLASTIC, up=(1, 0, 0))
         m.slab([(-52, by * s, base), (C0 + 8, by * s, base), (C1 + 3, ry * s, roof - 2), (-54, ry * s, roof - 2)], 1.5, GLASS)
-        # door gap, handle, rub strip, mirror, sill rust
-        for x in (52, -52):
-            m.box((x, 83.7 * s, 60), (1.2, 1.6, 48), BLACK)
-        m.box((-38, 84.2 * s, 73), (13, 2.4, 3.4), PLASTIC)
-        m.box((0, 84.3 * s, 52), (174, 2.6, 6), PLASTIC)
-        m.box((57, 86 * s, 93), (9, 17, 11), PLASTIC if s > 0 else PAINT, taper=0.8)
-        m.box((-70, 81.8 * s, 27), (26, 2, 9), RUST)
+        for x in (52.6, -52.6):
+            m.box((x, 83.6 * s, 60), (1.0, 1.6, 48), BLACK)
+        m.box((-70, 81.6 * s, 27), (26, 2.4, 9), RUST)
+        for xa, xb in ((-87, -53.4), (53.4, 87)):
+            m.box(((xa + xb) / 2, 85.0 * s, 52), (xb - xa, 2.4, 6), PLASTIC)
+    # passenger side: handle, strip and a mirror from the scrapyard
+    m.box((-40, -84.6, 74), (15, 2.6, 3.4), PLASTIC)
+    m.box((0, -85.0, 52), (103, 2.4, 6), PLASTIC)
+    m.box((46, -88, 95), (9, 17, 11), "#2f5c86", taper=0.8)
+    m.beam((47, -78, 90), (47, -84, 93), 3, 3, PLASTIC)
 
     # ---- front ----
     m.box((198, 0, 37), (16, 164, 21), PLASTIC, taper=0.96)
@@ -141,10 +201,12 @@ def build():
         m.quad(tube_ring((203.8, 58 * s, 56.5), (1, 0, 0), 5.8, 5.8, 10, ref=(0, 1, 0)), LAMP if s > 0 else AMBER, (1, 0, 0))
         m.box((200, 72.5 * s, 56.5), (4, 9, 11), AMBER)
     m.text("G", (203.6, 0, 56.5), 13, CHROME)
+    top = lambda x, y: deck(x) + 2.2 * (1 - (y / 72) ** 2) + 0.35
     for y, half in ((-47, 7), (-30, 2.5)):  # go-faster stripes, only on one side (ran out of tape)
-        for x0, x1 in ((88, 150), (150, 190)):
-            m.quad([(x0, y - half, deck(x0) + .5), (x1, y - half, deck(x1) + .5),
-                    (x1, y + half, deck(x1) + .5), (x0, y + half, deck(x0) + .5)], WHITE, (0, 0, 1))
+        xs = (88, 110, 130, 150, 170, 188)
+        for x0, x1 in zip(xs, xs[1:]):
+            m.quad([(x0, y - half, top(x0, y - half)), (x1, y - half, top(x1, y - half)),
+                    (x1, y + half, top(x1, y + half)), (x0, y + half, top(x0, y + half))], WHITE, (0, 0, 1))
 
     # ---- back: lamps, plates, badge, too much exhaust, too much spoiler ----
     m.box((-199, 0, 37), (16, 164, 21), PLASTIC, taper=0.96)

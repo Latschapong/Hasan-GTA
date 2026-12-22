@@ -56,6 +56,13 @@ public:
 	TObjectPtr<UInputAction> LookAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookStickAction;
+
+	/** How fast the right stick turns the camera. 60 is about 150 degrees per second. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	float CameraStickSpeed = 60.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> JumpAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
@@ -94,6 +101,7 @@ private:
 
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
+	void LookStick(const FInputActionValue& Value);
 	void StartSprint();
 	void StopSprint();
 	void Interact();

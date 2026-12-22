@@ -50,6 +50,7 @@ struct FAutoParkedCar
 namespace AutoModels
 {
 	const FAutoModel& CarBody();
+	const FAutoModel& CarDoor();
 	const FAutoModel& CarWheel();
 
 	/** Reads one section as arrays the procedural mesh component understands. */

@@ -27,6 +27,9 @@ namespace HasanCarShape
 
 	inline constexpr float WheelRadius = 31.f;
 
+	/** Front edge of the driver's door */
+	inline const FVector DoorHinge(52.0, -80.0, GroundHeight);
+
 	/** Where the springs are fixed: FL, FR, RL, RR (+X forward, +Y right) */
 	inline const FVector WheelMounts[4] = {
 		FVector(125.0, -74.0, -10.0),
@@ -35,6 +38,19 @@ namespace HasanCarShape
 		FVector(-125.0, 74.0, -10.0)
 	};
 }
+
+/** What is happening at the driver's door. */
+enum class EDoorAction : uint8
+{
+	None,
+	WalkToDoor,
+	OpenFromOutside,
+	SitDown,
+	CloseFromInside,
+	OpenFromInside,
+	StandUp,
+	CloseFromOutside
+};
 
 /**
  * A car Hasan can drive: arcade raycast physics, San Andreas style.
@@ -53,10 +69,10 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Hasan gets in. Called by AHasanCharacter when you press F next to the car. */
+	/** Hasan walks to the driver's door and gets in. Called by AHasanCharacter when you press F near the car. */
 	void EnterCar(AHasanCharacter* NewDriver);
 
-	/** Hasan gets out on the driver's side (only when slow). */
+	/** Hasan opens the door and gets out on the driver's side (only when slow). */
 	void ExitCar();
 
 	/** Forward speed, negative when reversing. */
@@ -79,6 +95,10 @@ public:
 	// ---- Look ----
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> BodyMesh;
+
+	/** The driver's door; turns around its hinges. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> DoorMesh;
 
 	/** Moves up/down with the suspension and turns with the steering (one per wheel). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
@@ -121,6 +141,16 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> ExitAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LookStickAction;
+
+	/** How fast the right stick turns the camera (degrees per second). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+	float CameraStickSpeed = 150.f;
 
 	// ---- Tuning: body ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Body")
@@ -175,9 +205,13 @@ public:
 	float RollingResistance = 0.25f;
 
 	// ---- Getting in and out ----
-	/** How far to the left of the car Hasan appears when he gets out (cm). */
+	/** Where Hasan stands to open the door, measured from the middle of the car (cm: forward, right). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
-	float ExitSideOffset = 170.f;
+	FVector2D DoorStandOffset = FVector2D(-74.f, -134.f);
+
+	/** How wide the door opens (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
+	float DoorOpenAngle = 66.f;
 
 	/** Hasan only gets out below this speed (no stunt exits yet). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
@@ -194,11 +228,38 @@ private:
 	void Throttle(const FInputActionValue& Value);
 	void Brake(const FInputActionValue& Value);
 	void Steer(const FInputActionValue& Value);
+	void LookMouse(const FInputActionValue& Value);
+	void LookStick(const FInputActionValue& Value);
+	void TurnCamera(float YawDegrees, float PitchDegrees);
+	void UpdateCamera(float DeltaSeconds);
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();
 
 	void UpdatePhysics(float DeltaSeconds);
+
+	// ---- Getting in and out, step by step ----
+	void StartDoorAction(EDoorAction NewAction);
+	void UpdateDoorAction(float DeltaSeconds);
+	void PlaceDriver(const FVector2D& Position, float Height, float Yaw);
+	void SetDoorAngle(float Degrees);
+	/** Lets the player control another pawn, with a smooth camera move. */
+	static void SwitchPlayer(AController* Player, APawn* NewPawn);
+	/** Gives Hasan back to the player, standing next to the car. */
+	void ReleaseDriver();
+	bool CanDrive() const { return Driver != nullptr && DoorAction == EDoorAction::None; }
+
+	/** A parked car stands like a rock until somebody drives it, so nobody can shove it around. */
+	void UpdateParking(float DeltaSeconds);
+
+	EDoorAction DoorAction = EDoorAction::None;
+	float DoorTime = 0.f;
+	/** The way round the car to the door (car space) and how far along he is. */
+	TArray<FVector2D> WalkPath;
+	int32 WalkIndex = 0;
+	FVector2D WalkPosition = FVector2D(0.f, 0.f);
+	float WalkYaw = 0.f;
+	float StillTime = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;
@@ -213,6 +274,10 @@ private:
 	float BrakeInput = 0.f;
 	float SteerInput = 0.f;
 	bool bHandbrake = true;
+
+	float CameraYaw = 0.f;
+	float CameraPitch = 0.f;
+	float LastLookTime = -100.f;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

@@ -7,6 +7,7 @@
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/CarBody.inl"
+#include "ModelData/CarDoor.inl"
 #include "ModelData/CarWheel.inl"
 
 namespace AutoModels
@@ -14,6 +15,11 @@ namespace AutoModels
 	const FAutoModel& CarBody()
 	{
 		return AutoData_CarBody::Model;
+	}
+
+	const FAutoModel& CarDoor()
+	{
+		return AutoData_CarDoor::Model;
 	}
 
 	const FAutoModel& CarWheel()

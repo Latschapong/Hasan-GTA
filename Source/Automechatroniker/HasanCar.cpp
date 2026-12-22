@@ -46,6 +46,11 @@ AHasanCar::AHasanCar()
 	BodyMesh->SetupAttachment(Chassis);
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	DoorMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("DoorMesh"));
+	DoorMesh->SetupAttachment(Chassis);
+	DoorMesh->SetRelativeLocation(HasanCarShape::DoorHinge);
+	DoorMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
 	WheelMounts.Append(HasanCarShape::WheelMounts, 4);
 
@@ -95,6 +100,8 @@ void AHasanCar::BeginPlay()
 	// Build the model and paint it
 	AutoModels::Build(BodyMesh, AutoModels::CarBody());
 	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
+	AutoModels::Build(DoorMesh, AutoModels::CarDoor());
+	AutoModels::Paint(DoorMesh, AutoModels::CarDoor().PaintSection, BodyColor);
 	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
 		AutoModels::Build(Wheel, AutoModels::CarWheel());
@@ -104,7 +111,7 @@ void AHasanCar::BeginPlay()
 float AHasanCar::GetSpeedKmh() const
 {
 	// Unreal measures in cm per second. 1 cm/s = 0.036 km/h
-	const FVector Velocity = Chassis ? Chassis->GetPhysicsLinearVelocity() : FVector::ZeroVector;
+	const FVector Velocity = Chassis && Chassis->IsSimulatingPhysics() ? Chassis->GetPhysicsLinearVelocity() : FVector::ZeroVector;
 	return FVector::DotProduct(Velocity, GetActorForwardVector()) * 0.036f;
 }
 
@@ -112,7 +119,10 @@ void AHasanCar::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdateParking(DeltaSeconds);
 	UpdatePhysics(DeltaSeconds);
+	UpdateDoorAction(DeltaSeconds);
+	UpdateCamera(DeltaSeconds);
 
 	if (Driver && Driver->Body)
 	{
@@ -150,7 +160,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float SpeedRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) / MaxSpeed, 0.f, 1.f);
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
-	const bool bParked = (Driver == nullptr);
+	const bool bParked = !CanDrive();
 	const float ThrottleNow = bParked ? 0.f : ThrottleInput;
 	const float BrakeNow = bParked ? 0.f : BrakeInput;
 
@@ -294,6 +304,8 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(BrakeAction, TEXT("IA_Brake_Code"), EInputActionValueType::Axis1D);
 	MakeAction(SteeringAction, TEXT("IA_Steering_Code"), EInputActionValueType::Axis1D);
 	MakeAction(HandbrakeAction, TEXT("IA_Handbrake_Code"), EInputActionValueType::Boolean);
+	MakeAction(LookAction, TEXT("IA_CarLook_Code"), EInputActionValueType::Axis2D);
+	MakeAction(LookStickAction, TEXT("IA_CarLookStick_Code"), EInputActionValueType::Axis2D);
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Car_Code"));
@@ -315,9 +327,13 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(SteeringAction, EKeys::Right);
 	Context->MapKey(SteeringAction, EKeys::Gamepad_LeftX).Modifiers.Add(NewObject<UInputModifierDeadZone>(Context));
 
-	// Handbrake: Space / B (Xbox) / Circle (PlayStation)
+	// Handbrake: Space / RB (Xbox) / R1 (PlayStation), like in GTA
 	Context->MapKey(HandbrakeAction, EKeys::SpaceBar);
-	Context->MapKey(HandbrakeAction, EKeys::Gamepad_FaceButton_Right);
+	Context->MapKey(HandbrakeAction, EKeys::Gamepad_RightShoulder);
+
+	// Look around: mouse / right stick
+	Context->MapKey(LookAction, EKeys::Mouse2D);
+	Context->MapKey(LookStickAction, EKeys::Gamepad_Right2D).Modifiers.Add(NewObject<UInputModifierDeadZone>(Context));
 
 	// Get out: F / Y (Xbox) / Triangle (PlayStation), same key as getting in
 	Context->MapKey(ExitAction, EKeys::F);
@@ -393,6 +409,14 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 		Input->BindAction(HandbrakeAction, ETriggerEvent::Started, this, &AHasanCar::HandbrakeOn);
 		Input->BindAction(HandbrakeAction, ETriggerEvent::Completed, this, &AHasanCar::HandbrakeOff);
 	}
+	if (LookAction)
+	{
+		Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AHasanCar::LookMouse);
+	}
+	if (LookStickAction)
+	{
+		Input->BindAction(LookStickAction, ETriggerEvent::Triggered, this, &AHasanCar::LookStick);
+	}
 	if (ExitAction)
 	{
 		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AHasanCar::ExitCar);
@@ -414,6 +438,47 @@ void AHasanCar::Steer(const FInputActionValue& Value)
 	SteerInput = FMath::Clamp(Value.Get<float>(), -1.f, 1.f);
 }
 
+void AHasanCar::LookMouse(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	TurnCamera(static_cast<float>(Axis.X) * 2.5f, static_cast<float>(Axis.Y) * 2.5f);
+}
+
+void AHasanCar::LookStick(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	const float DegreesNow = CameraStickSpeed * GetWorld()->GetDeltaSeconds();
+	TurnCamera(static_cast<float>(Axis.X) * DegreesNow, static_cast<float>(Axis.Y) * DegreesNow);
+}
+
+void AHasanCar::TurnCamera(float YawDegrees, float PitchDegrees)
+{
+	CameraYaw = FMath::Fmod(CameraYaw + YawDegrees, 360.f);
+	CameraPitch = FMath::Clamp(CameraPitch + PitchDegrees, -35.f, 12.f);
+	LastLookTime = GetWorld()->GetTimeSeconds();
+}
+
+void AHasanCar::UpdateCamera(float DeltaSeconds)
+{
+	// Nobody touches the camera and the car is moving: swing back behind it
+	const bool bLookingAround = GetWorld()->GetTimeSeconds() - LastLookTime < 1.5f;
+	if (!bLookingAround && FMath::Abs(GetSpeedKmh()) > 8.f)
+	{
+		// The short way round
+		if (CameraYaw > 180.f)
+		{
+			CameraYaw -= 360.f;
+		}
+		else if (CameraYaw < -180.f)
+		{
+			CameraYaw += 360.f;
+		}
+		CameraYaw = FMath::FInterpTo(CameraYaw, 0.f, DeltaSeconds, 3.f);
+		CameraPitch = FMath::FInterpTo(CameraPitch, 0.f, DeltaSeconds, 3.f);
+	}
+	ChaseArm->SetRelativeRotation(FRotator(-8.f + CameraPitch, CameraYaw, 0.f));
+}
+
 void AHasanCar::HandbrakeOn()
 {
 	bHandbrake = true;
@@ -421,7 +486,7 @@ void AHasanCar::HandbrakeOn()
 
 void AHasanCar::HandbrakeOff()
 {
-	bHandbrake = false;
+	bHandbrake = !CanDrive();
 }
 
 void AHasanCar::ClearInputs()
@@ -429,48 +494,80 @@ void AHasanCar::ClearInputs()
 	ThrottleInput = 0.f;
 	BrakeInput = 0.f;
 	SteerInput = 0.f;
+	CameraYaw = 0.f;
+	CameraPitch = 0.f;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Getting in and out
 // ---------------------------------------------------------------------------------------------
 
+namespace
+{
+	/** Seconds per step */
+	constexpr float OpenOutsideTime = 0.65f;
+	constexpr float SitDownTime = 0.95f;
+	constexpr float CloseInsideTime = 0.5f;
+	constexpr float OpenInsideTime = 0.45f;
+	constexpr float StandUpTime = 0.9f;
+	constexpr float CloseOutsideTime = 0.55f;
+	constexpr float WalkToDoorSpeed = 330.f;
+
+	/** Height of Hasan's middle when he stands next to the car, measured from the middle of the car */
+	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
+
+	/** Soft start and stop */
+	float Ease(float X)
+	{
+		const float T = FMath::Clamp(X, 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	}
+}
+
 void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 {
-	if (!NewDriver || Driver)
-	{
-		return;
-	}
-
-	AController* PlayerController = NewDriver->GetController();
-	if (!PlayerController)
+	if (!NewDriver || Driver || !NewDriver->GetController())
 	{
 		return;
 	}
 
 	Driver = NewDriver;
-
-	// Hasan sits behind the wheel and rides along (you see him through the open window)
 	Driver->GetCharacterMovement()->StopMovementImmediately();
 	Driver->GetCharacterMovement()->DisableMovement();
 	Driver->SetActorEnableCollision(false);
-	Driver->AttachToActor(this, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-	Driver->SetActorRelativeLocation(SeatOffset);
-	if (Driver->Body)
-	{
-		Driver->Body->SetDriving(true);
-	}
-
+	Driver->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
 	ClearInputs();
-	bHandbrake = false;
-	PlayerController->Possess(this);
+	bHandbrake = true;
 
-	UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
+	// ---- Find the way to the door. In car space: +X forward, +Y right, the door is on the left ----
+	const FVector Local = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
+	WalkPosition = FVector2D(Local.X, Local.Y);
+	WalkYaw = static_cast<float>(FRotator::NormalizeAxis(Driver->GetActorRotation().Yaw - GetActorRotation().Yaw));
+
+	WalkPath.Reset();
+	const double Beside = DoorStandOffset.Y;  // left side of the car
+	if (WalkPosition.Y > Beside + 25.0)
+	{
+		// Not on the door's side yet: go round the nearer end
+		const double EndX = WalkPosition.X > 0.0 ? 262.0 : -268.0;
+		if (WalkPosition.Y > 0.0 && FMath::Abs(WalkPosition.X) < 215.0)
+		{
+			WalkPath.Add(FVector2D(EndX, 140.0));
+		}
+		if (FMath::Abs(WalkPosition.X) > 150.0 || WalkPosition.Y > 0.0)
+		{
+			WalkPath.Add(FVector2D(EndX, Beside));
+		}
+	}
+	WalkPath.Add(DoorStandOffset);
+	WalkIndex = 0;
+
+	StartDoorAction(EDoorAction::WalkToDoor);
 }
 
 void AHasanCar::ExitCar()
 {
-	if (!Driver || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!CanDrive() || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}
@@ -479,34 +576,276 @@ void AHasanCar::ExitCar()
 		return; // too fast, no stunts yet
 	}
 
-	AController* PlayerController = GetController();
-	if (!PlayerController)
+	// Park the car
+	ClearInputs();
+	bHandbrake = true;
+	StartDoorAction(EDoorAction::OpenFromInside);
+}
+
+void AHasanCar::StartDoorAction(EDoorAction NewAction)
+{
+	DoorAction = NewAction;
+	DoorTime = 0.f;
+	if (!Driver)
 	{
 		return;
 	}
 
-	// Park the car
-	ClearInputs();
-	bHandbrake = true;
+	AController* Player = nullptr;
+	switch (NewAction)
+	{
+	case EDoorAction::SitDown:
+		// From here on the player steers the car
+		Player = Driver->GetController();
+		if (Player)
+		{
+			SwitchPlayer(Player, this);
+		}
+		break;
 
-	// Put Hasan next to the driver's door (left side, Swiss traffic)
+	case EDoorAction::StandUp:
+		// The view goes back to Hasan and looks the way the car faces
+		Player = GetController();
+		if (Player)
+		{
+			Player->SetControlRotation(FRotator(-10.f, GetActorRotation().Yaw, 0.f));
+			SwitchPlayer(Player, Driver);
+			Driver->GetCharacterMovement()->DisableMovement();
+		}
+		break;
+
+	case EDoorAction::None:
+		SetDoorAngle(0.f);
+		if (Driver->Body)
+		{
+			Driver->Body->SetReach(0.f);
+		}
+		break;
+
+	default:
+		break;
+	}
+}
+
+void AHasanCar::UpdateDoorAction(float DeltaSeconds)
+{
+	if (DoorAction == EDoorAction::None || !Driver || !Driver->Body)
+	{
+		return;
+	}
+
+	DoorTime += DeltaSeconds;
+	UHasanBodyComponent* Body = Driver->Body;
+	const FVector2D Seat(SeatOffset.X, SeatOffset.Y);
+	// On the way in he passes the open door just beside the seat
+	const FVector2D Sill(-26.0, -98.0);
+
+	// Halfway = 0.5: beside the seat with one leg in. 0 = standing, 1 = sitting
+	auto PlaceBetween = [this, Body, &Seat, &Sill](float Progress)
+	{
+		const float First = Ease(Progress * 2.f);
+		const float Second = Ease(Progress * 2.f - 1.f);
+		const FVector2D Position = FMath::Lerp(FMath::Lerp(DoorStandOffset, Sill, First), Seat, Second);
+		PlaceDriver(Position, FMath::Lerp(StandHeight, static_cast<float>(SeatOffset.Z), Second), FMath::Lerp(90.f, 12.f, First) * (1.f - Second));
+		Body->SetSeated(0.5f * First + 0.5f * Second);
+	};
+
+	switch (DoorAction)
+	{
+	case EDoorAction::WalkToDoor:
+	{
+		double StepLeft = WalkToDoorSpeed * DeltaSeconds;
+		while (WalkIndex < WalkPath.Num() && StepLeft > 0.0)
+		{
+			const FVector2D ToTarget = WalkPath[WalkIndex] - WalkPosition;
+			const double Distance = ToTarget.Size();
+			if (Distance <= StepLeft)
+			{
+				WalkPosition = WalkPath[WalkIndex];
+				StepLeft -= Distance;
+				++WalkIndex;
+			}
+			else
+			{
+				WalkPosition += ToTarget * (StepLeft / Distance);
+				StepLeft = 0.0;
+				const float WantedYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToTarget.Y, ToTarget.X)));
+				WalkYaw += static_cast<float>(FRotator::NormalizeAxis(WantedYaw - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 12.f);
+			}
+		}
+		PlaceDriver(WalkPosition, StandHeight, WalkYaw);
+		Body->SetScriptedSpeed(WalkToDoorSpeed);
+		if (WalkIndex >= WalkPath.Num())
+		{
+			Body->SetScriptedSpeed(0.f);
+			StartDoorAction(EDoorAction::OpenFromOutside);
+		}
+		break;
+	}
+
+	case EDoorAction::OpenFromOutside:
+	{
+		const float Progress = DoorTime / OpenOutsideTime;
+		// Turns to the door, grabs the handle, pulls
+		WalkYaw += static_cast<float>(FRotator::NormalizeAxis(90.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
+		PlaceDriver(DoorStandOffset, StandHeight, WalkYaw);
+		Body->SetReach(Ease(Progress * 3.f));
+		SetDoorAngle(DoorOpenAngle * Ease(Progress * 1.5f - 0.5f));
+		if (Progress >= 1.f)
+		{
+			StartDoorAction(EDoorAction::SitDown);
+		}
+		break;
+	}
+
+	case EDoorAction::SitDown:
+	{
+		const float Progress = DoorTime / SitDownTime;
+		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f));
+		Body->SetReach(1.f - Ease(Progress * 2.f));
+		if (Progress >= 1.f)
+		{
+			StartDoorAction(EDoorAction::CloseFromInside);
+		}
+		break;
+	}
+
+	case EDoorAction::CloseFromInside:
+	{
+		const float Progress = DoorTime / CloseInsideTime;
+		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
+		SetDoorAngle(DoorOpenAngle * (1.f - Ease(Progress * 1.4f - 0.4f)));
+		if (Progress >= 1.f)
+		{
+			bHandbrake = false;
+			StartDoorAction(EDoorAction::None);
+			UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
+		}
+		break;
+	}
+
+	case EDoorAction::OpenFromInside:
+	{
+		const float Progress = DoorTime / OpenInsideTime;
+		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
+		SetDoorAngle(DoorOpenAngle * Ease(Progress));
+		// Wait until the car stands still
+		if (Progress >= 1.f && FMath::Abs(GetSpeedKmh()) < 2.f)
+		{
+			StartDoorAction(EDoorAction::StandUp);
+		}
+		break;
+	}
+
+	case EDoorAction::StandUp:
+	{
+		const float Progress = DoorTime / StandUpTime;
+		PlaceBetween(1.f - FMath::Clamp(Progress, 0.f, 1.f));
+		if (Progress >= 1.f)
+		{
+			WalkYaw = 90.f;
+			StartDoorAction(EDoorAction::CloseFromOutside);
+		}
+		break;
+	}
+
+	case EDoorAction::CloseFromOutside:
+	{
+		const float Progress = DoorTime / CloseOutsideTime;
+		PlaceDriver(DoorStandOffset, StandHeight, 90.f);
+		Body->SetReach(FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
+		SetDoorAngle(DoorOpenAngle * (1.f - Ease(Progress * 1.3f)));
+		if (Progress >= 1.f)
+		{
+			ReleaseDriver();
+		}
+		break;
+	}
+
+	default:
+		break;
+	}
+}
+
+void AHasanCar::PlaceDriver(const FVector2D& Position, float Height, float Yaw)
+{
+	Driver->SetActorRelativeLocation(FVector(Position.X, Position.Y, Height));
+	Driver->SetActorRelativeRotation(FRotator(0.f, Yaw, 0.f));
+}
+
+void AHasanCar::SetDoorAngle(float Degrees)
+{
+	// The door hangs on its front edge: turning to the right (+yaw) swings its back edge out to the left
+	DoorMesh->SetRelativeRotation(FRotator(0.f, Degrees, 0.f));
+}
+
+void AHasanCar::SwitchPlayer(AController* Player, APawn* NewPawn)
+{
+	APlayerController* PC = Cast<APlayerController>(Player);
+	if (!PC)
+	{
+		Player->Possess(NewPawn);
+		return;
+	}
+
+	// Glide from one camera to the other instead of jumping
+	PC->bAutoManageActiveCameraTarget = false;
+	PC->Possess(NewPawn);
+	PC->SetViewTargetWithBlend(NewPawn, 0.8f, VTBlend_Cubic);
+}
+
+void AHasanCar::ReleaseDriver()
+{
 	AHasanCharacter* OldDriver = Driver;
+	StartDoorAction(EDoorAction::None);
 	Driver = nullptr;
 
 	OldDriver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	const FVector ExitLocation = GetActorLocation() - GetActorRightVector() * ExitSideOffset + FVector(0.f, 0.f, 80.f);
-	const FRotator ExitRotation(0.f, GetActorRotation().Yaw, 0.f);
-	OldDriver->SetActorLocationAndRotation(ExitLocation, ExitRotation, false, nullptr, ETeleportType::TeleportPhysics);
+	FVector Location = OldDriver->GetActorLocation();
+
+	// A wall right next to the door? Then he climbs out on the other side
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarExit), /*bTraceComplex*/ false, this);
+	TraceParams.AddIgnoredActor(OldDriver);
+	FHitResult Hit;
+	const FVector Inside = GetActorLocation() + FVector(0.f, 0.f, 40.f);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Inside, Location + (Location - Inside).GetSafeNormal2D() * 45.f, ECC_Visibility, TraceParams))
+	{
+		Location = GetActorLocation() + GetActorRightVector() * 140.f + FVector(0.f, 0.f, StandHeight + 5.f);
+	}
+
+	OldDriver->SetActorLocationAndRotation(Location + FVector(0.f, 0.f, 3.f), FRotator(0.f, OldDriver->GetActorRotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
 	if (OldDriver->Body)
 	{
-		OldDriver->Body->SetDriving(false);
+		OldDriver->Body->SetSeated(0.f);
+		OldDriver->Body->SetReach(0.f);
+		OldDriver->Body->SetScriptedSpeed(-1.f);
 	}
 	OldDriver->SetActorEnableCollision(true);
 	OldDriver->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 
-	// Camera looks the same way the car faces
-	PlayerController->SetControlRotation(FRotator(-10.f, ExitRotation.Yaw, 0.f));
-	PlayerController->Possess(OldDriver);
-
 	UE_LOG(LogAuto, Log, TEXT("Hasan got out of %s"), *GetName());
+}
+
+void AHasanCar::UpdateParking(float DeltaSeconds)
+{
+	if (CanDrive())
+	{
+		StillTime = 0.f;
+		if (!Chassis->IsSimulatingPhysics())
+		{
+			Chassis->SetSimulatePhysics(true);
+		}
+		return;
+	}
+
+	if (Chassis->IsSimulatingPhysics())
+	{
+		// Let it settle on its springs first
+		const bool bStill = Chassis->GetPhysicsLinearVelocity().Size() < 4.0;
+		StillTime = bStill ? StillTime + DeltaSeconds : 0.f;
+		if (StillTime > 0.4f)
+		{
+			Chassis->SetSimulatePhysics(false);
+		}
+	}
 }

@@ -81,6 +81,7 @@ def main():
     joints = [f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j.x, -j.y, j.z))})" for j in hasan.joints()) + " };"]
     export(hasan.build(), 100, extra=joints)
     export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
+    export(car.build_door(), 100, paint=car.PAINT)
     export(car.build_wheel(), 100)
     w = world.build()
     boxes = ["// Invisible walls: centre, size, yaw, pitch", "static const FAutoBox Boxes[] = {"]

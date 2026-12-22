@@ -42,6 +42,8 @@ AHasanCharacter::AHasanCharacter()
 	MoveComp->JumpZVelocity = JumpHeightVelocity;
 	MoveComp->AirControl = 0.25f;
 	MoveComp->BrakingDecelerationWalking = 1800.f;
+	// He is strong, but not strong enough to push cars around
+	MoveComp->bEnablePhysicsInteraction = false;
 
 	// Camera a bit far back and high, like San Andreas
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -97,6 +99,7 @@ void AHasanCharacter::EnsureDefaultInput()
 
 	MakeAction(MoveAction, TEXT("IA_Move_Code"), EInputActionValueType::Axis2D);
 	MakeAction(LookAction, TEXT("IA_Look_Code"), EInputActionValueType::Axis2D);
+	MakeAction(LookStickAction, TEXT("IA_LookStick_Code"), EInputActionValueType::Axis2D);
 	MakeAction(JumpAction, TEXT("IA_Jump_Code"), EInputActionValueType::Boolean);
 	MakeAction(SprintAction, TEXT("IA_Sprint_Code"), EInputActionValueType::Boolean);
 	MakeAction(InteractAction, TEXT("IA_Interact_Code"), EInputActionValueType::Boolean);
@@ -130,18 +133,19 @@ void AHasanCharacter::EnsureDefaultInput()
 	// Look: mouse and right stick
 	Context->MapKey(LookAction, EKeys::Mouse2D).Modifiers.Add(NegateY());
 	{
-		FEnhancedActionKeyMapping& Stick = Context->MapKey(LookAction, EKeys::Gamepad_Right2D);
+		FEnhancedActionKeyMapping& Stick = Context->MapKey(LookStickAction, EKeys::Gamepad_Right2D);
 		Stick.Modifiers.Add(DeadZone());
 		Stick.Modifiers.Add(NegateY());
 	}
 
-	// Jump: Space / A (Xbox) / Cross (PlayStation)
+	// Controller buttons sit where GTA players expect them
+	// Jump: Space / X (Xbox) / Square (PlayStation)
 	Context->MapKey(JumpAction, EKeys::SpaceBar);
-	Context->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
+	Context->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Left);
 
-	// Sprint: hold Left Shift / hold left stick click
+	// Sprint: hold Left Shift / hold A (Xbox) / Cross (PlayStation)
 	Context->MapKey(SprintAction, EKeys::LeftShift);
-	Context->MapKey(SprintAction, EKeys::Gamepad_LeftThumbstick);
+	Context->MapKey(SprintAction, EKeys::Gamepad_FaceButton_Bottom);
 
 	// Interact (get into a car): F / Y (Xbox) / Triangle (PlayStation)
 	Context->MapKey(InteractAction, EKeys::F);
@@ -209,6 +213,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AHasanCharacter::Look);
 	}
+	if (LookStickAction)
+	{
+		Input->BindAction(LookStickAction, ETriggerEvent::Triggered, this, &AHasanCharacter::LookStick);
+	}
 	if (JumpAction)
 	{
 		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
@@ -248,6 +256,15 @@ void AHasanCharacter::Look(const FInputActionValue& Value)
 	const FVector2D Axis = Value.Get<FVector2D>();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
+}
+
+void AHasanCharacter::LookStick(const FInputActionValue& Value)
+{
+	// A stick stays pushed, so its speed must not depend on the frame rate (a mouse only reports movement)
+	const FVector2D Axis = Value.Get<FVector2D>();
+	const float Amount = CameraStickSpeed * GetWorld()->GetDeltaSeconds();
+	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
+	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
 }
 
 void AHasanCharacter::StartSprint()
