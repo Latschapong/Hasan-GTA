@@ -102,6 +102,10 @@ public:
 	/** Everything of the car that can be seen and hit. */
 	void GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const;
 
+	/** An explosion at Location. Dents, broken windows, a push; too much of it and the car blows up itself. */
+	void TakeBlast(const FVector& Location, float Power, double Radius);
+	bool IsWrecked() const { return bWrecked; }
+
 	/** A bullet hits one of these meshes. Point and Way in the world, Push in kg cm/s, Power: 1 breaks a window. */
 	ECarSurface TakeBullet(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Point, const FVector& Way, float Push, float Power);
 
@@ -182,6 +186,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> CameraAction;
+
+	/** G: sets off the sticky bombs, also from the driver's seat */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SetOffAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
@@ -299,6 +307,7 @@ private:
 	void UpdateCamera(float DeltaSeconds);
 	/** Nearer or further away, see UAutoPlayerSettings. */
 	void ChangeCamera();
+	void SetOffBombs();
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();
@@ -393,6 +402,20 @@ private:
 	float NextSparkTime = 0.f;
 	float NextScrapeTime = 0.f;
 	float SmokeTime = 0.f;
+
+	/** Parked cars are frozen. Let this one move for a while. */
+	void WakeUp(float Seconds);
+	void UpdateFire(float DeltaSeconds);
+	void BlowUp();
+	/** Bullets and explosions so far; 1 = that was too much */
+	float BulletHurt = 0.f;
+	float BlastHurt = 0.f;
+	/** Seconds until it blows up, negative = it does not */
+	float BlowUpIn = -1.f;
+	/** Seconds that it still burns */
+	float BurnTime = 0.f;
+	float NextFlame = 0.f;
+	bool bWrecked = false;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

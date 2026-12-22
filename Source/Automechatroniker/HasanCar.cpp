@@ -5,8 +5,10 @@
 #include "AutoModel.h"
 #include "CarDamage.h"
 #include "CrashEffects.h"
+#include "Explosive.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
+#include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
@@ -196,8 +198,116 @@ void AHasanCar::GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) c
 
 ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section, const FVector& Point, const FVector& Way, float Push, float Power)
 {
+	WakeUp(0.6f);
 	Chassis->AddImpulseAtLocation(Way * Push, Point);
+	// Some thirty bullets, and it starts to burn. Then better run
+	BulletHurt += Power / 14.f;
+	if (BulletHurt >= 1.f && !bWrecked && BlowUpIn < 0.f)
+	{
+		BlowUpIn = 5.f;
+		BurnTime = 5.f;
+	}
 	return Damage->Shoot(Mesh, Section, BodyMesh->GetComponentTransform().InverseTransformPosition(Point), Power);
+}
+
+void AHasanCar::WakeUp(float Seconds)
+{
+	AwakeUntil = FMath::Max(AwakeUntil, GetWorld()->GetTimeSeconds() + Seconds);
+	if (!Chassis->IsSimulatingPhysics())
+	{
+		Chassis->SetSimulatePhysics(true);
+	}
+}
+
+void AHasanCar::TakeBlast(const FVector& Location, float Power, double Radius)
+{
+	// The nearest place on the car
+	const FTransform& Car = Chassis->GetComponentTransform();
+	const FVector Local = Car.InverseTransformPosition(Location);
+	const FVector Half = HasanCarShape::BodyExtent;
+	const FVector Nearest(FMath::Clamp(Local.X, -Half.X, Half.X), FMath::Clamp(Local.Y, -Half.Y, Half.Y), FMath::Clamp(Local.Z, -Half.Z, Half.Z));
+	const double Strength = Power * FMath::Clamp(1.0 - (Local - Nearest).Size() / Radius, 0.0, 1.0);
+	if (Strength <= 0.02)
+	{
+		return;
+	}
+
+	WakeUp(2.f);
+	const FVector Point = Car.TransformPosition(Nearest);
+	const FVector Away = (GetActorLocation() - Location).GetSafeNormal2D();
+	Chassis->AddImpulseAtLocation((Away * 330.0 + FVector(0.0, 0.0, 280.0)) * (MassKg * Strength * Strength), FMath::Lerp(GetActorLocation(), Point, 0.35));
+
+	// Under or on top of the car there is no side: then it is the nearest one
+	FVector Inwards(-Nearest.X / Half.X, -Nearest.Y / Half.Y, 0.0);
+	Inwards = FMath::Abs(Inwards.X) > FMath::Abs(Inwards.Y) ? FVector(FMath::Sign(Inwards.X), 0.0, 0.0) : FVector(0.0, Inwards.Y < 0.0 ? -1.0 : 1.0, 0.0);
+	const FVector Side(Inwards.X != 0.0 ? -Inwards.X * Half.X : Nearest.X, Inwards.Y != 0.0 ? -Inwards.Y * Half.Y : Nearest.Y, FMath::Clamp(Nearest.Z, -20.0, 20.0));
+	Damage->Crash(Side, Inwards, 75.f, static_cast<float>(1900.0 * Strength));
+
+	BlastHurt += static_cast<float>(Strength);
+	if (BlastHurt > 0.72f && !bWrecked && (BlowUpIn < 0.f || BlowUpIn > 0.6f))
+	{
+		BlowUpIn = FMath::FRandRange(0.12f, 0.5f);
+	}
+}
+
+void AHasanCar::UpdateFire(float DeltaSeconds)
+{
+	if (BlowUpIn >= 0.f)
+	{
+		BlowUpIn -= DeltaSeconds;
+		if (BlowUpIn < 0.f)
+		{
+			if (Driver && !CanDrive())
+			{
+				BlowUpIn = 0.1f; // he is just climbing in or out: a moment of luck
+			}
+			else
+			{
+				BlowUp();
+			}
+		}
+	}
+	if (BurnTime <= 0.f)
+	{
+		return;
+	}
+	BurnTime -= DeltaSeconds;
+	NextFlame -= DeltaSeconds;
+	if (NextFlame > 0.f)
+	{
+		return;
+	}
+	NextFlame = bWrecked ? 0.05f : 0.08f;
+	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+	{
+		// First only the engine, later the seats too
+		const bool bInside = bWrecked && FMath::FRandRange(0.f, 1.f) < 0.6f;
+		const FVector Place = bInside ? FVector(FMath::FRandRange(-110.0, 20.0), FMath::FRandRange(-45.0, 45.0), 25.0) : FVector(FMath::FRandRange(95.0, 170.0), FMath::FRandRange(-45.0, 45.0), 12.0);
+		Effects->AddFlame(Chassis->GetComponentTransform().TransformPosition(Place), GetVelocity(), (bWrecked ? 30.f : 20.f) * FMath::Clamp(BurnTime, 0.4f, 1.f));
+	}
+}
+
+void AHasanCar::BlowUp()
+{
+	bWrecked = true;
+	BlowUpIn = -1.f;
+	BurnTime = 11.f;
+	AHasanCharacter* Victim = Driver;
+	if (Victim)
+	{
+		BailOut();
+	}
+	bHandbrake = true;
+	bRollingOn = false;
+
+	WakeUp(3.f);
+	SetBodyColor(FLinearColor(0.012f, 0.011f, 0.01f)); // burnt
+	Damage->Wreck();
+	const FVector Here = GetActorLocation();
+	Chassis->AddImpulseAtLocation(FVector(0.0, 0.0, 400.0 * MassKg), Here + GetActorForwardVector() * FMath::FRandRange(-45.0, 45.0) + GetActorRightVector() * FMath::FRandRange(-25.0, 25.0));
+	AExplosive::Explode(GetWorld(), Here, 0.9f, this);
+
+	UE_LOG(LogAuto, Log, TEXT("%s blew up"), *GetName());
 }
 
 float AHasanCar::GetSpeedKmh() const
@@ -213,6 +323,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 
 	HandleCrashes(DeltaSeconds);
 	Damage->Swing(DeltaSeconds, GetVelocity());
+	UpdateFire(DeltaSeconds);
 	UpdateParking(DeltaSeconds);
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
@@ -694,6 +805,7 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(LookStickAction, TEXT("IA_CarLookStick_Code"), EInputActionValueType::Axis2D);
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
 	MakeAction(CameraAction, TEXT("IA_CarCamera_Code"), EInputActionValueType::Boolean);
+	MakeAction(SetOffAction, TEXT("IA_CarSetOff_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Car_Code"));
 
@@ -729,6 +841,8 @@ void AHasanCar::EnsureDefaultInput()
 	// Camera distance: V / View button (Xbox) / Share (PlayStation), like in GTA
 	Context->MapKey(CameraAction, EKeys::V);
 	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
+	Context->MapKey(SetOffAction, EKeys::G);
+	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
 
 	CarMappingContext = Context;
 }
@@ -812,6 +926,10 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	{
 		Input->BindAction(ExitAction, ETriggerEvent::Started, this, &AHasanCar::ExitCar);
 	}
+	if (SetOffAction)
+	{
+		Input->BindAction(SetOffAction, ETriggerEvent::Started, this, &AHasanCar::SetOffBombs);
+	}
 	if (CameraAction)
 	{
 		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCar::ChangeCamera);
@@ -854,6 +972,14 @@ void AHasanCar::TurnCamera(float YawDegrees, float PitchDegrees)
 	CurveLookSpeed = 0.f;
 	CameraPitch = FMath::Clamp(CameraPitch + PitchDegrees, -35.f, 12.f);
 	LastLookTime = GetWorld()->GetTimeSeconds();
+}
+
+void AHasanCar::SetOffBombs()
+{
+	if (Driver && Driver->Weapons)
+	{
+		Driver->Weapons->SetOffBombs();
+	}
 }
 
 void AHasanCar::ChangeCamera()
@@ -1007,7 +1133,7 @@ namespace
 
 void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 {
-	if (!NewDriver || Driver || !NewDriver->GetController())
+	if (!NewDriver || Driver || bWrecked || !NewDriver->GetController())
 	{
 		return;
 	}
@@ -1414,7 +1540,8 @@ void AHasanCar::BailOut()
 	AHasanCharacter* Jumper = Driver;
 	AController* Player = GetController();
 	const FVector CarVelocity = Chassis->GetPhysicsLinearVelocity();
-	const float ViewPitch = CarCameraPitch + CameraPitch;
+	const FVector ViewPlace = ChaseCamera->GetComponentLocation();
+	const FRotator View = ChaseCamera->GetComponentRotation();
 
 	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
 	ReleaseDriver();
@@ -1428,9 +1555,9 @@ void AHasanCar::BailOut()
 	if (Player)
 	{
 		Player->Possess(Jumper);
-		Player->SetControlRotation(FRotator(ViewPitch, GetActorRotation().Yaw + CameraYaw + CurveLook, 0.f));
+		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
 	}
-	Jumper->StartCameraFrom(CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
+	Jumper->StartCameraFrom(ViewPlace, Jump, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
 	Jumper->Tumble(Jump);
 
 	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt32(CarVelocity.Size() * 0.036));

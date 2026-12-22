@@ -27,6 +27,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Demo")
 	TObjectPtr<UProceduralMeshComponent> StreetMesh;
 
+	/** Everything of the street that can be seen (and hit by bullets) */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UProceduralMeshComponent>> Models;
+
 	/** Warm, slightly hazy San Andreas colours */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Demo")
 	TObjectPtr<UPostProcessComponent> ColorGrading;

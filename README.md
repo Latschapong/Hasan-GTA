@@ -28,17 +28,22 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Get into car | F | Y / Triangle |
 | Camera distance | V | View / Share |
 
-### Guns
+### Weapons
 
-Hasan carries a pistol, an SMG, a shotgun and an assault rifle. Spare ammunition never runs out for now.
+Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbangs, sticky bombs and an RPG. Spare ammunition never runs out for now.
 
 | Action | Keyboard / mouse | Xbox |
 |---|---|---|
 | Aim | Right mouse button | LT |
-| Shoot | Left mouse button | RT |
+| Shoot / throw | Left mouse button | RT |
 | Reload | R | B |
-| Next / previous gun | Mouse wheel | D-pad right / left |
+| Next / previous weapon | Mouse wheel | D-pad right / left |
 | Empty hands, pistol, SMG, shotgun, rifle | 1, 2, 3, 4, 5 | |
+| Grenade, flashbang, sticky bomb, RPG | 6, 7, 8, 9 | |
+| Set off the sticky bombs (on foot or in the car) | G | D-pad down |
+
+Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
+too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).
 
 ## Controls (driving)
 
@@ -59,7 +64,7 @@ Hasan gets in through the nearer door. From the passenger side he slides across 
 
 The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed. Crashes fold the metal where it was hit,
 scratch the paint, break lamps and windows, bend the bonnet open, tear bumpers off (`ALoosePart`) and make a badly hurt engine smoke
-(`UCarDamageComponent`, `ACrashEffects`). The car always stays drivable.
+(`UCarDamageComponent`, `ACrashEffects`). After a crash the car always stays drivable; only explosions and guns wreck it.
 
 ## The demo
 

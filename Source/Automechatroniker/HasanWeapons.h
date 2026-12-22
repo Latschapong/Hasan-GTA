@@ -29,7 +29,7 @@ struct FBulletHit
 };
 
 /**
- * Hasan's guns: pistol, SMG, shotgun and assault rifle. He carries all of them, with spare ammunition that never runs out.
+ * Hasan's weapons: pistol, SMG, shotgun, assault rifle, grenades, flashbangs, sticky bombs and a rocket launcher. He carries all of them, with spare ammunition that never runs out.
  * This component decides what the gun does; how he holds it is up to UHasanBodyComponent.
  */
 UCLASS()
@@ -45,10 +45,12 @@ public:
 	// ---- What the player wants ----
 	void SetAiming(bool bNewAiming) { bAimWanted = bNewAiming; }
 	void SetTrigger(bool bPressed);
-	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle */
+	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher */
 	void Select(int32 NewSlot);
 	void SelectNext(int32 Step);
 	void Reload();
+	/** The button for the sticky bombs. */
+	void SetOffBombs();
 	/** Both hands are needed: the gun goes away at once and comes back by itself. */
 	void PutAwayFor(float Seconds) { AwayTime = FMath::Max(AwayTime, Seconds); }
 
@@ -69,7 +71,17 @@ public:
 	int32 GetMagazine() const;
 	const TCHAR* GetGunName() const;
 
-	static constexpr int32 NumSlots = 5;
+	/** Things you throw have no magazine */
+	bool HasMagazine() const;
+	bool IsSticky() const;
+
+	static constexpr int32 NumSlots = 9;
+
+	/** First thing on the way from Start to End, exactly as it looks: cars and the street by their triangles. Ignored: may be null. */
+	static FBulletHit Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored);
+
+	/** A sound somewhere in the world, quieter when it is far from Hasan. */
+	static void PlayAt(UWorld* World, EGunSound Sound, const FVector& Location);
 
 protected:
 	virtual void BeginPlay() override;
@@ -82,12 +94,13 @@ private:
 	void MoveParts();
 	void Fire();
 	void FireBullet(const FVector& Muzzle, const FVector& Way, float Range, bool bTracer);
-	FBulletHit Trace(const FVector& Start, const FVector& End) const;
+	void Throw();
+	void FireRocket(const FVector& Muzzle, const FVector& Way);
 	/** Marks, sparks, dust, broken windows. Returns true if the bullet flies on (glass). */
 	bool React(const FBulletHit& Hit, const FVector& Way);
 	/** The point in the middle of the screen */
 	FBulletHit FindAim(FVector& OutEye, FVector& OutWay) const;
-	void Play(EGunSound Sound);
+	void Play(EGunSound Sound, float Volume = 1.f);
 	void PrepareVoices();
 
 	UPROPERTY(Transient)
@@ -134,6 +147,9 @@ private:
 	float SinceShot = 10.f;
 	float ReloadTime = 0.f;
 	float ReloadPose = 0.f;
+	/** Seconds since he started to throw, negative = he does not */
+	float ThrowTime = -1.f;
+	bool bThrown = false;
 	/** Shooting fast makes it less precise (degrees) */
 	float Bloom = 0.f;
 	float KickBack = 0.f;

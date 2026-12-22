@@ -9,6 +9,7 @@ from lowpoly import Model, tube_ring
 METAL, DARK, PLASTIC, WOOD, STEEL = "#33363b", "#141517", "#222327", "#6d4427", "#7d8187"
 SLIDE, PUMP, MAGAZINE = "#474b52", "#6e4528", "#2a2b30"
 RED = "#b3261e"
+OLIVE, ROCKET, YELLOW = "#4b5232", "#56603a", "#c9a227"
 
 
 def barrel(m, x0, x1, z, r, color=METAL, hole=True, y=0.0, n=14):
@@ -111,15 +112,95 @@ def rifle():
     # curved magazine
     pts = [(9.4, 3.4), (10.2, -3.2), (11.8, -9.4), (14.0, -14.6)]
     for a, b in zip(pts, pts[1:]):
-        m.rbeam((a[0], 0, a[1]), (b[0], 0, b[1]), 2.3, 5.4, MAGAZINE, up=(1, 0, 0), n=10)
+        d = ((b[0] - a[0]) * .09, (b[1] - a[1]) * .09)
+        m.rbeam((a[0] - d[0], 0, a[1] - d[1]), (b[0] + d[0], 0, b[1] + d[1]), 2.3, 5.4, MAGAZINE, up=(1, 0, 0), n=10)
     m.rbeam((-7, 0, 6.4), (-26, 0, 5.2), 3.0, 3.6, PLASTIC, end=(3.2, 4.2), n=12)
     m.rbeam((-14, 0, 3.6), (-26, 0, .2), 2.6, 2.8, PLASTIC, end=(3.0, 4.2), n=12)
     m.rbox((-27, 0, 2.4), (2.2, 3.6, 11.4), DARK, .9)
     return m
 
 
+def turned(m, axis, middle, profile, color, n=16):
+    """A turned part: profile = (along, radius) along x or z."""
+    d = (1, 0, 0) if axis == "x" else (0, 0, 1)
+    x, y, z = middle
+    m.loft([tube_ring((x + a * d[0], y, z + a * d[2]), d, r, r, n, ref=(0, 1, 0)) for a, r in profile], color, smooth=True)
+
+
+def lever(m, top):
+    m.rbeam((1.2, 0, top), (3.1, 0, top - .6), 1.0, .4, STEEL, up=(0, 0, 1), n=6)
+    m.rbeam((3.1, 0, top - .6), (3.7, 0, top - 6.4), 1.0, .4, STEEL, up=(1, 0, 0), n=6)
+    m.loft([tube_ring((-1.6, 0, top - .6 + d), (0, 1, 0), 1.0, 1.0, 10) for d in (0, .01)], STEEL)
+
+
+def grenade():
+    m = Model("Grenade")
+    turned(m, "z", (0, 0, 0), [(-4.0, 1.2), (-3.4, 2.4), (-1.9, 3.1), (0, 3.3), (1.9, 3.1), (3.2, 2.3), (3.9, 1.4)], OLIVE)
+    turned(m, "z", (0, 0, 0), [(1.55, 3.27), (2.05, 3.1)], YELLOW)
+    turned(m, "z", (0, 0, 0), [(3.7, 1.35), (5.6, 1.2), (5.9, .8)], METAL, 12)
+    lever(m, 6.0)
+    return m
+
+
+def flashbang():
+    m = Model("Flashbang")
+    turned(m, "z", (0, 0, 0), [(-6.2, 1.9), (-5.9, 2.3), (5.0, 2.3), (5.3, 1.9)], "#8b9094")
+    for z in (-4.6, 3.6):
+        turned(m, "z", (0, 0, 0), [(z, 2.5), (z + .9, 2.5)], METAL)
+    turned(m, "z", (0, 0, 0), [(-1.2, 2.36), (.6, 2.36)], "#3f7fae")
+    turned(m, "z", (0, 0, 0), [(5.2, 1.3), (7.0, 1.1), (7.3, .7)], METAL, 12)
+    lever(m, 7.4)
+    return m
+
+
+def sticky():
+    """Lies flat: +Z is the side away from the wall it sticks to."""
+    m = Model("StickyBomb")
+    for y in (-3.0, 0, 3.0):
+        m.rbox((0, y, 0), (15, 2.8, 4.2), "#a8503a", .6)
+    for x in (-4.6, 4.6):
+        m.rbox((x, 0, 0), (1.5, 9.4, 4.6), DARK, .2)
+    m.rbox((0, 0, 2.9), (5.6, 5.0, 1.8), PLASTIC, .4)
+    m.rbox((-.8, 0, 3.9), (2.6, 3.2, .3), "#1f3b2c", .1)
+    m.rbox((1.8, 1.2, 4.0), (.9, .9, .7), "#ff2a1a", .2)
+    m.rbeam((1.8, -1.4, 3.6), (6.4, -3.4, 2.2), .35, .35, YELLOW, n=6)
+    m.rbeam((-2.4, 1.8, 3.4), (-6.2, 3.2, 2.2), .35, .35, RED, n=6)
+    return m
+
+
+def rocket_head(m, color, x=0.0, z=0.0):
+    turned(m, "x", (x, 0, z), [(0, 1.7), (3, 2.0), (6, 4.4), (12, 4.5), (22, 2.2), (26, .9), (27.5, .5)], color)
+
+
+def rocket():
+    m = Model("Rocket")
+    rocket_head(m, ROCKET)
+    turned(m, "x", (0, 0, 0), [(-34, 1.6), (.2, 1.6)], METAL)
+    for i in range(4):
+        a = i * math.pi / 2 + .4
+        m.beam((-33, 0, 0), (-33, 7 * math.cos(a), 7 * math.sin(a)), 4.5, .4, STEEL, up=(1, 0, 0))
+    return m
+
+
+def launcher():
+    m = Model("Launcher")
+    z = 10.0
+    turned(m, "x", (0, 0, z), [(-58, 5.6), (-50, 3.9), (-47, 3.4), (38, 3.4), (39, 3.8), (41, 3.8), (42, 3.0)], OLIVE)
+    m.quad(tube_ring((-58.02, 0, z), (-1, 0, 0), 5.1, 5.1, 16, ref=(0, 1, 0)), DARK, (-1, 0, 0))
+    turned(m, "x", (0, 0, z), [(-30, 4.5), (-29, 4.8), (-9, 4.8), (-8, 4.5)], WOOD)
+    turned(m, "x", (0, 0, z), [(9, 4.3), (10, 4.6), (28, 4.6), (29, 4.3)], WOOD)
+    grip(m, WOOD, 8.6)
+    m.rbox((1.5, 0, 4.9), (9, 2.6, 3.6), METAL, .6)
+    guard(m, 5.0)
+    m.rbeam((20, 0, 6.4), (19, 0, -2.6), 2.8, 3.4, WOOD, up=(1, 0, 0), end=(3.0, 3.6), n=12)
+    m.rbeam((4, -1.0, z + 3), (4, -1.0, z + 8.5), .8, .8, METAL, n=6)
+    m.rbeam((26, -1.0, z + 3), (26, -1.0, z + 8.5), .8, .8, METAL, n=6)
+    rocket_head(m, ROCKET, 41.5, z)
+    return m
+
+
 def build():
-    return [pistol(), smg(), shotgun(), rifle()]
+    return [pistol(), smg(), shotgun(), rifle(), grenade(), flashbang(), sticky(), launcher(), rocket()]
 
 
 if __name__ == "__main__":
@@ -128,6 +209,7 @@ if __name__ == "__main__":
     import preview
 
     preview.reset()
-    for i, model in enumerate(build()):
-        preview.show(model, (0, -20.0 * i, 104 - 27 * i))
-    preview.render(sys.argv[1] if len(sys.argv) > 1 else "weapons.png", (150, 150, 90), (12, -30, 22), (1200, 900), 60, 16)
+    places = [(0, 40, 62), (0, 30, 40), (0, 30, 12), (0, -45, 45), (60, -20, 6), (60, -34, 8), (60, -52, 5), (0, -60, 14), (0, -70, 74)]
+    for model, place in zip(build(), places):
+        preview.show(model, place)
+    preview.render(sys.argv[1] if len(sys.argv) > 1 else "weapons.png", (190, -170, 90), (8, -15, 32), (1400, 900), 50, 16)

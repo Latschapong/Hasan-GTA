@@ -68,13 +68,14 @@ namespace AutoModels
 	/** End: 0 = front, 1 = back */
 	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();
-	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle */
+	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle, 4 grenade, 5 flashbang, 6 sticky bomb, 7 rocket launcher, 8 its rocket in flight */
 	const FAutoModel& Weapon(int32 Kind);
 
 	/** Parts of a gun with a job: the slide or the pump moves back with every shot, and the magazine comes out to reload. */
 	inline constexpr uint32 GunSlideColor = 0x474b52;
 	inline constexpr uint32 GunPumpColor = 0x6e4528;
 	inline constexpr uint32 GunMagazineColor = 0x2a2b30;
+	inline constexpr uint32 GunRocketColor = 0x56603a;
 
 	/** Reads one section as arrays the procedural mesh component understands. */
 	void ReadSection(const FAutoModel& Model, int32 SectionIndex, TArray<FVector>& OutPositions, TArray<FVector>& OutNormals);
@@ -84,8 +85,8 @@ namespace AutoModels
 	inline constexpr int32 NumWindows = 4;
 
 	/** Head lamps left and right, tail lamps left and right: each has its own colour too, so it can break by itself. */
-	inline constexpr int32 NumLamps = 4;
-	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14 };
+	inline constexpr int32 NumLamps = 6;
+	inline constexpr uint32 LampColors[NumLamps] = { 0xe9ecde, 0xd98120, 0x8e0f13, 0x8e0f14, 0xd98121, 0xd98122 };
 
 	/** Painted sheet metal of the car (paint, stripes, the grey fender)? The other sections are plastic, glass and so on. */
 	bool IsBodywork(uint32 Color);

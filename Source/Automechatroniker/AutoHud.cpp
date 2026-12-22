@@ -3,6 +3,7 @@
 #include "AutoHud.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
+#include "Explosive.h"
 
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -13,7 +14,19 @@
 void AAutoHud::DrawHUD()
 {
 	Super::DrawHUD();
+	DrawWeapon();
 
+	// The white of a flashbang goes away slowly at first, then faster
+	if (Blinded > 0.f && Canvas)
+	{
+		const float White = FMath::Clamp(Blinded * 1.7f, 0.f, 1.f);
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, White), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+		Blinded = FMath::Max(0.f, Blinded - GetWorld()->GetDeltaSeconds() * 0.3f);
+	}
+}
+
+void AAutoHud::DrawWeapon()
+{
 	const APlayerController* Player = GetOwningPlayerController();
 	const AHasanCharacter* Hasan = Player ? Cast<AHasanCharacter>(Player->GetPawn()) : nullptr;
 	const UHasanWeaponsComponent* Weapons = Hasan ? Hasan->Weapons.Get() : nullptr;
@@ -28,8 +41,11 @@ void AAutoHud::DrawHUD()
 	const FLinearColor White(1.f, 1.f, 1.f, 0.95f);
 
 	// ---- Name of the gun, bullets in it and in a full magazine ----
-	const bool bEmpty = Weapons->GetAmmo() == 0;
-	const FString Ammo = Weapons->IsReloading() ? FString(TEXT("...")) : FString::Printf(TEXT("%d / %d"), Weapons->GetAmmo(), Weapons->GetMagazine());
+	const bool bEmpty = Weapons->HasMagazine() && Weapons->GetAmmo() == 0;
+	const int32 Bombs = Weapons->IsSticky() ? AExplosive::CountStickies(GetWorld()) : 0;
+	const FString Ammo = Bombs > 0 ? FString::Printf(TEXT("%d x G / D-pad down: boom"), Bombs)
+		: !Weapons->HasMagazine() ? FString()
+		: Weapons->IsReloading() ? FString(TEXT("...")) : FString::Printf(TEXT("%d / %d"), Weapons->GetAmmo(), Weapons->GetMagazine());
 	DrawShadowed(Weapons->GetGunName(), White, Width - 40.f * Unit, Height - 118.f * Unit, 1.5f * Unit);
 	DrawShadowed(Ammo, bEmpty ? FLinearColor(1.f, 0.22f, 0.12f) : FLinearColor(1.f, 0.78f, 0.2f), Width - 40.f * Unit, Height - 82.f * Unit, 2.1f * Unit);
 

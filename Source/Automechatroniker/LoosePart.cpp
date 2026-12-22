@@ -85,7 +85,7 @@ void ALoosePart::BreakOff(UProceduralMeshComponent* Source, const FVector& Veloc
 
 	// A bit smaller than the part: thin ends may dip into the road
 	const FVector Half = (High - Low) * 0.5;
-	Part->Box->SetBoxExtent(FVector(FMath::Max(4.0, Half.X * 0.8), FMath::Max(4.0, Half.Y * 0.85), FMath::Max(4.0, Half.Z * 0.75)));
+	Part->Box->SetBoxExtent(FVector(FMath::Max(4.0, Half.X * 0.8), FMath::Max(4.0, Half.Y * 0.85), FMath::Clamp(Half.Z * 0.75, 4.0, Half.X > 40.0 ? 5.0 : 30.0))); // a folded bonnet must not stand on its edge
 	Part->Box->SetSimulatePhysics(true);
 	Part->Box->SetMassOverrideInKg(NAME_None, 12.f, true);
 	Part->Box->SetPhysicsLinearVelocity(Velocity);

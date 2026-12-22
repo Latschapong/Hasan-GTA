@@ -22,6 +22,8 @@ RUST, WHITE, BLACK, GAP = "#7a4426", "#ecebe6", "#121214", "#1a0f0e"
 ENGINE, ALLOY = "#3a3c40", "#8b8e92"
 # Every lamp that can break has its own shade too: head lamps left and right, tail lamps left and right
 HEAD_LEFT, HEAD_RIGHT, TAIL_LEFT, TAIL_RIGHT = "#e9ecde", "#d98120", "#8e0f13", "#8e0f14"
+SIGNAL_LEFT, SIGNAL_RIGHT = "#d98121", "#d98122"
+RING_LEFT, RING_RIGHT, LETTERS = "#b9bcc1", "#b9bcc2", "#b9bcc3"            # chrome that goes dull when its lamp breaks
 # Every window has its own shade, so each becomes its own section and can break by itself (see AHasanCar)
 GLASS_FRONT, GLASS_REAR, GLASS_LEFT, GLASS_RIGHT = "#1c2a33", "#1c2a34", "#1c2a35", "#1c2a36"
 
@@ -247,7 +249,7 @@ def engine_bay(m):
     m.rbeam((174, 26, 66), (140, 18, 72), 5, 5, BLACK, n=8)
     # the steel beam behind each bumper
     for d in (1, -1):
-        m.rbeam((201.5 * d, -60, 38), (201.5 * d, 60, 38), 5, 10, PRIMER, n=8)
+        m.rbeam((201.5 * d, -60, 38), (201.5 * d, 60, 38), 5, 10, ENGINE, n=8)
 
 
 def build_door(s):
@@ -388,9 +390,14 @@ def build():
     m.rbox((204, 0, 56), (1.4, 92, 1.5), TAIL, 0.6)
     for s in (1, -1):
         c = 60 * s
-        m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((198, 8.4), (203.4, 8.4), (204.2, 7.9), (204.0, 7.1))], CHROME, smooth=True)
+        m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((198, 8.4), (203.4, 8.4), (204.2, 7.9), (204.0, 7.1))], RING_LEFT if s > 0 else RING_RIGHT, smooth=True, cap1=False)
+        # behind the glass, only to be seen once it is broken: the reflector, the bulb and splinters stuck in the ring
+        m.patch([[p for p in tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0))] + [tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0))[0]] for x, r in ((203.3, 7.2), (202.9, 5.4), (202.6, 3.2), (202.4, 0.4))], "#7d8186", (1, 0, 0))
+        m.rbox((203.2, c, 56.5), (1.6, 2.2, 2.2), LAMP, 0.7)
+        for a0, a1, tip, depth in ((0.1, 0.8, 0.3, 3.1), (0.9, 1.3, 1.2, 5.2), (2.0, 2.9, 2.6, 2.4), (3.1, 3.5, 3.2, 4.6), (3.6, 4.5, 4.2, 3.4), (5.0, 5.4, 5.3, 5.0), (5.5, 6.1, 5.7, 3.8)):
+            m.quad([(x, c + r * math.cos(a) * s, 56.5 + r * math.sin(a)) for x, r, a in ((203.35, 7.1, a0), (203.35, 7.1, a1), (204.0, depth, tip))], "#c3c8c2", (1, 0, 0))
         m.loft([tube_ring((x, c, 56.5), (1, 0, 0), r, r, 20, ref=(0, 1, 0)) for x, r in ((203.5, 7.1), (204.9, 5.6), (205.7, 3.0), (205.9, 0.6))], HEAD_LEFT if s > 0 else HEAD_RIGHT, smooth=True)
-        m.rbox((195.5, 72.0 * s, 56.5), (10, 8, 12), AMBER, 3)
+        m.rbox((195.5, 72.0 * s, 56.5), (10, 8, 12), SIGNAL_LEFT if s > 0 else SIGNAL_RIGHT, 3)
     m.text("G", (205.0, 0, 56.5), 13, CHROME)
 
     # ---- back: lamps, plates, badge, too much exhaust, too much spoiler ----
@@ -402,7 +409,7 @@ def build():
     m.rbox((-174, 0, 158), (32, 140, 4), PAINT, 1.9, pitch=-8)
     for s in (1, -1):
         m.rbox((-174, 70.5 * s, 159), (36, 3, 13), PAINT, 1.4, pitch=-8)
-    m.text("GÖPPEL GTI", (-202.4, -22, 73), 9, CHROME, yaw=180)
+    m.text("GÖPPEL GTI", (-202.4, -22, 73), 9, LETTERS, yaw=180)
     m.loft([tube_ring((x, -48, z), (-1, 0, 0), r, r, 16, ref=(0, 1, 0)) for x, z, r in ((-190, 23, 5.5), (-208, 23.5, 6), (-215, 23.8, 7), (-215.6, 23.8, 6.4), (-214, 23.8, 5.6))], CHROME, smooth=True, cap1=False)
     m.quad(tube_ring((-213, -48, 23.8), (-1, 0, 0), 5.7, 5.7, 16, ref=(0, 1, 0)), BLACK, (-1, 0, 0))
     return m

@@ -37,6 +37,7 @@ void ADemoStreet::BeginPlay()
 	Super::BeginPlay();
 
 	AutoModels::Build(StreetMesh, AutoData_World::Model);
+	Models.Add(StreetMesh);
 
 	// The ground: one big solid slab whose top is at height 0
 	AddWall(FVector(5000.0, 0.0, -100.0), FVector(18000.0, 19600.0, 200.0), FRotator::ZeroRotator);
@@ -82,6 +83,7 @@ UProceduralMeshComponent* ADemoStreet::AddMesh(const FAutoModel& Model, const FV
 	Part->SetRelativeLocationAndRotation(Location, Rotation);
 	Part->RegisterComponent();
 	AutoModels::Build(Part, Model);
+	Models.Add(Part);
 	return Part;
 }
 

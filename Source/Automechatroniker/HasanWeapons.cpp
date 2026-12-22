@@ -6,6 +6,7 @@
 #include "CarDamage.h"
 #include "CrashEffects.h"
 #include "DemoStreet.h"
+#include "Explosive.h"
 #include "GunSounds.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
@@ -19,6 +20,13 @@
 #include "GameFramework/Controller.h"
 #include "ProceduralMeshComponent.h"
 #include "Sound/SoundWaveProcedural.h"
+
+enum class EGunKind : uint8
+{
+	Bullets,
+	Rocket,
+	Thrown
+};
 
 /** Everything that makes the guns different. The points are in the gun's own space: +X = barrel, 0 = the hand on the grip (cm). */
 struct FGunData
@@ -50,19 +58,31 @@ struct FGunData
 	/** Where the empty cases fly out */
 	FVector Ejection;
 	FGunHold Hold;
+	EGunKind Kind = EGunKind::Bullets;
+	EExplosiveKind Bomb = EExplosiveKind::Grenade;
 };
 
 namespace
 {
+	const FGunHold ThrownHold = { false, false, true, false, 0.f, FVector::ZeroVector, FVector::ZeroVector };
+
 	const FGunData Guns[] = {
 		{ TEXT("Dorfpolizist 9"), EGunSound::Pistol, 15, 0.15f, false, 1, 0.35f, 0.55f, 1.0f, 2.6f, 1.6f, false, 9000.f, 2600.f, 0.36f, 3.4f, 58.f,
-			FVector(15.6, 0.0, 6.1), FVector(3.9, 1.8, 6.8), { false, true, 0.f, FVector(1.0, -3.2, -1.5), FVector(-2.0, -1.0, -8.0) } },
-		{ TEXT("Feierabend MP"), EGunSound::Smg, 32, 0.072f, true, 1, 0.8f, 0.28f, 0.42f, 1.5f, 1.9f, false, 9000.f, 2200.f, 0.3f, 4.f, 58.f,
-			FVector(31.8, 0.0, 6.4), FVector(4.0, 2.4, 7.2), { false, true, 0.f, FVector(18.4, -1.2, -2.2), FVector(11.0, 0.0, -9.0) } },
+			FVector(15.6, 0.0, 6.1), FVector(3.9, 1.8, 6.8), { false, true, false, false, 0.f, FVector(1.0, -3.2, -1.5), FVector(-2.0, -1.0, -8.0) } },
+		{ TEXT("Feierabend MP"), EGunSound::Smg, 32, 0.072f, true, 1, 0.8f, 0.28f, 0.27f, 1.5f, 1.9f, false, 9000.f, 2200.f, 0.3f, 4.f, 58.f,
+			FVector(31.8, 0.0, 6.4), FVector(4.0, 2.4, 7.2), { false, true, false, false, 0.f, FVector(18.4, -1.2, -2.2), FVector(11.0, 0.0, -9.0) } },
 		{ TEXT("Alpsegen 12"), EGunSound::Shotgun, 7, 0.95f, false, 9, 2.5f, 0.f, 3.0f, 5.5f, 0.62f, true, 5000.f, 1300.f, 0.16f, 9.f, 58.f,
-			FVector(62.3, 0.0, 6.9), FVector(8.0, 2.6, 6.2), { true, false, 32.f, FVector(24.0, 0.0, 1.6), FVector(8.0, 0.0, 1.0) } },
-		{ TEXT("Zeughaus 5.6"), EGunSound::Rifle, 30, 0.1f, true, 1, 0.25f, 0.22f, 0.55f, 2.1f, 2.2f, false, 20000.f, 4200.f, 0.45f, 5.f, 48.f,
-			FVector(53.2, 0.0, 6.6), FVector(3.6, 2.4, 7.2), { true, false, 28.f, FVector(22.0, 0.0, 3.4), FVector(11.4, 0.0, -9.0) } }
+			FVector(62.3, 0.0, 6.9), FVector(8.0, 2.6, 6.2), { true, false, false, false, 32.f, FVector(24.0, 0.0, 1.6), FVector(8.0, 0.0, 1.0) } },
+		{ TEXT("Zeughaus 5.6"), EGunSound::Rifle, 30, 0.1f, true, 1, 0.25f, 0.22f, 0.42f, 2.1f, 2.2f, false, 20000.f, 4200.f, 0.45f, 5.f, 48.f,
+			FVector(53.2, 0.0, 6.6), FVector(3.6, 2.4, 7.2), { true, false, false, false, 28.f, FVector(22.0, 0.0, 3.4), FVector(11.4, 0.0, -9.0) } },
+		{ TEXT("Knallfrosch"), EGunSound::Throw, 1, 0.5f, false, 1, 0.4f, 0.f, 0.f, 0.f, 1.f, false, 4000.f, 0.f, 0.f, 0.f, 62.f,
+			FVector::ZeroVector, FVector::ZeroVector, ThrownHold, EGunKind::Thrown, EExplosiveKind::Grenade },
+		{ TEXT("Blitzbirne"), EGunSound::Throw, 1, 0.5f, false, 1, 0.4f, 0.f, 0.f, 0.f, 1.f, false, 4000.f, 0.f, 0.f, 0.f, 62.f,
+			FVector::ZeroVector, FVector::ZeroVector, ThrownHold, EGunKind::Thrown, EExplosiveKind::Flashbang },
+		{ TEXT("Klebebombe"), EGunSound::Throw, 1, 0.5f, false, 1, 0.4f, 0.f, 0.f, 0.f, 1.f, false, 4000.f, 0.f, 0.f, 0.f, 62.f,
+			FVector::ZeroVector, FVector::ZeroVector, ThrownHold, EGunKind::Thrown, EExplosiveKind::Sticky },
+		{ TEXT("Ofenrohr RPG"), EGunSound::Rocket, 1, 0.8f, false, 1, 0.3f, 0.f, 2.2f, 5.f, 2.6f, false, 20000.f, 0.f, 0.f, 0.f, 55.f,
+			FVector(42.0, 0.0, 10.0), FVector::ZeroVector, { true, false, false, true, 28.f, FVector(19.4, 0.0, 1.5), FVector(30.0, 0.0, 6.0) }, EGunKind::Rocket, EExplosiveKind::Rocket }
 	};
 	static_assert(UE_ARRAY_COUNT(Guns) + 1 == UHasanWeaponsComponent::NumSlots);
 
@@ -74,7 +94,11 @@ namespace
 	constexpr float PumpTime = 0.4f;
 	/** Camera distance while he shoots without aiming, as a part of the way to the shoulder */
 	constexpr float HipZoom = 0.45f;
-	constexpr int32 NumVoices = 6;
+	constexpr int32 NumVoices = 8;
+	/** How long a throw takes, and when the thing leaves his hand (s) */
+	constexpr float ThrowLength = 0.62f;
+	constexpr float ThrowRelease = 0.29f;
+	constexpr double ThrowSpeed = 1750.0;
 
 	const FGunData& DataOf(int32 Slot)
 	{
@@ -144,12 +168,31 @@ void UHasanWeaponsComponent::SelectNext(int32 Step)
 
 void UHasanWeaponsComponent::Reload()
 {
-	if (HasGun() && !bReloading && Draw <= 0.f && Ammo[Slot] < DataOf(Slot).Magazine)
+	if (HasGun() && HasMagazine() && !bReloading && Draw <= 0.f && Ammo[Slot] < DataOf(Slot).Magazine)
 	{
 		bReloading = true;
 		bMagazineSwapped = false;
 		ReloadTime = 0.f;
 	}
+}
+
+void UHasanWeaponsComponent::SetOffBombs()
+{
+	if (AExplosive::CountStickies(GetWorld()) > 0)
+	{
+		Play(EGunSound::Beep);
+		AExplosive::SetOffStickies(GetWorld());
+	}
+}
+
+bool UHasanWeaponsComponent::HasMagazine() const
+{
+	return DataOf(Slot).Kind != EGunKind::Thrown;
+}
+
+bool UHasanWeaponsComponent::IsSticky() const
+{
+	return Slot > 0 && DataOf(Slot).Kind == EGunKind::Thrown && DataOf(Slot).Bomb == EExplosiveKind::Sticky;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -210,8 +253,9 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		bReloading = false;
 		bShotWanted = false;
+		ThrowTime = -1.f;
 	}
-	if (bShotWanted || (bTriggerHeld && Gun.bAutomatic))
+	if (ThrowTime >= 0.f || bShotWanted || (bTriggerHeld && Gun.bAutomatic))
 	{
 		KeepRaised = KeepRaisedTime;
 	}
@@ -254,6 +298,15 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			break;
 		}
 		bReloading = false;
+		if (Gun.Kind == EGunKind::Thrown)
+		{
+			if (ThrowTime < 0.f)
+			{
+				ThrowTime = 0.f;
+				bThrown = false;
+			}
+			break;
+		}
 		Fire();
 		Cooldown = FMath::Max(Cooldown, -DeltaTime) + Gun.Interval;
 	}
@@ -274,6 +327,31 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			Effects->AddCasing(Place.TransformPosition(Gun.Ejection), Place.TransformVectorNoScale(FVector(-0.3, 0.8, 0.5)), Hasan->GetVelocity(), FLinearColor(0.5f, 0.03f, 0.02f), 2.4f);
 		}
 	}
+
+	// ---- Throwing: arm back, release, and the next one comes out of the pocket ----
+	if (ThrowTime >= 0.f)
+	{
+		ThrowTime += DeltaTime;
+		KeepRaised = FMath::Max(KeepRaised, 0.3f);
+		if (ThrowTime >= ThrowRelease && !bThrown)
+		{
+			bThrown = true;
+			Throw();
+			for (UProceduralMeshComponent* Part : { GunMesh.Get(), SlideMesh.Get(), MagazineMesh.Get() })
+			{
+				Part->SetVisibility(false); // from now on it flies
+			}
+		}
+		if (ThrowTime >= ThrowLength)
+		{
+			ThrowTime = -1.f;
+			bThrown = false;
+			Draw = 1.f;
+			Raised = 0.f;
+			Cooldown = Gun.Interval;
+		}
+	}
+	Body->SetGunThrow(ThrowTime < 0.f ? 0.f : ThrowTime / ThrowLength);
 
 	UpdateRecoil(DeltaTime);
 	MoveParts();
@@ -303,7 +381,7 @@ void UHasanWeaponsComponent::UpdateHands(float DeltaTime, bool bHandsFree)
 	{
 		ShowGun(Slot);
 	}
-	const bool bShow = HasGun() && Body->IsVisible();
+	const bool bShow = HasGun() && Body->IsVisible() && !bThrown;
 	if (GunMesh->IsVisible() != bShow)
 	{
 		GunMesh->SetVisibility(bShow);
@@ -322,6 +400,8 @@ void UHasanWeaponsComponent::ShowGun(int32 NewSlot)
 	bReloading = false;
 	ReloadPose = 0.f;
 	bPumped = true;
+	ThrowTime = -1.f;
+	bThrown = false;
 	SinceShot = 10.f;
 	Cooldown = 0.f;
 	Bloom = 0.f;
@@ -344,12 +424,13 @@ void UHasanWeaponsComponent::ShowGun(int32 NewSlot)
 			{
 				const uint32 Color = Model.Sections[Section].Color;
 				const bool bSlide = Color == AutoModels::GunSlideColor || Color == AutoModels::GunPumpColor;
-				const bool bMagazine = Color == AutoModels::GunMagazineColor;
+				const bool bMagazine = Color == AutoModels::GunMagazineColor || Color == AutoModels::GunRocketColor;
 				Part->SetMeshSectionVisible(Section, Part == SlideMesh ? bSlide : Part == MagazineMesh ? bMagazine : !bSlide && !bMagazine);
 			}
 		}
 	}
 	Body->SetGun(GunMesh, DataOf(Slot).Hold);
+	MagazineMesh->SetVisibility(GunMesh->IsVisible());
 	PrepareVoices();
 	Play(EGunSound::Click);
 }
@@ -415,7 +496,7 @@ void UHasanWeaponsComponent::UpdateRecoil(float DeltaTime)
 	const float Sideways = RecoilSide * Share;
 	RecoilUp = RecoilUp < 0.002f ? 0.f : RecoilUp - Up;
 	RecoilSide -= Sideways;
-	RecoilReturn += Up * 0.65f;
+	RecoilReturn += Up * 0.8f;
 	float Down = 0.f;
 	if (SinceShot > 0.09f)
 	{
@@ -443,7 +524,7 @@ void UHasanWeaponsComponent::MoveParts()
 	else
 	{
 		Back = ThereAndBack(SinceShot + 0.012f, FMath::Min(0.075f, Gun.Interval * 0.9f));
-		if (Ammo[Slot] == 0 && SinceShot > 0.03f)
+		if (Ammo[Slot] == 0 && SinceShot > 0.03f && Gun.Kind == EGunKind::Bullets)
 		{
 			Back = 1.f; // empty: the slide stays open
 		}
@@ -458,6 +539,10 @@ void UHasanWeaponsComponent::MoveParts()
 		Magazine = GunMesh->GetComponentTransform().InverseTransformPosition(Body->GetLeftPalm()) - Gun.Hold.Magazine;
 	}
 	MagazineMesh->SetRelativeLocation(Magazine);
+	if (Gun.Kind == EGunKind::Rocket)
+	{
+		MagazineMesh->SetVisibility(GunMesh->IsVisible() && (Ammo[Slot] > 0 || (bReloading && Part > 0.45f)));
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -472,7 +557,7 @@ FBulletHit UHasanWeaponsComponent::FindAim(FVector& OutEye, FVector& OutWay) con
 	// Nothing between the camera and him can be hit
 	const double Behind = FMath::Max(0.0, FVector::DotProduct(Hasan->GetActorLocation() - OutEye, OutWay));
 	const float Range = DataOf(Slot).Range;
-	FBulletHit Hit = Trace(OutEye + OutWay * Behind, OutEye + OutWay * (Behind + Range));
+	FBulletHit Hit = Trace(GetWorld(), OutEye + OutWay * Behind, OutEye + OutWay * (Behind + Range), GetOwner());
 	Hit.Distance = Hit.bHit ? Hit.Distance + Behind : Behind + Range;
 	return Hit;
 }
@@ -500,7 +585,11 @@ void UHasanWeaponsComponent::Fire()
 	const double Opening = FMath::DegreesToRadians(GetSpread());
 	const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToTarget).GetSafeNormal();
 	const FVector Above = FVector::CrossProduct(ToTarget, Right);
-	for (int32 Pellet = 0; Pellet < Gun.Pellets; ++Pellet)
+	if (Gun.Kind == EGunKind::Rocket)
+	{
+		FireRocket(Muzzle, ToTarget);
+	}
+	for (int32 Pellet = 0; Pellet < Gun.Pellets && Gun.Kind == EGunKind::Bullets; ++Pellet)
 	{
 		const double Angle = FMath::FRandRange(0.0, 6.2831853);
 		const double Out = Opening * FMath::Sqrt(FMath::FRandRange(0.0, 1.0));
@@ -510,7 +599,7 @@ void UHasanWeaponsComponent::Fire()
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{
 		Effects->AddMuzzleFlash(Muzzle, Barrel, Gun.bShells ? 1.5f : Gun.Hold.bLong ? 1.15f : 0.85f);
-		if (!Gun.bShells)
+		if (!Gun.bShells && Gun.Kind == EGunKind::Bullets)
 		{
 			Effects->AddCasing(Place.TransformPosition(Gun.Ejection), Place.TransformVectorNoScale(FVector(-0.25, 0.85, 0.55)), Hasan->GetVelocity(), FLinearColor(0.55f, 0.33f, 0.09f), Gun.Hold.bLong ? 1.9f : 1.4f);
 		}
@@ -532,6 +621,43 @@ void UHasanWeaponsComponent::Fire()
 	RecoilSide += Gun.Recoil * FMath::FRandRange(-0.4f, 0.4f);
 }
 
+void UHasanWeaponsComponent::Throw()
+{
+	const FGunData& Gun = DataOf(Slot);
+	FVector Eye;
+	FVector Way;
+	const FBulletHit Aim = FindAim(Eye, Way);
+	FVector From = Body->GetRightPalm();
+	// The hand can be behind a wall that he stands at. Then it drops at his feet
+	const FVector Chest = Hasan->GetActorLocation() + FVector(0.0, 0.0, 45.0);
+	const FBulletHit Wall = Trace(GetWorld(), Chest, From, GetOwner());
+	if (Wall.bHit)
+	{
+		From = Wall.Point + Wall.Normal * 6.0;
+	}
+	const FVector Speed = AExplosive::FindThrow(From, Eye + Way * Aim.Distance, ThrowSpeed) + Hasan->GetVelocity() * 0.5;
+	AExplosive::Launch(GetWorld(), Gun.Bomb, From, Speed, GetOwner());
+	Play(EGunSound::Throw);
+	SinceShot = 0.f;
+}
+
+void UHasanWeaponsComponent::FireRocket(const FVector& Muzzle, const FVector& Way)
+{
+	// Never start behind something: with the tube through a wall it goes off right there
+	const FVector Shoulder = Muzzle - Way * 70.0;
+	const FBulletHit Wall = Trace(GetWorld(), Shoulder, Muzzle, GetOwner());
+	AExplosive::Launch(GetWorld(), EExplosiveKind::Rocket, Wall.bHit ? Wall.Point - Way * 15.0 : Muzzle, Way * 1800.0, GetOwner());
+	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+	{
+		const FVector Back = Muzzle - Way * 105.0;
+		for (int32 Puff = 0; Puff < 6; ++Puff)
+		{
+			Effects->AddTrail(Back - Way * (18.0 * Puff), -Way * (3.0 + 0.6 * Puff));
+		}
+		Effects->AddMuzzleFlash(Back, -Way, 2.f);
+	}
+}
+
 void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Way, float Range, bool bTracer)
 {
 	// The barrel can stick through a wall or a car door. The bullet cannot
@@ -540,7 +666,7 @@ void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Wa
 	FVector End = Muzzle + Way * Range;
 	for (int32 Layer = 0; Layer < 3; ++Layer)
 	{
-		const FBulletHit Hit = Trace(From, Muzzle + Way * Range);
+		const FBulletHit Hit = Trace(GetWorld(), From, Muzzle + Way * Range, GetOwner());
 		if (!Hit.bHit)
 		{
 			break;
@@ -561,14 +687,13 @@ void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Wa
 	}
 }
 
-FBulletHit UHasanWeaponsComponent::Trace(const FVector& Start, const FVector& End) const
+FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored)
 {
 	FBulletHit Best;
 	Best.Distance = (End - Start).Size();
-	UWorld* World = GetWorld();
 
 	// ---- Solid things: only their collision shapes. Cars and the demo street are looked at more closely below ----
-	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(Bullet), /*bTraceComplex*/ true, GetOwner());
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(Bullet), /*bTraceComplex*/ true, Ignored);
 	for (TActorIterator<ADemoStreet> It(World); It; ++It)
 	{
 		TraceParams.AddIgnoredActor(*It);
@@ -604,7 +729,10 @@ FBulletHit UHasanWeaponsComponent::Trace(const FVector& Start, const FVector& En
 	};
 	for (TActorIterator<ADemoStreet> It(World); It; ++It)
 	{
-		Look(*It, It->StreetMesh);
+		for (UProceduralMeshComponent* Model : It->Models)
+		{
+			Look(*It, Model);
+		}
 	}
 	const FVector Way = (End - Start).GetSafeNormal();
 	for (TActorIterator<AHasanCar> It(World); It; ++It)
@@ -643,7 +771,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		const bool bMetal = Surface == ECarSurface::Metal;
 		if (Effects && bMetal)
 		{
-			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 6);
+			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 7, 0.4f);
 		}
 		if (Surface != ECarSurface::Lamp)
 		{
@@ -659,7 +787,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Solid->AddImpulseAtLocation(Way * FMath::Min(Gun.Push, 1500.f), Hit.Point);
 		if (Effects)
 		{
-			Effects->AddSparks(Hit.Point, Bounce, FVector::ZeroVector, 4);
+			Effects->AddSparks(Hit.Point, Bounce, FVector::ZeroVector, 5, 0.4f);
 		}
 		return false;
 	}
@@ -667,7 +795,11 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	if (Effects)
 	{
 		Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, Gun.Pellets > 1 ? 7.f : 11.f);
-		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 2);
+		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 3, 0.4f);
+	}
+	if (Hit.Actor && Hit.Actor->IsA<AExplosive>())
+	{
+		return false;
 	}
 	// One set of holes for the whole street, not one for every wall
 	USceneComponent* Wall = Hit.Section >= 0 || !Hit.Actor ? Hit.Target : Hit.Actor->GetRootComponent();
@@ -703,7 +835,18 @@ void UHasanWeaponsComponent::PrepareVoices()
 	}
 }
 
-void UHasanWeaponsComponent::Play(EGunSound Sound)
+void UHasanWeaponsComponent::PlayAt(UWorld* World, EGunSound Sound, const FVector& Location)
+{
+	for (TActorIterator<AHasanCharacter> It(World); It; ++It)
+	{
+		const double Far = (It->GetActorLocation() - Location).Size();
+		It->Weapons->PrepareVoices();
+		It->Weapons->Play(Sound, static_cast<float>(FMath::Clamp(1.15 - Far / 9000.0, 0.12, 1.0)));
+		return;
+	}
+}
+
+void UHasanWeaponsComponent::Play(EGunSound Sound, float Volume)
 {
 	if (Voices.Num() == 0)
 	{
@@ -711,6 +854,7 @@ void UHasanWeaponsComponent::Play(EGunSound Sound)
 	}
 	NextVoice = (NextVoice + 1) % Voices.Num();
 	const TArray<uint8>& Bytes = GunSounds::Get(Sound, ++SoundVersion);
+	Voices[NextVoice]->SetVolumeMultiplier(Volume);
 	Waves[NextVoice]->ResetAudio();
 	Waves[NextVoice]->QueueAudio(Bytes.GetData(), Bytes.Num());
 	if (!Voices[NextVoice]->IsPlaying())
