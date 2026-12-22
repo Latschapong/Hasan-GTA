@@ -1,0 +1,59 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "IslandData.h"
+
+/** Parts of the map that share one material. */
+enum class EIslandLayer : uint8
+{
+	Ground,
+	Asphalt,
+	OldTown,
+	CityBlock,
+	Apartments,
+	House,
+	Hall,
+	Glass,
+	GroundFloor,
+	Roof,
+	Plain,
+	Leaves,
+	Water,
+	Count
+};
+
+/** Triangles for a procedural mesh: Unreal axes, centimetres, measured from Hasan's start point. */
+struct FIslandMesh
+{
+	TArray<FVector> Vertices;
+	TArray<FVector> Normals;
+	TArray<FVector2D> UVs;
+	TArray<FColor> Colors;
+	TArray<int32> Triangles;
+};
+
+struct FIslandMeshSet
+{
+	FIslandMesh Layers[static_cast<int32>(EIslandLayer::Count)];
+
+	FIslandMesh& operator[](EIslandLayer Layer) { return Layers[static_cast<int32>(Layer)]; }
+};
+
+/** Turns the numbers of the map into triangles. No Unreal objects, so it can run on any thread. */
+namespace IslandMesher
+{
+	/** Everything in one tile, for close up. */
+	void BuildTile(const FIslandData& Data, int32 TileX, int32 TileY, FIslandMeshSet& Out);
+
+	/** 4 x 4 tiles with fewer details, for far away. */
+	void BuildBlock(const FIslandData& Data, int32 BlockX, int32 BlockY, FIslandMeshSet& Out);
+
+	/** All solid layers in one, for bumping into. */
+	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out);
+
+	/** Map metres to Unreal centimetres around the start point. */
+	FVector ToUnreal(const FIslandData& Data, const FVector& Map);
+	FVector ToMap(const FIslandData& Data, const FVector& Unreal);
+}

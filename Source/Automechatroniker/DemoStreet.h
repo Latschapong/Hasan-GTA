@@ -8,12 +8,13 @@
 
 class UPostProcessComponent;
 class UProceduralMeshComponent;
+struct FAutoBox;
 struct FAutoModel;
 
 /**
  * The first playable bit of Schlieren: Garage Buenzli, apartment blocks, a ring road, a parking lot
  * with a stunt ramp. Everything is built from code when the game starts.
- * The real Limmattal map replaces this later.
+ * With the island map around it (see AIslandMap) this is a quarter of Schlieren with open roads out.
  */
 UCLASS()
 class AUTOMECHATRONIKER_API ADemoStreet : public AActor
@@ -30,10 +31,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Demo")
 	TObjectPtr<UPostProcessComponent> ColorGrading;
 
+	/** The island is there: leave out the painted hills and open the way out. Set this before BeginPlay. */
+	bool bIslandAround = false;
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
+	void AddWalls(TConstArrayView<FAutoBox> Boxes);
 	void AddWall(const FVector& Center, const FVector& Size, const FRotator& Rotation);
 	void AddParkedCar(const FVector& Location, float Yaw, uint32 HexColor);
 	UProceduralMeshComponent* AddMesh(const FAutoModel& Model, const FVector& Location, const FRotator& Rotation);

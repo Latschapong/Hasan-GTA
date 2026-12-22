@@ -136,12 +136,15 @@ def main():
 
 
 def export_world():
-    w = world.build()
-    boxes = ["// Invisible walls: centre, size, yaw, pitch", "static const FAutoBox Boxes[] = {"]
-    boxes += [f"\t{{ {{{f3((c[0], -c[1], c[2]))}}}, {{{f3(s)}}}, {-yaw:.1f}f, {pitch:.1f}f }}," for c, s, yaw, pitch in w.solid] + ["};"]
+    w, backdrop = world.build()
+    def walls(solid):
+        return (["// Invisible walls: centre, size, yaw, pitch", "static const FAutoBox Boxes[] = {"] +
+                [f"\t{{ {{{f3((c[0], -c[1], c[2]))}}}, {{{f3(s)}}}, {-yaw:.1f}f, {pitch:.1f}f }}," for c, s, yaw, pitch in solid] + ["};"])
+    boxes = walls(w.solid)
     boxes += ["// Parked cars: position on the ground, yaw, colour", "static const FAutoParkedCar ParkedCars[] = {"]
     boxes += [f"\t{{ {{{f3((x, -y, z))}}}, {-yaw:.1f}f, 0x{col[1:]} }}," for x, y, yaw, col, z in w.parked] + ["};"]
     export(w.m, 10, extra=boxes)
+    export(backdrop, 10, extra=walls(w.closed))
 
 
 if __name__ == "__main__":

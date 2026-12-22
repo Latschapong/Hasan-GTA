@@ -6,6 +6,7 @@
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "Map/IslandMap.h"
 
 #include "Engine/Engine.h"
 #include "Engine/StaticMeshActor.h"
@@ -93,7 +94,16 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		}
 	}
 
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	World->SpawnActor<ADemoStreet>(ADemoStreet::StaticClass(), Ground, FRotator(0.f, StartTransform.Rotator().Yaw, 0.f), Params);
+	const FTransform Place(FRotator(0.f, StartTransform.Rotator().Yaw, 0.f), Ground);
+	if (ADemoStreet* Street = World->SpawnActorDeferred<ADemoStreet>(ADemoStreet::StaticClass(), Place, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		Street->bIslandAround = bBuildIsland;
+		Street->FinishSpawning(Place);
+	}
+	if (bBuildIsland)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		World->SpawnActor<AIslandMap>(AIslandMap::StaticClass(), Place, Params);
+	}
 }

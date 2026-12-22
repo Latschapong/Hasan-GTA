@@ -1,0 +1,116 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Async/Future.h"
+#include "GameFramework/Actor.h"
+#include "IslandMesher.h"
+#include "IslandMap.generated.h"
+
+class AHasanCar;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+
+/**
+ * The whole island: Zurich, Limmattal, Mettmenstetten, Luzern, Winterthur, Goldkueste and the Gotthard.
+ *
+ * Everything comes from Art/Map/Island.bin (made by Tools/Map from real height and road data).
+ * The island is cut into 10 x 10 blocks of 768 m. Around the player the blocks are built with all details
+ * and can be touched; the rest is a simpler version that you only see from far away.
+ * The actor stands at Hasan's start point in Schlieren.
+ */
+UCLASS()
+class AUTOMECHATRONIKER_API AIslandMap : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AIslandMap();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Puts the player (and the car, if they sit in one) on the road closest to a place such as "Luzern". */
+	bool TravelTo(const FString& PlaceName);
+
+	/** Blocks closer than this get all their details (metres). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float DetailDistance = 350.f;
+
+	/** ... and lose them again when they are further away than this (metres). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float ForgetDistance = 560.f;
+
+protected:
+	virtual void BeginPlay() override;
+
+private:
+	/** Triangles made on another thread, waiting to become a component. */
+	struct FBuilt
+	{
+		FIslandMeshSet Visible;
+		FIslandMesh Solid;
+	};
+
+	struct FJob
+	{
+		int32 Block = 0;
+		int32 Tile = INDEX_NONE;   // 0..15 inside the block, or the far version of the whole block
+		TFuture<TSharedPtr<FBuilt>> Result;
+	};
+
+	static constexpr int32 TilesInBlock = FIslandData::BlockTiles * FIslandData::BlockTiles;
+
+	struct FBlock
+	{
+		TWeakObjectPtr<UProceduralMeshComponent> Far;
+		TWeakObjectPtr<UProceduralMeshComponent> Near[TilesInBlock];
+		TWeakObjectPtr<UProceduralMeshComponent> Solid[TilesInBlock];
+		uint32 TilesAsked = 0;     // one bit per tile
+		uint32 TilesReady = 0;
+		bool bWantNear = false;
+		bool bShowsNear = false;
+		bool bFarAsked = false;
+	};
+
+	bool LoadData();
+	void AddSea();
+	void StartJobs(const FVector& Viewer);
+	void FinishJobs();
+	void UpdateBlocks(const FVector& Viewer);
+	void ForgetDetails(FBlock& Block);
+	double DistanceToBlock(int32 Index, const FVector& Viewer) const;
+
+	UProceduralMeshComponent* MakeMeshComponent(bool bShadow);
+	void Fill(UProceduralMeshComponent* Target, const FIslandMeshSet& Meshes);
+
+	/** Fell into the water or through the ground: back to the nearest road. */
+	void RescuePlayer(APawn* Player);
+	void HoldPlayer(APawn* Player);
+	bool PutOnRoad(APawn* Player, double MapX, double MapY);
+
+	/** Cars far away sleep, or they would fall through the ground that is not there. */
+	void UpdateCars();
+	void ShowPlaceName(const FVector& MapPlace);
+
+	FVector MapPosition(const FVector& World) const;
+	FVector WorldPosition(const FVector& Map) const;
+	/** The solid ground of the tile at this place, once it can be touched. */
+	bool FindSolidGround(const FVector& MapPlace, double& OutHeight) const;
+
+	TSharedPtr<FIslandData> Data;
+	TArray<FBlock> Blocks;
+	TArray<FJob> Jobs;
+	int32 BlocksPerSide = 0;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInterface>> Materials;
+
+	/** Where the player waits until the ground is there. */
+	TOptional<FTransform> Hold;
+	float HoldTime = 0.f;
+
+	TSet<TWeakObjectPtr<AHasanCar>> SleepingCars;
+	FString CurrentPlace;
+	float NextCheck = 0.f;
+};

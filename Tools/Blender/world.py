@@ -19,12 +19,14 @@ LEAF, LEAF2, TRUNK = "#4d7236", "#5f8340", "#5b4633"
 # The road is a ring: middle lines at these x/y values (cm), 800 wide
 RX0, RX1, RY0, RY1, HALF = 2100, 9900, -6000, 6000, 400
 BOUNDS = (-3600, 13600, -9400, 9400)
+GATE_X = 2060  # middle of the roads that leave to the north and south; the third leaves to the east at y = 0
 
 
 class World:
     def __init__(self):
         self.m = Model("World")
         self.solid = []  # (center, size, yaw, pitch)
+        self.closed = []  # the same, only while there is no island
         self.parked = []  # (x, y, yaw, colour)
         self.rng = random.Random(8952)  # postcode of Schlieren
 
@@ -112,15 +114,18 @@ class World:
 
 
 def build():
+    """The street itself (first result) and what stands around it as long as there is no island map (second)."""
     w = World()
     m = w.m
+    far = Model("Backdrop")
 
     # ---- ground ----
     # Solid ground is at exactly 0 everywhere (see ADemoStreet), so nothing you can walk on may lie much
     # lower, or Hasan seems to float. A few millimetres are enough to keep the layers apart
-    m.quad([(-60000, -60000, -1), (60000, -60000, -1), (60000, 60000, -1), (-60000, 60000, -1)], GRASS, (0, 0, 1))
+    far.quad([(-60000, -60000, -1), (60000, -60000, -1), (60000, 60000, -1), (-60000, 60000, -1)], GRASS, (0, 0, 1))
     for i, (x, y) in enumerate(((-9000, -14000), (3000, 15000), (18000, -9000), (19000, 7000), (-11000, 9000))):
-        w.flat(x - 3500, x + 3500, y - 2500, y + 2500, -0.7, FIELD if i % 2 else "#a39b55")
+        far.quad([(x - 3500, y - 2500, -0.7), (x + 3500, y - 2500, -0.7), (x + 3500, y + 2500, -0.7), (x - 3500, y + 2500, -0.7)], FIELD if i % 2 else "#a39b55", (0, 0, 1))
+    w.flat(-4000, 14000, -9800, 9800, -0.8, GRASS)
     x0, x1, y0, y1 = RX0 - HALF, RX1 + HALF, RY0 - HALF, RY1 + HALF
     pave = 220
     # pavement ring, then asphalt on top, as four strips each
@@ -129,6 +134,10 @@ def build():
         for a in ((x0 - g, x0 + i, y0 - g, y1 + g), (x1 - i, x1 + g, y0 - g, y1 + g),
                   (x0 + i, x1 - i, y0 - g, y0 + i), (x0 + i, x1 - i, y1 - i, y1 + g)):
             w.flat(*a, z, col)
+    # three ways out to the rest of the island (GATES in Tools/Map/regions.py)
+    w.flat(GATE_X - HALF, GATE_X + HALF, y1, 9800, 0, ASPHALT)
+    w.flat(GATE_X - HALF, GATE_X + HALF, -9800, y0, 0, ASPHALT)
+    w.flat(x1, 14000, -HALF, HALF, 0, ASPHALT)
     for y in range(RY0 + 700, RY1 - 700, 600):
         if abs(y - 150) > 700:
             for x in (RX0, RX1):
@@ -238,21 +247,31 @@ def build():
 
     # ---- edge of the demo: noise barrier (very Swiss) ----
     bx0, bx1, by0, by1 = BOUNDS
-    for c, s in ((((bx0 + bx1) / 2, by0, 140), (bx1 - bx0, 30, 280)), (((bx0 + bx1) / 2, by1, 140), (bx1 - bx0, 30, 280)),
-                 ((bx0, (by0 + by1) / 2, 140), (30, by1 - by0, 280)), ((bx1, (by0 + by1) / 2, 140), (30, by1 - by0, 280))):
-        w.box(c, s, "#8b7d66")
-        m.box((c[0], c[1], 288), (s[0] + 20, s[1] + 20, 16), "#5f5546")
+    def barrier(xa, xb, ya, yb, model, solid):
+        c, size = ((xa + xb) / 2, (ya + yb) / 2, 140), (max(xb - xa, 30), max(yb - ya, 30), 280)
+        model.box(c, size, "#8b7d66")
+        model.box((c[0], c[1], 288), (size[0] + 20, size[1] + 20, 16), "#5f5546")
+        solid.append((c, size, 0, 0))
+    open0, open1 = GATE_X - HALF - 50, GATE_X + HALF + 50
+    for y in (by0, by1):
+        barrier(bx0, open0, y, y, m, w.solid)
+        barrier(open1, bx1, y, y, m, w.solid)
+        barrier(open0, open1, y, y, far, w.closed)
+    barrier(bx0, bx0, by0, by1, m, w.solid)
+    barrier(bx1, bx1, by0, -HALF - 50, m, w.solid)
+    barrier(bx1, bx1, HALF + 50, by1, m, w.solid)
+    barrier(bx1, bx1, -HALF - 50, HALF + 50, far, w.closed)
 
     # ---- landmark: the old gas holder of the Schlieren gasworks, behind the noise barrier ----
     ox, oy, n = 17500, -900, 16
     circ = lambda r, z: [(ox + r * math.cos(2 * math.pi * i / n), oy + r * math.sin(2 * math.pi * i / n), z) for i in range(n)]
-    m.loft([circ(1750, 0), circ(1750, 1500), circ(1250, 1720), circ(300, 1790)], "#8d6f5b", smooth=False, cap0=False)
+    far.loft([circ(1750, 0), circ(1750, 1500), circ(1250, 1720), circ(300, 1790)], "#8d6f5b", smooth=False, cap0=False)
     posts = circ(1950, 0)
     for i, (x, y, _) in enumerate(posts):
         nx, ny, _ = posts[(i + 1) % n]
-        m.beam((x, y, 0), (x, y, 2900), 60, 60, "#4d5a57", up=(0, 1, 0))
+        far.beam((x, y, 0), (x, y, 2900), 60, 60, "#4d5a57", up=(0, 1, 0))
         for z in (1000, 1950, 2880):
-            m.beam((x, y, z), (nx, ny, z), 34, 34, "#4d5a57")
+            far.beam((x, y, z), (nx, ny, z), 34, 34, "#4d5a57")
 
     # ---- the valley: green hills left and right, a hill with a tower, the Alps far away ----
     def ridge(points, z_floor, color, depth, cap=None):
@@ -260,10 +279,10 @@ def build():
             a, b = Vector((xa, ya, 0)), Vector((xb, yb, 0))
             inward = Vector((5000, 0, 0)) - (a + b) / 2
             ia, ib = (Vector((5000, 0, 0)) - a).normalized() * depth, (Vector((5000, 0, 0)) - b).normalized() * depth
-            m.quad([a + ia + Vector((0, 0, z_floor)), b + ib + Vector((0, 0, z_floor)), b + Vector((0, 0, zb)), a + Vector((0, 0, za))], color, inward + Vector((0, 0, 1)))
+            far.quad([a + ia + Vector((0, 0, z_floor)), b + ib + Vector((0, 0, z_floor)), b + Vector((0, 0, zb)), a + Vector((0, 0, za))], color, inward + Vector((0, 0, 1)))
             if cap:
                 ka, kb = w.rng.uniform(.55, .75), w.rng.uniform(.55, .75)
-                m.quad([a + ia * (1 - ka) * .9 + Vector((0, 0, za * ka + 400)), b + ib * (1 - kb) * .9 + Vector((0, 0, zb * kb + 400)),
+                far.quad([a + ia * (1 - ka) * .9 + Vector((0, 0, za * ka + 400)), b + ib * (1 - kb) * .9 + Vector((0, 0, zb * kb + 400)),
                         b + Vector((0, 0, zb + 60)), a + Vector((0, 0, za + 60))], cap, inward + Vector((0, 0, 1)))
 
     def circle(r, lo, hi, n, a0=0, a1=360):
@@ -277,6 +296,6 @@ def build():
     ridge(circle(48000, 4800, 7600, 22), -100, "#5f7a58", 9000)
     ridge(circle(58000, 9000, 16500, 30, -70, 80), -100, "#7d8ea3", 9000, cap="#e8edf2")
     tx, ty = 5000 + 36000 * math.cos(math.radians(24)), 36000 * math.sin(math.radians(24))
-    m.beam((tx, ty, 3000), (tx, ty, 8200), 160, 160, "#c9c4bb", up=(0, 1, 0))
-    m.box((tx, ty, 6400), (420, 420, 260), RED)
-    return w
+    far.beam((tx, ty, 3000), (tx, ty, 8200), 160, 160, "#c9c4bb", up=(0, 1, 0))
+    far.box((tx, ty, 6400), (420, 420, 260), RED)
+    return w, far

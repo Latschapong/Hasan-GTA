@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "ProceduralMeshComponent.h"
 
+#include "ModelData/Backdrop.inl"
 #include "ModelData/World.inl"
 
 ADemoStreet::ADemoStreet()
@@ -40,9 +41,11 @@ void ADemoStreet::BeginPlay()
 	// The ground: one big solid slab whose top is at height 0
 	AddWall(FVector(5000.0, 0.0, -100.0), FVector(18000.0, 19600.0, 200.0), FRotator::ZeroRotator);
 
-	for (const FAutoBox& Box : AutoData_World::Boxes)
+	AddWalls(AutoData_World::Boxes);
+	if (!bIslandAround)
 	{
-		AddWall(FVector(Box.Center[0], Box.Center[1], Box.Center[2]), FVector(Box.Size[0], Box.Size[1], Box.Size[2]), FRotator(Box.Pitch, Box.Yaw, 0.f));
+		AddMesh(AutoData_Backdrop::Model, FVector::ZeroVector, FRotator::ZeroRotator);
+		AddWalls(AutoData_Backdrop::Boxes);
 	}
 
 	for (const FAutoParkedCar& Car : AutoData_World::ParkedCars)
@@ -51,6 +54,14 @@ void ADemoStreet::BeginPlay()
 	}
 
 	UE_LOG(LogAuto, Log, TEXT("Demo street is ready"));
+}
+
+void ADemoStreet::AddWalls(TConstArrayView<FAutoBox> Boxes)
+{
+	for (const FAutoBox& Box : Boxes)
+	{
+		AddWall(FVector(Box.Center[0], Box.Center[1], Box.Center[2]), FVector(Box.Size[0], Box.Size[1], Box.Size[2]), FRotator(Box.Pitch, Box.Yaw, 0.f));
+	}
 }
 
 void ADemoStreet::AddWall(const FVector& Center, const FVector& Size, const FRotator& Rotation)

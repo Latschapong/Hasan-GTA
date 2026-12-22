@@ -34,3 +34,6 @@
 
 # Textures made by Tools/Blender are small JPGs: plain Git, so nobody needs Git LFS to build
 Art/Textures/*.jpg -filter -diff -merge -text
+
+# The island map (made by Tools/Map): one packed file, plain Git for the same reason
+Art/Map/*.bin binary
