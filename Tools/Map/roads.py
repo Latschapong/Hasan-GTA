@@ -639,17 +639,56 @@ def solve_heights(g, ground, water, level):
                 step = far[k + 1] - far[k]
                 f = STEP / max(step, .5)
                 if ring or best is None:
-                    rule([[ids[k + 1], ids[k]]], [[f, -f]], 0.0, 4.0 if k == 0 else 1.2)
+                    rule([[ids[k + 1], ids[k]]], [[f, -f]], 0.0, 12.0 if k == 0 else 2.5)
                 else:
                     q, r = l[best[1]], l[best[2]]
                     line = (r[1] - q[1]) / (np.hypot(*(r[1] - q[1])) + 1e-9)
                     slope = STEP / (q[3][1] + r[3][1]) * float(way @ line)
-                    rule([[ids[k + 1], ids[k], r[2][1], q[2][1]]], [[f, -f, -slope, slope]], 0.0, 5.0 if k == 0 else 1.2)
+                    rule([[ids[k + 1], ids[k], r[2][1], q[2][1]]], [[f, -f, -slope, slope]], 0.0, 14.0 if k == 0 else 2.5)
         if best is not None and not ring:  # straight on without a bump
             q, r = l[best[1]], l[best[2]]
             bends.append((q[2][1], n, r[2][1], max(q[3][1], .5), max(r[3][1], .5)))
             weight.append(1.5)
             hump.append(.05)
+    # two roads that lie on each other before they part have the same height there
+    crossing = defaultdict(list)
+    for i, j in zip(qa, qb):
+        x = shapely.intersection(lines[i], lines[j])
+        crossing[i, j] = [np.array([q.x, q.y]) for q in getattr(x, "geoms", [x]) if q.geom_type == "Point"
+                          and all(np.hypot(*(g.nodes[n] - (q.x, q.y))) > 1 for n in (g.edges[i]["a"], g.edges[i]["b"]))]
+    owner = np.concatenate([np.full(len(e["p"]), i) for i, e in enumerate(g.edges)])
+    place = np.concatenate([np.arange(len(e["p"])) for e in g.edges])
+    every = np.vstack([e["p"] for e in g.edges])
+    close = cKDTree(every).query_pairs(20, output_type="ndarray")
+    close = close[owner[close[:, 0]] != owner[close[:, 1]]]
+    close = np.vstack([close, close[:, ::-1]])
+    close = close[np.lexsort((np.hypot(*(every[close[:, 0]] - every[close[:, 1]]).T), owner[close[:, 1]], close[:, 0]))]
+    first = np.concatenate([[True], (np.diff(close[:, 0]) != 0) | (np.diff(owner[close[:, 1]]) != 0)])
+    level_ids, level_factors, level_strength = [], [], []
+    for p, q in close[first]:
+        i, j = owner[p], owner[q]
+        e, o, m = g.edges[i], g.edges[j], place[q]
+        if "rail" in (e["kind"], o["kind"]) or e["ids"][place[p]] in (o["a"], o["b"]):
+            continue
+        c = every[p]
+        if any(np.hypot(*(x - c)) < 35 for x in crossing.get((i, j), []) + crossing.get((j, i), [])):
+            continue
+        best_ = None
+        for k in (m - 1, m):
+            if 0 <= k < len(o["p"]) - 1:
+                w = o["p"][k + 1] - o["p"][k]
+                f = float(np.clip((c - o["p"][k]) @ w / max(w @ w, 1e-6), 0, 1))
+                d = np.hypot(*(o["p"][k] + f * w - c))
+                if best_ is None or d < best_[0]:
+                    best_ = d, k, f
+        d, k, f = best_
+        both = (KINDS[e["kind"]][1] + KINDS[o["kind"]][1]) / 2
+        if d < both + .5 and 0 < k + f < len(o["p"]) - 1:
+            level_ids.append((e["ids"][place[p]], o["ids"][k], o["ids"][k + 1]))
+            level_factors.append((1.0, f - 1, -f))
+            level_strength.append(2.5 * min(1.0, (both + 1 - d) / 2))
+    print("points where roads lie side by side", len(level_ids))
+    rule(np.array(level_ids), np.array(level_factors), 0.0, np.array(level_strength))
     v = np.array(bends)
     ids3, l1, l2 = v[:, :3].astype(int), v[:, 3], v[:, 4]
     rule(ids3, np.column_stack([STEP / l1, -STEP / l1 - STEP / l2, STEP / l2]), 0.0, np.array(weight))

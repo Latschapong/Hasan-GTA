@@ -56,14 +56,17 @@ class Heights:
         if beside:
             ok = np.abs(on) < 1.5
             n, i, off, on = n[ok], i[ok], off[ok], on[ok]
+        beyond = np.maximum(np.abs(on) - .6, 0)
+        climb = np.clip(on, -8, 8) * self.climb[i]  # a road that ends here goes on in thought, so that slopes pass junctions without a kink
         on = np.clip(on, -.6, .6)
         away = np.hypot(*(off - on[:, None] * self.way[i]).T)
         order = np.lexsort((away, self.who[i], n))
-        n, i, on, away = n[order], i[order], on[order], away[order]
+        n, i, climb, beyond, away = n[order], i[order], climb[order], beyond[order], away[order]
         first = np.ones(len(n), bool)
         first[1:] = (n[1:] != n[:-1]) | (self.who[i][1:] != self.who[i][:-1])
-        n, i, on, away = n[first], i[first], on[first], away[first]
-        return n, away - self.half[i], self.z[i] + on * self.climb[i]
+        n, i, climb, beyond, away = n[first], i[first], climb[first], beyond[first], away[first]
+        edge = away - self.half[i]
+        return n, np.where(beyond > 0, np.maximum(edge, 0) + beyond, edge), self.z[i] + climb
 
     def __call__(self, q):
         out = np.zeros(len(q))
@@ -185,7 +188,7 @@ def mesh(shape_, height, lift, out, layer):
     side = (N - 1) // 64
     x0, y0, x1, y1 = np.floor((np.array(shape_.bounds) + BORDER) / TILE).astype(int).clip(0, side - 1)
     for tx, ty, q in in_tiles(shape_, x0, y0, x1 + 1, y1 + 1):
-        tri = shapely.get_parts(shapely.constrained_delaunay_triangles(q))
+        tri = shapely.get_parts(shapely.constrained_delaunay_triangles(shapely.segmentize(q, 6.0)))
         if not len(tri):
             continue
         c = shapely.get_coordinates(tri).reshape(-1, 4, 2)[:, :3]
@@ -229,7 +232,7 @@ def town(e, cover):
     return e["kind"] in PAVED and np.isin(c, (TOWN, WORKS)).mean() > .4
 
 
-def shape_ground(all_edges, urban, ground, water, level):
+def shape_ground(all_edges, urban, ground, water, level, whole, height):
     """Cuts and dams: the ground meets every road a little below the asphalt and never sticks through it."""
     pieces, under = [], []
     for e, u in zip(all_edges, urban):
@@ -261,6 +264,11 @@ def shape_ground(all_edges, urban, ground, water, level):
         n, edge, z = n[order], edge[order], z[order]
         first = np.concatenate([[True], n[1:] != n[:-1]])
         best[n[first] + s], zz[n[first] + s] = edge[first], z[first] - .2
+    # everything below a surface, also the middle of a roundabout
+    shapely.prepare(whole)
+    m = np.flatnonzero(best < 24)
+    m = m[shapely.contains_xy(whole, here[m, 0], here[m, 1])]
+    lowest[m] = np.minimum(lowest[m], height(here[m]) - .2)
     far = np.maximum(best - FLAT, 0)
     old = ground[rows, cols]
     new = np.clip(old, zz - far * .62, zz + far * .85)
@@ -321,9 +329,7 @@ def build():
     # where another road or a railway passes closely below, the ground can't hold the upper one: that is a bridge too
     every = Heights([(e["p"], e["z"], roads.KINDS[e["kind"]][1] / 2) for e in g.edges])
     more = 0
-    for i, e in enumerate(g.edges):
-        if e["kind"] == "rail":
-            continue
+    for e in g.edges:
         n, edge, z = every.ask(e["p"], 110, 24.0)
         below = np.zeros(len(e["p"]), bool)
         below[n[(edge < roads.KINDS[e["kind"]][1] / 2 + 1.5) & (e["z"][n] - z > 2.4)]] = True
@@ -423,7 +429,7 @@ def build():
         both = shapely.union_all([a] + ([w] if w is not None else []) + islands, grid_size=SNAP)
         # railings everywhere but where the bridge meets the road on the ground (or another bridge)
         border(both, nearly, h, out, 6, drop=0.0, wide=0.24)
-    new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"))
+    new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     np.save(f"{DATA}/ground2.npy", new)
     np.save(f"{DATA}/roadcells.npy", road)
 
