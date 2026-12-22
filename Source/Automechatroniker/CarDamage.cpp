@@ -47,6 +47,18 @@ void UCarDamageComponent::Setup(UProceduralMeshComponent* Body, UProceduralMeshC
 		Parts[Door + 1].Offset = HasanCarShape::DoorHinges[Door];
 	}
 
+	// Unreal only prepares a material that is drawn somewhere: a speck of it hides under the bonnet
+	Cracks = AutoMaterials::CrackedGlass(BodyMesh, TEXT("T_Cracks.jpg"));
+	if (Cracks)
+	{
+		const int32 Speck = Parts[0].Model->NumSections;
+		const TArray<FVector> Corners = { FVector(120.0, 0.0, -10.0), FVector(120.0, 0.2, -10.0), FVector(120.0, 0.0, -9.8) };
+		const TArray<FVector> Up = { FVector(0.0, 0.0, 1.0), FVector(0.0, 0.0, 1.0), FVector(0.0, 0.0, 1.0) };
+		const TArray<int32> Triangle = { 0, 1, 2 };
+		BodyMesh->CreateMeshSection(Speck, Corners, Triangle, Up, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision*/ false);
+		BodyMesh->SetMaterial(Speck, Cracks);
+	}
+
 	const FVector Middles[NumWindows] = { FVector(52.0, 0.0, 50.0), FVector(-164.0, 0.0, 48.0), FVector(-105.0, -67.0, 48.0), FVector(-105.0, 67.0, 48.0) };
 	Windows.SetNum(NumWindows);
 	const FAutoModel& Model = AutoModels::CarBody();
@@ -211,7 +223,6 @@ void UCarDamageComponent::HurtWindows(const FVector& Point, const FVector& Inwar
 
 void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& Point)
 {
-	UMaterialInterface* Cracks = AutoMaterials::CrackedGlass(BodyMesh, TEXT("T_Cracks.jpg"));
 	if (!Cracks)
 	{
 		// No picture: then at least milky

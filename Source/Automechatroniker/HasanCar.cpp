@@ -588,7 +588,7 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 			{
 				const double Offset = Spots == 1 ? 0.0 : (Spot - 1) * HalfWidth * 0.75;
 				const FVector Place = Car.TransformPosition(Point + Across * Offset);
-				Effects->AddSparks(Place, Away, VelocityBefore * 0.4, FMath::RoundToInt32((6.f + Dent * 1.1f) / Spots));
+				Effects->AddSparks(Place, Away, VelocityBefore * 0.4, FMath::RoundToInt32((16.f + Dent * 2.2f) / Spots));
 				if (Dent > 4.f)
 				{
 					const bool bPlastic = Spot != 1 && FMath::Abs(Inwards.X) > 0.7;
@@ -1114,6 +1114,17 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	const FVector2D Sill(-30.0, -100.0);
 	const int32 Door = GetDoor();
 
+	// Pulls the door open. Returns how far he moves back with it (0..1)
+	const FVector2D StepBack(4.0, 5.0);
+	constexpr float DoorLetGo = 0.74f;
+	auto SwingDoorOpen = [this, Door](float Progress)
+	{
+		const float Pull = Ease((Progress - 0.32f) / 0.68f);
+		HoldDoor(DoorHandle, Ease(Progress / 0.3f) * (1.f - Ease((Progress - 0.68f) / 0.24f)));
+		SetDoorAngle(Door, DoorOpenAngle * Pull);
+		return FMath::Sin(Pull * UE_PI);
+	};
+
 	// Halfway = 0.5: beside the seat with one leg in. 0 = standing, 1 = sitting.
 	// The hips go in first and low, then the head follows under the edge of the roof
 	auto PlaceBetween = [this, Body, &Seat, &Sill](float Progress, const FVector2D& Stand, float StandYaw)
@@ -1166,11 +1177,9 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		const float Progress = DoorTime / OpenOutsideTime;
 		// Turns to the door, grabs the handle, pulls. Once it swings, it opens the rest of the way by itself
 		WalkYaw += static_cast<float>(FRotator::NormalizeAxis(84.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
-		const float Pull = Ease((Progress - 0.32f) / 0.68f);
-		PlaceDriver(DoorStandOffset - FVector2D(4.0, 5.0) * FMath::Sin(Pull * UE_PI), StandHeight, WalkYaw - 16.f * FMath::Sin(Pull * UE_PI));
-		HoldDoor(DoorHandle, Ease(Progress / 0.3f) * (1.f - Ease((Progress - 0.68f) / 0.24f)));
-		SetDoorAngle(Door, DoorOpenAngle * Pull);
-		if (Progress >= 1.f)
+		const float Back = SwingDoorOpen(Progress);
+		PlaceDriver(DoorStandOffset - StepBack * Back, StandHeight, WalkYaw - 16.f * Back);
+		if (Progress >= DoorLetGo)
 		{
 			StartDoorAction(EDoorAction::SitDown);
 		}
@@ -1180,7 +1189,9 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	case EDoorAction::SitDown:
 	{
 		const float Progress = DoorTime / SitDownTime;
-		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f), DoorStandOffset, 84.f);
+		// He is already on his way while the door swings the last bit
+		const float Back = SwingDoorOpen(DoorLetGo + DoorTime / OpenOutsideTime);
+		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f), DoorStandOffset - StepBack * Back, 84.f - 16.f * Back);
 		if (Progress >= 1.f)
 		{
 			StartDoorAction(EDoorAction::CloseFromInside);

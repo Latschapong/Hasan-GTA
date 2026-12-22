@@ -173,6 +173,8 @@ namespace
 	constexpr float ThighLength = 39.f;
 	constexpr float ShinLength = 40.05f;
 	constexpr float HipHeight = 88.f;
+	/** From the ankle to the tip of the shoe. */
+	constexpr float ShoeTip = 18.f;
 
 	float SmoothRamp(float X)
 	{
@@ -197,24 +199,29 @@ namespace
 	{
 		const float OnFloor = FMath::Lerp(0.61f, 0.25f, RunAlpha);
 		const float Strike = FMath::Lerp(17.f * FMath::Min(1.f, CycleLength / 130.f), 7.f, RunAlpha); // toes up when the heel lands
-		const float PushOff = FMath::Lerp(50.f * FMath::Min(1.f, CycleLength / 130.f), 58.f, RunAlpha); // heel up when the toes leave
+		const float PushOff = FMath::Lerp(44.f * FMath::Min(1.f, CycleLength / 130.f), 50.f, RunAlpha); // heel up when the toes leave
 		const float Front = FMath::Lerp(0.225f * CycleLength, 28.f, RunAlpha);
 
+		// Height of the ankle when the heel or the toes just touch the floor. The shoe is stiff, so it rolls over its tip
+		auto AnkleAbove = [](float Pitch)
+		{
+			const float Angle = FMath::DegreesToRadians(FMath::Abs(Pitch));
+			return 9.f * FMath::Cos(Angle) + (Pitch > 0.f ? 9.f : ShoeTip) * FMath::Sin(Angle);
+		};
 		// Where the ankle is while the foot stands on the floor. Pitch: + = toes up
-		auto Stand = [CycleLength, Front](float Time, float Pitch, float& X, float& Z)
+		auto Stand = [CycleLength, Front, &AnkleAbove](float Time, float Pitch, float& X, float& Z)
 		{
 			const float FlatX = Front - CycleLength * Time;
 			const float Angle = FMath::DegreesToRadians(FMath::Abs(Pitch));
 			if (Pitch > 0.f)
 			{
 				X = FlatX - 9.f + 9.f * FMath::Cos(Angle) - 9.f * FMath::Sin(Angle); // on the heel
-				Z = 9.f * FMath::Cos(Angle) + 9.f * FMath::Sin(Angle);
 			}
 			else
 			{
-				X = FlatX + 14.f - 14.f * FMath::Cos(Angle) + 9.f * FMath::Sin(Angle); // on the ball of the foot
-				Z = 9.f * FMath::Cos(Angle) + 14.f * FMath::Sin(Angle);
+				X = FlatX + ShoeTip - ShoeTip * FMath::Cos(Angle) + 9.f * FMath::Sin(Angle); // on the toes
 			}
+			Z = AnkleAbove(Pitch);
 		};
 
 		FLegAngles Leg;
@@ -243,10 +250,10 @@ namespace
 			const float P2 = Part * Part;
 			const float P3 = P2 * Part;
 			X = X0 * (2.f * P3 - 3.f * P2 + 1.f) + Speed0 * (P3 - 2.f * P2 + Part) + X1 * (3.f * P2 - 2.f * P3) + Speed1 * (P3 - P2);
-			// Running: the heel comes up behind him
-			const float Lift = FMath::Lerp(3.2f * FMath::Min(1.f, CycleLength / 110.f), 27.f, RunAlpha);
+			// The whole shoe stays clear of the floor until it lands. Running: the heel comes up behind him
+			const float Lift = FMath::Lerp(2.8f * FMath::Min(1.f, CycleLength / 110.f), 25.f, RunAlpha);
 			const float Bow = FMath::Sin(UE_PI * FMath::Pow(Part, FMath::Lerp(0.85f, 0.72f, RunAlpha)));
-			Z = FMath::Lerp(Z0, Z1, SmoothRamp(Part)) + Lift * Bow * Bow;
+			Z = AnkleAbove(Leg.Foot) + Lift * FMath::Lerp(Bow, Bow * Bow, RunAlpha) + 1.6f * RunAlpha * Bow;
 		}
 
 		// ---- Two bones reach from the hip to the ankle, knee to the front ----

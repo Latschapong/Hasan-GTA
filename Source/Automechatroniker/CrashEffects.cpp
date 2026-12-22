@@ -164,7 +164,7 @@ void ACrashEffects::AddSparks(const FVector& Location, const FVector& Away, cons
 		Spark.GroundHeight = Ground;
 	}
 	Flash->SetWorldLocation(Location + Away * 25.0 + FVector(0.0, 0.0, 15.0));
-	FlashPower = FMath::Min(1.f, FlashPower + Count / 40.f);
+	FlashPower = FMath::Min(1.f, FlashPower + Count / 90.f);
 	SparkMesh->SetVisibility(true);
 }
 

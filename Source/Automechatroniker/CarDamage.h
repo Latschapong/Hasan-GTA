@@ -6,6 +6,7 @@
 #include "Components/ActorComponent.h"
 #include "CarDamage.generated.h"
 
+class UMaterialInterface;
 class UProceduralMeshComponent;
 struct FAutoModel;
 
@@ -71,6 +72,10 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> BodyMesh;
+
+	/** Ready from the start, so that Unreal has finished its shaders before the first window cracks. */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> Cracks;
 
 	TArray<FDentedPart> Parts;
 	TArray<FCarWindow> Windows;
