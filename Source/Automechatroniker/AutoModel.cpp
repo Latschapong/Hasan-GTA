@@ -1,0 +1,92 @@
+// Grand Theft Automechatroniker
+
+#include "AutoModel.h"
+
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
+
+#include "ModelData/CarBody.inl"
+#include "ModelData/CarWheel.inl"
+
+namespace AutoModels
+{
+	const FAutoModel& CarBody()
+	{
+		return AutoData_CarBody::Model;
+	}
+
+	const FAutoModel& CarWheel()
+	{
+		return AutoData_CarWheel::Model;
+	}
+
+	FLinearColor ToLinear(uint32 HexColor)
+	{
+		// FColor -> FLinearColor also converts from screen colours (sRGB) to light values
+		return FLinearColor(FColor(
+			static_cast<uint8>((HexColor >> 16) & 0xFF),
+			static_cast<uint8>((HexColor >> 8) & 0xFF),
+			static_cast<uint8>(HexColor & 0xFF)));
+	}
+
+	void ReadSection(const FAutoModel& Model, int32 SectionIndex, TArray<FVector>& OutPositions, TArray<FVector>& OutNormals)
+	{
+		const FAutoModelSection& Section = Model.Sections[SectionIndex];
+		OutPositions.SetNum(Section.NumVertices);
+		OutNormals.SetNum(Section.NumVertices);
+
+		for (int32 Index = 0; Index < Section.NumVertices; ++Index)
+		{
+			const int32* P = Model.Positions + (Section.FirstVertex + Index) * 3;
+			const int8* N = Model.Normals + (Section.FirstVertex + Index) * 3;
+			OutPositions[Index] = FVector(P[0], P[1], P[2]) * Model.Scale;
+			OutNormals[Index] = FVector(N[0], N[1], N[2]).GetSafeNormal();
+		}
+	}
+
+	void Paint(UProceduralMeshComponent* Target, int32 SectionIndex, const FLinearColor& Color)
+	{
+		// The engine's basic shape material has one "Color" setting: all we need for flat PS2 colours
+		UMaterialInterface* BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+		if (!Target || !BaseMaterial)
+		{
+			return;
+		}
+
+		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(BaseMaterial, Target);
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+		Target->SetMaterial(SectionIndex, Material);
+	}
+
+	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model)
+	{
+		if (!Target)
+		{
+			return;
+		}
+
+		Target->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Target->SetGenerateOverlapEvents(false);
+		Target->SetCanEverAffectNavigation(false);
+
+		TArray<FVector> Positions;
+		TArray<FVector> Normals;
+		TArray<int32> Triangles;
+		const TArray<FVector2D> NoUVs;
+		const TArray<FColor> NoColors;
+		const TArray<FProcMeshTangent> NoTangents;
+
+		for (int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex)
+		{
+			const FAutoModelSection& Section = Model.Sections[SectionIndex];
+			ReadSection(Model, SectionIndex, Positions, Normals);
+
+			Triangles.Reset(Section.NumIndices);
+			Triangles.Append(Model.Indices + Section.FirstIndex, Section.NumIndices);
+
+			Target->CreateMeshSection(SectionIndex, Positions, Triangles, Normals, NoUVs, NoColors, NoTangents, /*bCreateCollision*/ false);
+			Paint(Target, SectionIndex, ToLinear(Section.Color));
+		}
+	}
+}

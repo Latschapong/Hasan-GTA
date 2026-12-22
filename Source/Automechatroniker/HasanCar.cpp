@@ -2,21 +2,20 @@
 
 #include "HasanCar.h"
 #include "Automechatroniker.h"
+#include "AutoModel.h"
+#include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "UObject/ConstructorHelpers.h"
+#include "ProceduralMeshComponent.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -25,12 +24,6 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
-
-namespace HasanCarShape
-{
-	// Body box half size (cm): 4.4 m long, 1.8 m wide, 0.6 m thick
-	static const FVector BodyExtent(220.f, 90.f, 30.f);
-}
 
 AHasanCar::AHasanCar()
 {
@@ -48,41 +41,16 @@ AHasanCar::AHasanCar()
 	Chassis->SetCanEverAffectNavigation(false);
 	RootComponent = Chassis;
 
-	// ---- Placeholder look from the engine's basic shapes (100 cm, pivot in the middle) ----
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-
-	auto MakeShape = [](UStaticMeshComponent* Part, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale)
-	{
-		if (PartMesh)
-		{
-			Part->SetStaticMesh(PartMesh);
-		}
-		Part->SetRelativeLocation(Location);
-		Part->SetRelativeScale3D(Scale);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetGenerateOverlapEvents(false);
-		Part->SetCanEverAffectNavigation(false);
-	};
-
-	PlaceholderBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderBody"));
-	PlaceholderBody->SetupAttachment(Chassis);
-	MakeShape(PlaceholderBody, CubeMesh.Object, FVector::ZeroVector, HasanCarShape::BodyExtent / 50.f);
-
-	PlaceholderCabin = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderCabin"));
-	PlaceholderCabin->SetupAttachment(Chassis);
-	MakeShape(PlaceholderCabin, CubeMesh.Object, FVector(-35.f, 0.f, 55.f), FVector(2.3f, 1.6f, 0.5f));
+	// ---- Look: our own low-poly model, filled in when the game starts ----
+	BodyMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BodyMesh"));
+	BodyMesh->SetupAttachment(Chassis);
+	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
-	WheelMounts = {
-		FVector(140.f, -78.f, -10.f),
-		FVector(140.f, 78.f, -10.f),
-		FVector(-140.f, -78.f, -10.f),
-		FVector(-140.f, 78.f, -10.f)
-	};
+	WheelMounts.Append(HasanCarShape::WheelMounts, 4);
 
 	static const TCHAR* HubNames[] = { TEXT("WheelHubFL"), TEXT("WheelHubFR"), TEXT("WheelHubRL"), TEXT("WheelHubRR") };
-	static const TCHAR* TyreNames[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
+	static const TCHAR* WheelNames[] = { TEXT("WheelFL"), TEXT("WheelFR"), TEXT("WheelRL"), TEXT("WheelRR") };
 	for (int32 WheelIndex = 0; WheelIndex < 4; ++WheelIndex)
 	{
 		USceneComponent* Hub = CreateDefaultSubobject<USceneComponent>(HubNames[WheelIndex]);
@@ -90,12 +58,10 @@ AHasanCar::AHasanCar()
 		Hub->SetRelativeLocation(WheelMounts[WheelIndex] - FVector(0.f, 0.f, SuspensionRestLength));
 		WheelHubs.Add(Hub);
 
-		// A cylinder stands upright; roll it 90 degrees so its axle points sideways
-		UStaticMeshComponent* Tyre = CreateDefaultSubobject<UStaticMeshComponent>(TyreNames[WheelIndex]);
-		Tyre->SetupAttachment(Hub);
-		MakeShape(Tyre, CylinderMesh.Object, FVector::ZeroVector, FVector(WheelRadius / 50.f, WheelRadius / 50.f, 0.3f));
-		Tyre->SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
-		WheelMeshes.Add(Tyre);
+		UProceduralMeshComponent* Wheel = CreateDefaultSubobject<UProceduralMeshComponent>(WheelNames[WheelIndex]);
+		Wheel->SetupAttachment(Hub);
+		Wheel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		WheelMeshes.Add(Wheel);
 	}
 
 	// ---- Chase camera: behind and above, swings round a bit late like in San Andreas ----
@@ -126,18 +92,12 @@ void AHasanCar::BeginPlay()
 	Chassis->SetMassOverrideInKg(NAME_None, MassKg, true);
 	Chassis->SetCenterOfMass(FVector(0.f, 0.f, -20.f)); // low centre of mass: less rolling over
 
-	// Paint
-	if (UMaterialInstanceDynamic* Paint = PlaceholderBody->CreateDynamicMaterialInstance(0))
+	// Build the model and paint it
+	AutoModels::Build(BodyMesh, AutoModels::CarBody());
+	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
+	for (UProceduralMeshComponent* Wheel : WheelMeshes)
 	{
-		Paint->SetVectorParameterValue(TEXT("Color"), BodyColor);
-		PlaceholderCabin->SetMaterial(0, Paint);
-	}
-	for (UStaticMeshComponent* Tyre : WheelMeshes)
-	{
-		if (UMaterialInstanceDynamic* Rubber = Tyre->CreateDynamicMaterialInstance(0))
-		{
-			Rubber->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.02f, 0.02f, 0.02f));
-		}
+		AutoModels::Build(Wheel, AutoModels::CarWheel());
 	}
 }
 
@@ -153,6 +113,11 @@ void AHasanCar::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	UpdatePhysics(DeltaSeconds);
+
+	if (Driver && Driver->Body)
+	{
+		Driver->Body->SetSteer(SteerInput);
+	}
 
 	if (bShowDebugSpeed && GEngine && Driver && IsLocallyControlled())
 	{
@@ -216,6 +181,10 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		}
 	}
 
+	// Coasting slows the car quickly; with a foot on the pedal only a little air drag is left,
+	// otherwise the car would never get past 50 km/h
+	const float Resistance = (ThrottleNow > 0.01f || BrakeNow > 0.01f) ? 0.02f : RollingResistance;
+
 	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SpeedRatio);
 	const float RayLength = SuspensionRestLength + WheelRadius;
 
@@ -240,6 +209,13 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 			WheelHubs[WheelIndex]->SetRelativeLocationAndRotation(
 				WheelMounts[WheelIndex] - FVector(0.f, 0.f, SpringLength),
 				FRotator(0.f, bFront ? SteerDeg : 0.f, 0.f));
+		}
+
+		// ... and rolls. With the handbrake on, the rear wheels are locked
+		if (WheelMeshes.IsValidIndex(WheelIndex) && WheelMeshes[WheelIndex] && (bFront || !bHandbrake))
+		{
+			WheelSpin[WheelIndex] = FMath::Fmod(WheelSpin[WheelIndex] + ForwardSpeed / FMath::Max(WheelRadius, 1.f) * DeltaSeconds, UE_TWO_PI);
+			WheelMeshes[WheelIndex]->SetRelativeRotation(FQuat(FVector(0.0, 1.0, 0.0), WheelSpin[WheelIndex]));
 		}
 
 		if (!bGrounded)
@@ -269,7 +245,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 		// 3) Along the wheel: engine, brakes, rolling resistance
 		const float RollVelocity = FVector::DotProduct(PointVelocity, WheelForward);
-		float LongForce = -RollVelocity * RollingResistance * MassPerWheel;
+		float LongForce = -RollVelocity * Resistance * MassPerWheel;
 
 		if (!bFront)
 		{
@@ -474,12 +450,16 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 
 	Driver = NewDriver;
 
-	// Hide Hasan and carry him along inside the car
+	// Hasan sits behind the wheel and rides along (you see him through the open window)
 	Driver->GetCharacterMovement()->StopMovementImmediately();
 	Driver->GetCharacterMovement()->DisableMovement();
 	Driver->SetActorEnableCollision(false);
-	Driver->SetActorHiddenInGame(true);
 	Driver->AttachToActor(this, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	Driver->SetActorRelativeLocation(SeatOffset);
+	if (Driver->Body)
+	{
+		Driver->Body->SetDriving(true);
+	}
 
 	ClearInputs();
 	bHandbrake = false;
@@ -517,7 +497,10 @@ void AHasanCar::ExitCar()
 	const FVector ExitLocation = GetActorLocation() - GetActorRightVector() * ExitSideOffset + FVector(0.f, 0.f, 80.f);
 	const FRotator ExitRotation(0.f, GetActorRotation().Yaw, 0.f);
 	OldDriver->SetActorLocationAndRotation(ExitLocation, ExitRotation, false, nullptr, ETeleportType::TeleportPhysics);
-	OldDriver->SetActorHiddenInGame(false);
+	if (OldDriver->Body)
+	{
+		OldDriver->Body->SetDriving(false);
+	}
 	OldDriver->SetActorEnableCollision(true);
 	OldDriver->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 

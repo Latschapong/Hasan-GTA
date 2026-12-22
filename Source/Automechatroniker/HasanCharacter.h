@@ -8,7 +8,7 @@
 
 class USpringArmComponent;
 class UCameraComponent;
-class UStaticMeshComponent;
+class UHasanBodyComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -41,15 +41,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 
-	// ---- Placeholder body (simple shapes until Hasan has a real model) ----
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> PlaceholderHead;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> PlaceholderNose;
+	// ---- Look: Hasan's low-poly body, animated in code ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanBodyComponent> Body;
 
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")

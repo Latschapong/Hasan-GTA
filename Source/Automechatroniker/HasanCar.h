@@ -8,7 +8,7 @@
 
 class UBoxComponent;
 class USceneComponent;
-class UStaticMeshComponent;
+class UProceduralMeshComponent;
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
@@ -16,12 +16,32 @@ class UInputMappingContext;
 class AHasanCharacter;
 struct FInputActionValue;
 
+/** Sizes that the 3D model and the physics must agree on (cm). Also in Tools/Blender/car.py. */
+namespace HasanCarShape
+{
+	/** Physics box, half size: 4 m long, 1.68 m wide */
+	inline const FVector BodyExtent(200.0, 84.0, 30.0);
+
+	/** The road, seen from the middle of the physics box when the car stands still */
+	inline constexpr float GroundHeight = -61.4f;
+
+	inline constexpr float WheelRadius = 31.f;
+
+	/** Where the springs are fixed: FL, FR, RL, RR (+X forward, +Y right) */
+	inline const FVector WheelMounts[4] = {
+		FVector(125.0, -74.0, -10.0),
+		FVector(125.0, 74.0, -10.0),
+		FVector(-125.0, -74.0, -10.0),
+		FVector(-125.0, 74.0, -10.0)
+	};
+}
+
 /**
  * A car Hasan can drive: arcade raycast physics, San Andreas style.
  *
  * No assets needed. The body is a physics box, each wheel is a ray that pushes the box up
  * like a spring, and the wheels add grip sideways and drive force forwards.
- * The look is built from the engine's basic shapes until we have our own low-poly car.
+ * The look is our own low-poly hatchback, the "Goeppel GTI" (see Tools/Blender/car.py).
  */
 UCLASS()
 class AUTOMECHATRONIKER_API AHasanCar : public APawn
@@ -56,23 +76,25 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Car")
 	TObjectPtr<UBoxComponent> Chassis;
 
-	// ---- Placeholder look ----
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> PlaceholderBody;
-
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TObjectPtr<UStaticMeshComponent> PlaceholderCabin;
+	// ---- Look ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> BodyMesh;
 
 	/** Moves up/down with the suspension and turns with the steering (one per wheel). */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TArray<TObjectPtr<USceneComponent>> WheelHubs;
 
-	/** The visible tyre inside each hub; spins with speed. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Placeholder")
-	TArray<TObjectPtr<UStaticMeshComponent>> WheelMeshes;
+	/** The visible wheel inside each hub; spins with speed. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TArray<TObjectPtr<UProceduralMeshComponent>> WheelMeshes;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Placeholder")
-	FLinearColor BodyColor = FLinearColor(0.55f, 0.05f, 0.04f);
+	/** The paint. Later the tuning menu in the garage changes this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
+	FLinearColor BodyColor = FLinearColor(0.37f, 0.018f, 0.012f);
+
+	/** Where Hasan sits, measured from the middle of the car (his actor's middle, cm). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
+	FVector SeatOffset = FVector(-22.f, -36.f, -19.f);
 
 	// ---- Camera ----
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
@@ -106,7 +128,7 @@ public:
 
 	// ---- Tuning: suspension (cm) ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Suspension")
-	float WheelRadius = 35.f;
+	float WheelRadius = HasanCarShape::WheelRadius;
 
 	/** How far the wheel hangs below its mount when the spring is fully relaxed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Suspension")
@@ -121,7 +143,7 @@ public:
 
 	// ---- Tuning: driving ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float MaxSpeedKmh = 150.f;
+	float MaxSpeedKmh = 165.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float MaxReverseKmh = 35.f;
@@ -183,6 +205,9 @@ private:
 
 	/** Wheel mount points in the car's local space: FL, FR, RL, RR. */
 	TArray<FVector> WheelMounts;
+
+	/** How far each wheel has rolled (radians). */
+	float WheelSpin[4] = { 0.f, 0.f, 0.f, 0.f };
 
 	float ThrottleInput = 0.f;
 	float BrakeInput = 0.f;

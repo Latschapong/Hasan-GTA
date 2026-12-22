@@ -38,3 +38,14 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Handbrake | Space | B / Circle |
 
 The car uses its own arcade physics (`AHasanCar`), no assets or plugins needed.
+
+## The demo
+
+Press **Play** in the template map (it opens by default). The game builds a small piece of Schlieren around you:
+Garage Bünzli, apartment blocks, a ring road, a parking lot with a stunt ramp and the old gasworks tower.
+Your own maps are not touched. To switch it off, untick `Build Demo Street` in the game mode.
+
+## Art
+
+Hasan, his car (the "Göppel GTI") and the street are low-poly models made by scripts in `Tools/Blender`
+and stored as C++ data in `Source/Automechatroniker/ModelData`. Nothing has to be imported in the editor.

@@ -2,19 +2,18 @@
 
 #include "HasanCharacter.h"
 #include "Automechatroniker.h"
+#include "HasanBodyComponent.h"
 #include "HasanCar.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "UObject/ConstructorHelpers.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -58,32 +57,10 @@ AHasanCharacter::AHasanCharacter()
 	FollowCamera->bUsePawnControlRotation = false;
 	FollowCamera->FieldOfView = 75.f;
 
-	// ---- Placeholder body from the engine's basic shapes (no assets needed) ----
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-
-	auto MakePart = [this](const TCHAR* Name, UStaticMesh* PartMesh, const FVector& Location, const FVector& Scale)
-	{
-		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-		Part->SetupAttachment(RootComponent);
-		if (PartMesh)
-		{
-			Part->SetStaticMesh(PartMesh);
-		}
-		Part->SetRelativeLocation(Location);
-		Part->SetRelativeScale3D(Scale);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetGenerateOverlapEvents(false);
-		Part->SetCanEverAffectNavigation(false);
-		return Part;
-	};
-
-	// Basic shapes are 100 cm big with the pivot in the middle
-	PlaceholderBody = MakePart(TEXT("PlaceholderBody"), CylinderMesh.Object, FVector(0.f, 0.f, -20.f), FVector(0.9f, 0.9f, 1.45f));
-	PlaceholderHead = MakePart(TEXT("PlaceholderHead"), SphereMesh.Object, FVector(0.f, 0.f, 68.f), FVector(0.45f, 0.45f, 0.45f));
-	// A "nose" so you can see which way Hasan faces
-	PlaceholderNose = MakePart(TEXT("PlaceholderNose"), CubeMesh.Object, FVector(24.f, 0.f, 68.f), FVector(0.12f, 0.08f, 0.08f));
+	// ---- Look: the model has its feet at height 0, so hang it at the bottom of the capsule ----
+	Body = CreateDefaultSubobject<UHasanBodyComponent>(TEXT("Body"));
+	Body->SetupAttachment(RootComponent);
+	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f));
 }
 
 void AHasanCharacter::BeginPlay()
@@ -93,13 +70,11 @@ void AHasanCharacter::BeginPlay()
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	GetCharacterMovement()->JumpZVelocity = JumpHeightVelocity;
 
-	// Once BP_Hasan has a real skeletal mesh, hide the shapes
-	const bool bHasRealMesh = GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
-	PlaceholderBody->SetVisibility(!bHasRealMesh);
-	PlaceholderHead->SetVisibility(!bHasRealMesh);
-	PlaceholderNose->SetVisibility(!bHasRealMesh);
+	// If a Blueprint child ever gets a skeletal mesh, that one is shown instead
+	const bool bHasSkeletalMesh = GetMesh() && GetMesh()->GetSkeletalMeshAsset() != nullptr;
+	Body->SetVisibility(!bHasSkeletalMesh);
 
-	UE_LOG(LogAuto, Log, TEXT("Hasan is ready for work (placeholder body: %s)"), bHasRealMesh ? TEXT("no") : TEXT("yes"));
+	UE_LOG(LogAuto, Log, TEXT("Hasan is ready for work"));
 }
 
 void AHasanCharacter::EnsureDefaultInput()

@@ -1,0 +1,94 @@
+"""Turns the models into C++ data files, so the game needs no imported assets.
+
+Run:  python export_cpp.py     (needs Python 3.13 and `pip install bpy`)
+Writes Source/Automechatroniker/ModelData/*.inl. Never edit those by hand.
+"""
+import os
+
+import bpy  # noqa: F401  (must be loaded first: it brings mathutils)
+
+import car
+import hasan
+import preview
+import world
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Automechatroniker", "ModelData")
+GROUND_IN_CAR = -61.4  # where the road is, seen from the middle of the physics box of a parked AHasanCar
+
+
+def numbers(name, kind, values, per_line=24):
+    out = [f"static const {kind} {name}[] = {{"]
+    for i in range(0, len(values), per_line):
+        out.append("\t" + ",".join(map(str, values[i:i + per_line])) + ",")
+    return out + ["};"]
+
+
+def export(model, scale, offset=(0, 0, 0), paint=None, extra=()):
+    """scale: units per cm. Unreal is left-handed: Y changes sign and the triangle order stays,
+    which gives exactly the clockwise front faces Unreal wants."""
+    mesh, names = model.to_mesh()
+    normals = mesh.corner_normals
+    sections = {i: ({}, [], [], [], []) for i in range(len(names))}  # lookup, pos, nrm, skin, idx
+    bones = {b: i for i, b in enumerate(model.bones)}
+    for poly in mesh.polygons:
+        look, pos, nrm, skin, idx = sections[poly.material_index]
+        ids = []
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            n = normals[li].vector
+            key = (vi, round(n.x * 127), round(-n.y * 127), round(n.z * 127))
+            if key not in look:
+                look[key] = len(look)
+                v = mesh.vertices[vi].co
+                pos += [round((v.x + offset[0]) * scale), round(-(v.y + offset[1]) * scale), round((v.z + offset[2]) * scale)]
+                nrm += key[1:]
+                a, b, w = model.skin[vi]
+                # left in Blender is +Y; the bone names already say L/R, so they stay correct after the flip
+                skin += [bones[a], bones[b], round(w * 255)]
+            ids.append(look[key])
+        for k in range(1, len(ids) - 1):
+            idx += [ids[0], ids[k], ids[k + 1]]
+    all_pos, all_nrm, all_skin, all_idx, table = [], [], [], [], []
+    for i, (look, pos, nrm, skin, idx) in sections.items():
+        table.append(f"\t{{ 0x{names[i][1:]}, {len(all_pos) // 3}, {len(pos) // 3}, {len(all_idx)}, {len(idx)} }},")
+        all_pos += pos
+        all_nrm += nrm
+        all_skin += skin
+        all_idx += idx
+    n = model.name
+    lines = [f"// Made by Tools/Blender/export_cpp.py. Do not edit by hand.", f"// {n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices", "",
+             f"namespace AutoData_{n}", "{"]
+    lines += numbers("Positions", "int32", all_pos) + numbers("Normals", "int8", all_nrm)
+    if len(model.bones) > 1:
+        lines += numbers("Skin", "uint8", all_skin)
+    lines += numbers("Indices", "int32", all_idx)
+    lines += ["static const FAutoModelSection Sections[] = {"] + table + ["};"]
+    skin_ref = "Skin" if len(model.bones) > 1 else "nullptr"
+    lines += [f"static const FAutoModel Model = {{ Positions, Normals, {skin_ref}, Indices, Sections, {len(table)}, {1 / scale}f, {names.index(paint) if paint else -1} }};"]
+    lines += list(extra) + ["}", ""]
+    with open(os.path.join(OUT, n + ".inl"), "w", newline="\n") as f:
+        f.write("\n".join(lines))
+    print(f"{n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices, {len(table)} colours")
+
+
+def f3(v):
+    return ", ".join(f"{x:.2f}f" for x in v)
+
+
+def main():
+    preview.reset()
+    os.makedirs(OUT, exist_ok=True)
+    joints = [f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j.x, -j.y, j.z))})" for j in hasan.joints()) + " };"]
+    export(hasan.build(), 100, extra=joints)
+    export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
+    export(car.build_wheel(), 100)
+    w = world.build()
+    boxes = ["// Invisible walls: centre, size, yaw, pitch", "static const FAutoBox Boxes[] = {"]
+    boxes += [f"\t{{ {{{f3((c[0], -c[1], c[2]))}}}, {{{f3(s)}}}, {-yaw:.1f}f, {pitch:.1f}f }}," for c, s, yaw, pitch in w.solid] + ["};"]
+    boxes += ["// Parked cars: position on the ground, yaw, colour", "static const FAutoParkedCar ParkedCars[] = {"]
+    boxes += [f"\t{{ {{{f3((x, -y, z))}}}, {-yaw:.1f}f, 0x{col[1:]} }}," for x, y, yaw, col, z in w.parked] + ["};"]
+    export(w.m, 10, extra=boxes)
+
+
+if __name__ == "__main__":
+    main()

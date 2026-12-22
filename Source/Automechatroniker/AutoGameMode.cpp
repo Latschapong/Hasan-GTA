@@ -2,15 +2,19 @@
 
 #include "AutoGameMode.h"
 #include "Automechatroniker.h"
+#include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 
+#include "Engine/Engine.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 
 AAutoGameMode::AAutoGameMode()
 {
-	// Spawn Hasan at the PlayerStart. Later we swap this for BP_Hasan (a Blueprint child with his real mesh).
+	// Spawn Hasan at the PlayerStart. A Blueprint child can replace him later.
 	DefaultPawnClass = AHasanCharacter::StaticClass();
 	TestCarClass = AHasanCar::StaticClass();
 }
@@ -20,13 +24,7 @@ void AAutoGameMode::StartPlay()
 	Super::StartPlay();
 
 	UWorld* World = GetWorld();
-	if (!bSpawnTestCar || !World || !TestCarClass)
-	{
-		return;
-	}
-
-	// The map already has a car: use that one
-	if (TActorIterator<AHasanCar>(World))
+	if (!World)
 	{
 		return;
 	}
@@ -36,6 +34,24 @@ void AAutoGameMode::StartPlay()
 	{
 		StartTransform = It->GetActorTransform();
 		break;
+	}
+
+	// In the editor the map name has a prefix (UEDPIE_0_...), so look for a part of it
+	if (bBuildDemoStreet && World->GetMapName().Contains(TEXT("Template_Default")))
+	{
+		BuildDemoStreet(StartTransform);
+	}
+
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(/*Key*/ 4712, /*Time*/ 15.f, FColor::Yellow,
+			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out"), true, FVector2D(1.5f, 1.5f));
+	}
+
+	// The map may already have a car: then use that one
+	if (!bSpawnTestCar || !TestCarClass || TActorIterator<AHasanCar>(World))
+	{
+		return;
 	}
 
 	const FRotator Yaw(0.f, StartTransform.Rotator().Yaw, 0.f);
@@ -48,4 +64,30 @@ void AAutoGameMode::StartPlay()
 	{
 		UE_LOG(LogAuto, Log, TEXT("Spawned test car %s. Walk to it and press F."), *Car->GetName());
 	}
+}
+
+void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
+{
+	UWorld* World = GetWorld();
+	const FVector Start = StartTransform.GetLocation();
+	FVector Ground = Start - FVector(0.f, 0.f, 92.f);
+
+	// Find the template's floor under the start point
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(DemoStreetFloor), /*bTraceComplex*/ false);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Start, Start - FVector(0.f, 0.f, 2000.f), ECC_Visibility, TraceParams))
+	{
+		Ground = Hit.ImpactPoint;
+
+		// Our own ground goes to exactly the same height, so the old floor can go
+		if (AStaticMeshActor* OldFloor = Cast<AStaticMeshActor>(Hit.GetActor()))
+		{
+			OldFloor->SetActorHiddenInGame(true);
+			OldFloor->SetActorEnableCollision(false);
+		}
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	World->SpawnActor<ADemoStreet>(ADemoStreet::StaticClass(), Ground, FRotator(0.f, StartTransform.Rotator().Yaw, 0.f), Params);
 }
