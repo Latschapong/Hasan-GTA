@@ -28,6 +28,14 @@ class AUTOMECHATRONIKER_API AHasanCharacter : public ACharacter
 public:
 	AHasanCharacter();
 
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Thrown out at this speed (cm/s): he rolls over the ground, gets up, and only then listens to the player again. */
+	void Tumble(const FVector& LaunchVelocity);
+
+	/** The camera starts with these values and glides back to its normal place behind him. */
+	void StartCameraFrom(float ArmLength, float Rise, float FieldOfView, float Blur);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void NotifyControllerChanged() override;
@@ -102,11 +110,15 @@ private:
 	void Move(const FInputActionValue& Value);
 	void Look(const FInputActionValue& Value);
 	void LookStick(const FInputActionValue& Value);
+	void StartJump();
 	void StartSprint();
 	void StopSprint();
 	void Interact();
 
 	bool bSprinting = false;
+	bool bTumbling = false;
+	float TumbleTime = 0.f;
+	bool bCameraReturning = false;
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;
 };

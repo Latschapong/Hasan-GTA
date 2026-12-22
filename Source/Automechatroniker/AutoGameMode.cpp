@@ -29,6 +29,9 @@ void AAutoGameMode::StartPlay()
 		return;
 	}
 
+	// The map may already have a car: then use that one. Checked first, because the street brings parked cars
+	const bool bHasCar = static_cast<bool>(TActorIterator<AHasanCar>(World));
+
 	FTransform StartTransform = FTransform::Identity;
 	for (TActorIterator<APlayerStart> It(World); It; ++It)
 	{
@@ -50,8 +53,7 @@ void AAutoGameMode::StartPlay()
 			TEXT("WASD walk   Shift run   Space jump   F get into the car / get out"), true, FVector2D(1.5f, 1.5f));
 	}
 
-	// The map may already have a car: then use that one
-	if (!bSpawnTestCar || !TestCarClass || TActorIterator<AHasanCar>(World))
+	if (!bSpawnTestCar || !TestCarClass || bHasCar)
 	{
 		return;
 	}

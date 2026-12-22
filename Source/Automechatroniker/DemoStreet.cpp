@@ -8,6 +8,7 @@
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SceneComponent.h"
+#include "Engine/World.h"
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/World.inl"
@@ -76,6 +77,22 @@ UProceduralMeshComponent* ADemoStreet::AddMesh(const FAutoModel& Model, const FV
 void ADemoStreet::AddParkedCar(const FVector& Location, float Yaw, uint32 HexColor)
 {
 	const FRotator Rotation(0.f, Yaw, 0.f);
+
+	// On the road: a real car that Hasan can take, and that flies when you crash into it
+	if (Location.Z < 10.0)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector Place = GetActorTransform().TransformPosition(Location - FVector(0.0, 0.0, HasanCarShape::GroundHeight - 2.0));
+		const FRotator Turn(0.f, GetActorRotation().Yaw + Yaw, 0.f);
+		if (AHasanCar* Car = GetWorld()->SpawnActor<AHasanCar>(AHasanCar::StaticClass(), Place, Turn, Params))
+		{
+			Car->SetBodyColor(AutoModels::ToLinear(HexColor));
+		}
+		return;
+	}
+
+	// On the lift in the garage: only decoration
 	const FVector Middle = Location - FVector(0.0, 0.0, HasanCarShape::GroundHeight);
 
 	const FAutoModel& Body = AutoModels::CarBody();

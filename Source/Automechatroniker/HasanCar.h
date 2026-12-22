@@ -49,7 +49,8 @@ enum class EDoorAction : uint8
 	CloseFromInside,
 	OpenFromInside,
 	StandUp,
-	CloseFromOutside
+	CloseFromOutside,
+	JumpOut
 };
 
 /**
@@ -72,8 +73,10 @@ public:
 	/** Hasan walks to the driver's door and gets in. Called by AHasanCharacter when you press F near the car. */
 	void EnterCar(AHasanCharacter* NewDriver);
 
-	/** Hasan opens the door and gets out on the driver's side (only when slow). */
+	/** Hasan opens the door and gets out on the driver's side. At speed he jumps out and rolls. */
 	void ExitCar();
+
+	void SetBodyColor(const FLinearColor& NewColor);
 
 	/** Forward speed, negative when reversing. */
 	UFUNCTION(BlueprintPure, Category = "Car")
@@ -171,30 +174,38 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Suspension")
 	float SpringDamping = 2200.f;
 
-	// ---- Tuning: driving ----
+	// ---- Tuning: driving. Every car can have its own values ----
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float MaxSpeedKmh = 165.f;
+	float MaxSpeedKmh = 200.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float MaxReverseKmh = 35.f;
+	float MaxReverseKmh = 45.f;
 
-	/** Acceleration at standstill (cm/s^2). 600 = 0 to 100 km/h in a lazy ~6 s. */
+	/** Acceleration at standstill (cm/s^2). 900 = 0 to 100 km/h in about 5 s. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float Acceleration = 650.f;
+	float Acceleration = 900.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
 	float BrakeDeceleration = 1400.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float MaxSteerAngle = 35.f;
+	float MaxSteerAngle = 40.f;
 
-	/** Steering left at top speed, as a fraction of MaxSteerAngle. */
+	/** At this speed (km/h) and above the steering is calmest. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float SteerAtTopSpeed = 0.35f;
+	float CalmSteerKmh = 165.f;
+
+	/** Steering left at that speed, as a fraction of MaxSteerAngle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float SteerAtTopSpeed = 0.42f;
+
+	/** Tyre grip: 1 = like a real road tyre. Together with SideGrip this decides how tight the car turns. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float TyreGrip = 2.0f;
 
 	/** How fast sideways sliding is cancelled (per second). Higher = more grip. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float SideGrip = 9.f;
+	float SideGrip = 13.f;
 
 	/** Rear grip while the handbrake is on. Low = handbrake turns. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
@@ -213,9 +224,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
 	float DoorOpenAngle = 66.f;
 
-	/** Hasan only gets out below this speed (no stunt exits yet). */
+	/** Above this speed Hasan jumps out instead of stopping first. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
 	float MaxExitSpeedKmh = 20.f;
+
+	/** Motion blur at 120 km/h and above, 0 = off. Fades in from 25 km/h, never on foot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	float SpeedBlur = 0.45f;
 
 	/** Show the speed in the top left while driving (until we have a real HUD). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
@@ -243,14 +258,16 @@ private:
 	void UpdateDoorAction(float DeltaSeconds);
 	void PlaceDriver(const FVector2D& Position, float Height, float Yaw);
 	void SetDoorAngle(float Degrees);
-	/** Lets the player control another pawn, with a smooth camera move. */
-	static void SwitchPlayer(AController* Player, APawn* NewPawn);
 	/** Gives Hasan back to the player, standing next to the car. */
 	void ReleaseDriver();
+	/** Hasan rolls over the road, the car drives on alone. */
+	void BailOut();
 	bool CanDrive() const { return Driver != nullptr && DoorAction == EDoorAction::None; }
 
 	/** A parked car stands like a rock until somebody drives it, so nobody can shove it around. */
 	void UpdateParking(float DeltaSeconds);
+	/** ... or crashes into it: unfreezes parked cars that this one is about to hit. */
+	void WakeCarsAhead();
 
 	EDoorAction DoorAction = EDoorAction::None;
 	float DoorTime = 0.f;
@@ -260,6 +277,10 @@ private:
 	FVector2D WalkPosition = FVector2D(0.f, 0.f);
 	float WalkYaw = 0.f;
 	float StillTime = 0.f;
+	float AwakeUntil = 0.f;
+	/** Nobody inside, but still rolling after he jumped out. */
+	bool bRollingOn = false;
+	float DoorAngle = 0.f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;
@@ -278,6 +299,10 @@ private:
 	float CameraYaw = 0.f;
 	float CameraPitch = 0.f;
 	float LastLookTime = -100.f;
+	/** Camera on its way between Hasan (0) and the car (1). */
+	float CameraBlend = 1.f;
+	bool bCameraToCar = true;
+	float HasanViewPitch = -10.f;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

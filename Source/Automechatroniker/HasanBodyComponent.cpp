@@ -208,6 +208,23 @@ FHasanPose FHasanPose::Crouch()
 	return Pose;
 }
 
+FHasanPose FHasanPose::Curl()
+{
+	FHasanPose Pose;
+	Pose[EHasanBone::Chest] = Lean(38.f);
+	Pose[EHasanBone::Head] = Lean(30.f);
+	for (const float Side : { -1.f, 1.f })
+	{
+		const bool bLeft = Side < 0.f;
+		Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR] = Turn(Side * 16.f) * Swing(bLeft ? 104.f : 92.f);
+		Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(bLeft ? -108.f : -96.f);
+		Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(-20.f);
+		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(22.f, Side) * Turn(-Side * 20.f) * Swing(74.f);
+		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(88.f);
+	}
+	return Pose;
+}
+
 FHasanPose FHasanPose::StepIntoCar()
 {
 	FHasanPose Pose = Crouch();
@@ -385,10 +402,46 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		UpperArm = FQuat::Slerp(UpperArm, Turn(-28.f) * Swing(58.f), Reach);
 		Forearm = FQuat::Slerp(Forearm, Swing(18.f), Reach);
 	}
+
+	// ---- Rolling over the road after a jump from a moving car ----
+	if (bTumbling)
+	{
+		// Faster on a fast road, but slow enough to see
+		TumbleAngle += FMath::Clamp(Speed * 0.7f, 260.f, 820.f) * DeltaTime;
+		TumbleAlpha = FMath::FInterpTo(TumbleAlpha, 1.f, DeltaTime, 11.f);
+	}
+	else if (TumbleAlpha > 0.f)
+	{
+		const float Rest = 360.f - FMath::Fmod(TumbleAngle, 360.f);
+		if (TumbleAngle > 0.f && Rest > 330.f * DeltaTime)
+		{
+			TumbleAngle += 330.f * DeltaTime; // last half turn onto his feet
+		}
+		else
+		{
+			TumbleAngle = 0.f;
+			LandAlpha = 1.f;
+			TumbleAlpha = FMath::FInterpTo(TumbleAlpha, 0.f, DeltaTime, 4.f);
+			TumbleAlpha = TumbleAlpha < 0.02f ? 0.f : TumbleAlpha;
+		}
+	}
+	if (TumbleAlpha > 0.f)
+	{
+		Pose.Blend(FHasanPose::Curl(), TumbleAlpha);
+		const FQuat Roll = Lean(TumbleAngle);
+		Pose[EHasanBone::Pelvis] = Roll * Pose[EHasanBone::Pelvis];
+		// He turns around the middle of the ball, not around his hips
+		const FVector Middle(16.0, 0.0, 16.0);
+		const FVector Pelvis(AutoData_Hasan::Joints[0]);
+		const FVector Offset = FVector(0.0, 0.0, 44.0) - Roll.RotateVector(Middle) - Pelvis;
+		ApplyPose(Pose, (1.f - AirAlpha) * (1.f - TumbleAlpha), Offset * TumbleAlpha);
+		return;
+	}
+
 	ApplyPose(Pose, (1.f - AirAlpha) * (1.f - FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f)));
 }
 
-void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha)
+void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset)
 {
 	const FAutoModel& Model = AutoData_Hasan::Model;
 	if (RestSections.Num() != Model.NumSections)
@@ -420,7 +473,11 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha)
 	const double LowerAnkle = FMath::Min(
 		BonePosition[static_cast<int32>(EHasanBone::FootL)].Z,
 		BonePosition[static_cast<int32>(EHasanBone::FootR)].Z);
-	const FVector Drop(0.0, 0.0, (AnkleHeight - LowerAnkle) * GroundAlpha);
+	FVector Drop = Offset + FVector(0.0, 0.0, (AnkleHeight - LowerAnkle) * GroundAlpha);
+	if (Offset.Z != 0.0)
+	{
+		Drop.Z += FMath::Max(0.0, AnkleHeight - 2.0 - LowerAnkle - Drop.Z); // feet never dip into the road while rolling
+	}
 	for (FVector& Position : BonePosition)
 	{
 		Position += Drop;

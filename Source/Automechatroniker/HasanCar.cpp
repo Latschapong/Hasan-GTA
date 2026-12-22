@@ -12,6 +12,7 @@
 #include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -25,6 +26,24 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 
+namespace
+{
+	// ---- Chase camera ----
+	constexpr float CarArmLength = 650.f;
+	constexpr float CarCameraRise = 150.f;
+	constexpr float CarCameraPitch = -8.f;
+	constexpr float CarFieldOfView = 80.f;
+	/** Seconds the camera takes from Hasan's view to the car's view. Shorter than sitting down plus closing the door */
+	constexpr float CameraGlideTime = 1.3f;
+
+	/** Soft start and stop */
+	float Ease(float X)
+	{
+		const float T = FMath::Clamp(X, 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	}
+}
+
 AHasanCar::AHasanCar()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -34,6 +53,7 @@ AHasanCar::AHasanCar()
 	Chassis = CreateDefaultSubobject<UBoxComponent>(TEXT("Chassis"));
 	Chassis->InitBoxExtent(HasanCarShape::BodyExtent);
 	Chassis->SetCollisionProfileName(TEXT("Vehicle"));
+	Chassis->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); // cars never push the camera around
 	Chassis->SetSimulatePhysics(true);
 	Chassis->SetLinearDamping(0.05f);
 	Chassis->SetAngularDamping(0.8f);
@@ -72,9 +92,9 @@ AHasanCar::AHasanCar()
 	// ---- Chase camera: behind and above, swings round a bit late like in San Andreas ----
 	ChaseArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("ChaseArm"));
 	ChaseArm->SetupAttachment(Chassis);
-	ChaseArm->TargetArmLength = 650.f;
-	ChaseArm->SocketOffset = FVector(0.f, 0.f, 150.f);
-	ChaseArm->SetRelativeRotation(FRotator(-8.f, 0.f, 0.f));
+	ChaseArm->TargetArmLength = CarArmLength;
+	ChaseArm->SocketOffset = FVector(0.f, 0.f, CarCameraRise);
+	ChaseArm->SetRelativeRotation(FRotator(CarCameraPitch, 0.f, 0.f));
 	ChaseArm->bUsePawnControlRotation = false;
 	ChaseArm->bInheritPitch = false;
 	ChaseArm->bInheritRoll = false;
@@ -87,7 +107,9 @@ AHasanCar::AHasanCar()
 	ChaseCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ChaseCamera"));
 	ChaseCamera->SetupAttachment(ChaseArm, USpringArmComponent::SocketName);
 	ChaseCamera->bUsePawnControlRotation = false;
-	ChaseCamera->FieldOfView = 80.f;
+	ChaseCamera->FieldOfView = CarFieldOfView;
+	ChaseCamera->PostProcessSettings.bOverride_MotionBlurAmount = true;
+	ChaseCamera->PostProcessSettings.MotionBlurAmount = 0.f;
 }
 
 void AHasanCar::BeginPlay()
@@ -120,9 +142,24 @@ void AHasanCar::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	UpdateParking(DeltaSeconds);
+	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
+
+	// After a jump the door falls shut by itself, and in the end the car stops
+	if (!Driver)
+	{
+		if (DoorAngle > 0.f)
+		{
+			SetDoorAngle(DoorAngle < 1.f ? 0.f : FMath::FInterpTo(DoorAngle, 0.f, DeltaSeconds, 2.5f));
+		}
+		if (bRollingOn && FMath::Abs(GetSpeedKmh()) < 3.f)
+		{
+			bRollingOn = false;
+			bHandbrake = true;
+		}
+	}
 
 	if (Driver && Driver->Body)
 	{
@@ -157,10 +194,9 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float ForwardSpeed = FVector::DotProduct(Chassis->GetPhysicsLinearVelocity(), Forward);
 	const float MaxSpeed = FMath::Max(MaxSpeedKmh / 0.036f, 1.f);
 	const float MaxReverse = FMath::Max(MaxReverseKmh / 0.036f, 1.f);
-	const float SpeedRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) / MaxSpeed, 0.f, 1.f);
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
-	const bool bParked = !CanDrive();
+	const bool bParked = !CanDrive() && !bRollingOn;
 	const float ThrottleNow = bParked ? 0.f : ThrottleInput;
 	const float BrakeNow = bParked ? 0.f : BrakeInput;
 
@@ -195,7 +231,8 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	// otherwise the car would never get past 50 km/h
 	const float Resistance = (ThrottleNow > 0.01f || BrakeNow > 0.01f) ? 0.02f : RollingResistance;
 
-	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SpeedRatio);
+	const float SteerRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) * 0.036f / FMath::Max(CalmSteerKmh, 1.f), 0.f, 1.f);
+	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio);
 	const float RayLength = SuspensionRestLength + WheelRadius;
 
 	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarWheel), /*bTraceComplex*/ false, this);
@@ -242,7 +279,8 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		Chassis->AddForceAtLocation(Up * SpringForce, Mount);
 
 		// A tyre can only grip as hard as it is pressed onto the road
-		const float MaxGripForce = SpringForce * 1.4f;
+		// An empty car slides further when something crashes into it
+		const float MaxGripForce = SpringForce * (Driver ? TyreGrip : 0.55f);
 
 		const FVector WheelForward = bFront ? Forward.RotateAngleAxis(SteerDeg, Up) : Forward;
 		const FVector WheelRight = bFront ? RightDir.RotateAngleAxis(SteerDeg, Up) : RightDir;
@@ -257,11 +295,6 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const float RollVelocity = FVector::DotProduct(PointVelocity, WheelForward);
 		float LongForce = -RollVelocity * Resistance * MassPerWheel;
 
-		if (!bFront)
-		{
-			LongForce += DriveAccel * MassKg * 0.5f; // two driven wheels share the push
-		}
-
 		float WheelBrake = BrakeAccel;
 		if (bRearLocked || bParked)
 		{
@@ -273,6 +306,12 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 			LongForce -= FMath::Clamp(RollVelocity / DeltaSeconds, -WheelBrake, WheelBrake) * MassPerWheel;
 		}
 		LongForce = FMath::Clamp(LongForce, -MaxGripForce, MaxGripForce);
+
+		if (!bFront)
+		{
+			// Two driven wheels share the push. More traction than real tyres have: it's an arcade car
+			LongForce += FMath::Clamp(DriveAccel * MassKg * 0.5f, -SpringForce * 2.4f, SpringForce * 2.4f);
+		}
 
 		Chassis->AddForceAtLocation(WheelRight * SideForce + WheelForward * LongForce, Mount);
 	}
@@ -476,7 +515,47 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 		CameraYaw = FMath::FInterpTo(CameraYaw, 0.f, DeltaSeconds, 3.f);
 		CameraPitch = FMath::FInterpTo(CameraPitch, 0.f, DeltaSeconds, 3.f);
 	}
-	ChaseArm->SetRelativeRotation(FRotator(-8.f + CameraPitch, CameraYaw, 0.f));
+
+	// ---- Getting in and out: one camera glides from Hasan's view to the car's view and back ----
+	// 0 = exactly what Hasan's own camera shows, 1 = the chase camera
+	CameraBlend = FMath::Clamp(CameraBlend + (bCameraToCar ? DeltaSeconds : -DeltaSeconds) / CameraGlideTime, 0.f, 1.f);
+	const float ToCar = Driver ? Ease(CameraBlend) : 1.f;
+
+	FVector Pivot = FVector::ZeroVector;
+	float Length = CarArmLength;
+	FVector Offset(0.0, 0.0, CarCameraRise);
+	float Pitch = CarCameraPitch + CameraPitch;
+	// Fast driving opens the view a little and blurs the road rushing by: that is what speed feels like
+	const float SpeedKmh = FMath::Abs(GetSpeedKmh());
+	float Fov = CarFieldOfView + 12.f * FMath::Clamp(SpeedKmh / 150.f, 0.f, 1.f);
+	ChaseCamera->PostProcessSettings.MotionBlurAmount = SpeedBlur * FMath::Clamp((SpeedKmh - 25.f) / 95.f, 0.f, 1.f);
+	if (ToCar < 1.f)
+	{
+		const FVector HasanPivot = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
+		Pivot = FMath::Lerp(HasanPivot, Pivot, ToCar);
+		Length = FMath::Lerp(Driver->CameraBoom->TargetArmLength, Length, ToCar);
+		Offset = FMath::Lerp(Driver->CameraBoom->SocketOffset, Offset, ToCar);
+		Pitch = FMath::Lerp(HasanViewPitch, Pitch, ToCar);
+		Fov = FMath::Lerp(Driver->FollowCamera->FieldOfView, Fov, ToCar);
+	}
+	ChaseArm->SetRelativeLocation(Pivot);
+	ChaseArm->SetRelativeRotation(FRotator(Pitch, CameraYaw, 0.f));
+	ChaseArm->TargetArmLength = Length;
+	ChaseArm->SocketOffset = Offset;
+	ChaseCamera->SetFieldOfView(Fov);
+
+	// The chase camera trails behind the car a bit, but not while it takes over from Hasan
+	ChaseArm->bEnableCameraLag = ToCar > 0.f;
+	ChaseArm->bEnableCameraRotationLag = ToCar > 0.f;
+	ChaseArm->CameraLagSpeed = FMath::Lerp(60.f, 7.f, ToCar);
+	ChaseArm->CameraRotationLagSpeed = FMath::Lerp(60.f, 4.f, ToCar);
+}
+
+void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
+{
+	BodyColor = NewColor;
+	AutoModels::Paint(BodyMesh, AutoModels::CarBody().PaintSection, BodyColor);
+	AutoModels::Paint(DoorMesh, AutoModels::CarDoor().PaintSection, BodyColor);
 }
 
 void AHasanCar::HandbrakeOn()
@@ -494,8 +573,6 @@ void AHasanCar::ClearInputs()
 	ThrottleInput = 0.f;
 	BrakeInput = 0.f;
 	SteerInput = 0.f;
-	CameraYaw = 0.f;
-	CameraPitch = 0.f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -511,17 +588,11 @@ namespace
 	constexpr float OpenInsideTime = 0.45f;
 	constexpr float StandUpTime = 0.9f;
 	constexpr float CloseOutsideTime = 0.55f;
+	constexpr float JumpOutTime = 0.28f;
 	constexpr float WalkToDoorSpeed = 330.f;
 
 	/** Height of Hasan's middle when he stands next to the car, measured from the middle of the car */
 	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
-
-	/** Soft start and stop */
-	float Ease(float X)
-	{
-		const float T = FMath::Clamp(X, 0.f, 1.f);
-		return T * T * (3.f - 2.f * T);
-	}
 }
 
 void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
@@ -532,6 +603,7 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 	}
 
 	Driver = NewDriver;
+	bRollingOn = false;
 	Driver->GetCharacterMovement()->StopMovementImmediately();
 	Driver->GetCharacterMovement()->DisableMovement();
 	Driver->SetActorEnableCollision(false);
@@ -573,12 +645,19 @@ void AHasanCar::ExitCar()
 	}
 	if (FMath::Abs(GetSpeedKmh()) > MaxExitSpeedKmh)
 	{
-		return; // too fast, no stunts yet
+		// No time to stop
+		ClearInputs();
+		bHandbrake = false;
+		bRollingOn = true;
+		StartDoorAction(EDoorAction::JumpOut);
+		return;
 	}
 
 	// Park the car
 	ClearInputs();
 	bHandbrake = true;
+	bCameraToCar = false;
+	HasanViewPitch = -10.f;
 	StartDoorAction(EDoorAction::OpenFromInside);
 }
 
@@ -595,21 +674,30 @@ void AHasanCar::StartDoorAction(EDoorAction NewAction)
 	switch (NewAction)
 	{
 	case EDoorAction::SitDown:
-		// From here on the player steers the car
+		// From here on the player steers the car. Our camera starts with exactly the view Hasan's camera had
 		Player = Driver->GetController();
 		if (Player)
 		{
-			SwitchPlayer(Player, this);
+			const FRotator View = Player->GetControlRotation();
+			CameraYaw = static_cast<float>(FRotator::NormalizeAxis(View.Yaw - GetActorRotation().Yaw));
+			CameraPitch = 0.f;
+			HasanViewPitch = static_cast<float>(FRotator::NormalizeAxis(View.Pitch));
+			CameraBlend = 0.f;
+			bCameraToCar = true;
+			LastLookTime = GetWorld()->GetTimeSeconds();
+			Player->Possess(this);
 		}
 		break;
 
-	case EDoorAction::StandUp:
-		// The view goes back to Hasan and looks the way the car faces
+	case EDoorAction::CloseFromOutside:
+		// Our camera has arrived at Hasan's view by now, so his own camera takes over unnoticed
+		CameraBlend = 0.f;
 		Player = GetController();
 		if (Player)
 		{
-			Player->SetControlRotation(FRotator(-10.f, GetActorRotation().Yaw, 0.f));
-			SwitchPlayer(Player, Driver);
+			Player->Possess(Driver);
+			// After Possess, because that turns the view to where Hasan faces
+			Player->SetControlRotation(FRotator(HasanViewPitch, GetActorRotation().Yaw + CameraYaw, 0.f));
 			Driver->GetCharacterMovement()->DisableMovement();
 		}
 		break;
@@ -762,6 +850,20 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		break;
 	}
 
+	case EDoorAction::JumpOut:
+	{
+		const float Progress = DoorTime / JumpOutTime;
+		const float Out = Ease(Progress);
+		SetDoorAngle(DoorOpenAngle * Ease(Progress * 1.6f));
+		PlaceDriver(FMath::Lerp(Seat, Sill, Out), FMath::Lerp(static_cast<float>(SeatOffset.Z), StandHeight - 15.f, Out), -35.f * Out);
+		Body->SetSeated(1.f - 0.5f * Out);
+		if (Progress >= 1.f)
+		{
+			BailOut();
+		}
+		break;
+	}
+
 	default:
 		break;
 	}
@@ -776,22 +878,8 @@ void AHasanCar::PlaceDriver(const FVector2D& Position, float Height, float Yaw)
 void AHasanCar::SetDoorAngle(float Degrees)
 {
 	// The door hangs on its front edge: turning to the right (+yaw) swings its back edge out to the left
+	DoorAngle = Degrees;
 	DoorMesh->SetRelativeRotation(FRotator(0.f, Degrees, 0.f));
-}
-
-void AHasanCar::SwitchPlayer(AController* Player, APawn* NewPawn)
-{
-	APlayerController* PC = Cast<APlayerController>(Player);
-	if (!PC)
-	{
-		Player->Possess(NewPawn);
-		return;
-	}
-
-	// Glide from one camera to the other instead of jumping
-	PC->bAutoManageActiveCameraTarget = false;
-	PC->Possess(NewPawn);
-	PC->SetViewTargetWithBlend(NewPawn, 0.8f, VTBlend_Cubic);
 }
 
 void AHasanCar::ReleaseDriver()
@@ -826,6 +914,33 @@ void AHasanCar::ReleaseDriver()
 	UE_LOG(LogAuto, Log, TEXT("Hasan got out of %s"), *GetName());
 }
 
+void AHasanCar::BailOut()
+{
+	AHasanCharacter* Jumper = Driver;
+	AController* Player = GetController();
+	const FVector CarVelocity = Chassis->GetPhysicsLinearVelocity();
+	const float ViewPitch = CarCameraPitch + CameraPitch;
+
+	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
+	ReleaseDriver();
+	SetDoorAngle(DoorOpenAngle);
+
+	// Away from the car, on whichever side he came out
+	const double Side = FVector::DotProduct(Jumper->GetActorLocation() - GetActorLocation(), GetActorRightVector()) > 0.0 ? 1.0 : -1.0;
+	const FVector Speed = CarVelocity * FMath::Min(0.75, 1600.0 / FMath::Max(CarVelocity.Size(), 1.0));
+	const FVector Jump = Speed + GetActorRightVector() * (Side * 230.0) + FVector(0.0, 0.0, 170.0);
+
+	if (Player)
+	{
+		Player->Possess(Jumper);
+		Player->SetControlRotation(FRotator(ViewPitch, GetActorRotation().Yaw + CameraYaw, 0.f));
+	}
+	Jumper->StartCameraFrom(CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
+	Jumper->Tumble(Jump);
+
+	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt(CarVelocity.Size() * 0.036));
+}
+
 void AHasanCar::UpdateParking(float DeltaSeconds)
 {
 	if (CanDrive())
@@ -840,12 +955,41 @@ void AHasanCar::UpdateParking(float DeltaSeconds)
 
 	if (Chassis->IsSimulatingPhysics())
 	{
-		// Let it settle on its springs first
+		// Let it settle on its springs first, and roll out after a crash
 		const bool bStill = Chassis->GetPhysicsLinearVelocity().Size() < 4.0;
 		StillTime = bStill ? StillTime + DeltaSeconds : 0.f;
-		if (StillTime > 0.4f)
+		if (StillTime > 0.4f && GetWorld()->GetTimeSeconds() > AwakeUntil)
 		{
 			Chassis->SetSimulatePhysics(false);
+		}
+	}
+}
+
+void AHasanCar::WakeCarsAhead()
+{
+	// Parked cars are frozen so nobody can shove them on foot. A car that comes close
+	// unfreezes them just before it hits, and then the crash is real physics
+	if (!Chassis->IsSimulatingPhysics())
+	{
+		return;
+	}
+	const double Speed = Chassis->GetPhysicsLinearVelocity().Size();
+	if (!CanDrive() && Speed < 60.0)
+	{
+		return;
+	}
+
+	const double Reach = 480.0 + Speed * 0.15;
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		AHasanCar* Other = *It;
+		if (Other != this && !Other->CanDrive() && FVector::DistSquared(Other->GetActorLocation(), GetActorLocation()) < Reach * Reach)
+		{
+			Other->AwakeUntil = GetWorld()->GetTimeSeconds() + 0.5f;
+			if (!Other->Chassis->IsSimulatingPhysics())
+			{
+				Other->Chassis->SetSimulatePhysics(true);
+			}
 		}
 	}
 }

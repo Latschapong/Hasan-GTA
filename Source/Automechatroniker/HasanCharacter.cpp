@@ -23,9 +23,23 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 
+namespace
+{
+	// ---- Camera behind Hasan ----
+	constexpr float ArmLengthOnFoot = 380.f;
+	constexpr float RiseOnFoot = 70.f;
+	constexpr float FieldOfViewOnFoot = 75.f;
+
+	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----
+	constexpr float NormalBraking = 1800.f;
+	constexpr float NormalFriction = 8.f;
+	constexpr float RollingBraking = 650.f;
+	constexpr float RollingFriction = 0.2f;
+}
+
 AHasanCharacter::AHasanCharacter()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
 
 	// A bit wider than the default mannequin: Hasan is a solid guy
 	GetCapsuleComponent()->InitCapsuleSize(46.f, 92.f);
@@ -41,15 +55,16 @@ AHasanCharacter::AHasanCharacter()
 	MoveComp->MaxWalkSpeed = WalkSpeed;
 	MoveComp->JumpZVelocity = JumpHeightVelocity;
 	MoveComp->AirControl = 0.25f;
-	MoveComp->BrakingDecelerationWalking = 1800.f;
+	MoveComp->BrakingDecelerationWalking = NormalBraking;
+	MoveComp->GroundFriction = NormalFriction;
 	// He is strong, but not strong enough to push cars around
 	MoveComp->bEnablePhysicsInteraction = false;
 
 	// Camera a bit far back and high, like San Andreas
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 380.f;
-	CameraBoom->SocketOffset = FVector(0.f, 0.f, 70.f);
+	CameraBoom->TargetArmLength = ArmLengthOnFoot;
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, RiseOnFoot);
 	CameraBoom->bUsePawnControlRotation = true;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 10.f;
@@ -57,7 +72,9 @@ AHasanCharacter::AHasanCharacter()
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
-	FollowCamera->FieldOfView = 75.f;
+	FollowCamera->FieldOfView = FieldOfViewOnFoot;
+	FollowCamera->PostProcessSettings.bOverride_MotionBlurAmount = true;
+	FollowCamera->PostProcessSettings.MotionBlurAmount = 0.f; // sharp on foot, only fast driving blurs
 
 	// ---- Look: the model has its feet at height 0, so hang it at the bottom of the capsule ----
 	Body = CreateDefaultSubobject<UHasanBodyComponent>(TEXT("Body"));
@@ -219,7 +236,7 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	}
 	if (JumpAction)
 	{
-		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AHasanCharacter::StartJump);
 		Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	}
 	if (SprintAction)
@@ -235,7 +252,7 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
 {
-	if (!Controller)
+	if (!Controller || bTumbling)
 	{
 		return;
 	}
@@ -267,6 +284,76 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
 }
 
+void AHasanCharacter::StartJump()
+{
+	if (!bTumbling)
+	{
+		Jump();
+	}
+}
+
+void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
+{
+	bTumbling = true;
+	TumbleTime = 0.f;
+	Body->SetTumbling(true);
+	SetActorRotation(FRotator(0.f, LaunchVelocity.Rotation().Yaw, 0.f));
+
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = false;
+	MoveComp->BrakingDecelerationWalking = RollingBraking;
+	MoveComp->GroundFriction = RollingFriction;
+	MoveComp->SetMovementMode(MOVE_Falling);
+	MoveComp->Velocity = LaunchVelocity;
+}
+
+void AHasanCharacter::StartCameraFrom(float ArmLength, float Rise, float FieldOfView, float Blur)
+{
+	CameraBoom->TargetArmLength = ArmLength;
+	CameraBoom->SocketOffset = FVector(0.f, 0.f, Rise);
+	FollowCamera->SetFieldOfView(FieldOfView);
+	FollowCamera->PostProcessSettings.MotionBlurAmount = Blur;
+	bCameraReturning = true;
+}
+
+void AHasanCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (bTumbling)
+	{
+		TumbleTime += DeltaSeconds;
+		UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+		const bool bSlow = !MoveComp->IsFalling() && GetVelocity().Size2D() < 190.0;
+		if ((bSlow && TumbleTime > 0.5f) || TumbleTime > 5.f)
+		{
+			Body->SetTumbling(false); // rolls onto his feet and gets up
+			if (!Body->IsTumbling())
+			{
+				bTumbling = false;
+				MoveComp->bOrientRotationToMovement = true;
+				MoveComp->BrakingDecelerationWalking = NormalBraking;
+				MoveComp->GroundFriction = NormalFriction;
+			}
+		}
+	}
+
+	if (bCameraReturning)
+	{
+		const float Speed = 2.6f;
+		float& Blur = FollowCamera->PostProcessSettings.MotionBlurAmount;
+		CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, ArmLengthOnFoot, DeltaSeconds, Speed);
+		CameraBoom->SocketOffset.Z = FMath::FInterpTo(static_cast<float>(CameraBoom->SocketOffset.Z), RiseOnFoot, DeltaSeconds, Speed);
+		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, FieldOfViewOnFoot, DeltaSeconds, Speed));
+		Blur = FMath::FInterpTo(Blur, 0.f, DeltaSeconds, 5.f);
+		if (CameraBoom->TargetArmLength < ArmLengthOnFoot + 0.5f)
+		{
+			Blur = 0.f;
+			bCameraReturning = false;
+		}
+	}
+}
+
 void AHasanCharacter::StartSprint()
 {
 	bSprinting = true;
@@ -282,7 +369,7 @@ void AHasanCharacter::StopSprint()
 void AHasanCharacter::Interact()
 {
 	UWorld* World = GetWorld();
-	if (!World || World->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!World || bTumbling || World->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}
@@ -294,7 +381,7 @@ void AHasanCharacter::Interact()
 	for (TActorIterator<AHasanCar> It(World); It; ++It)
 	{
 		AHasanCar* Car = *It;
-		if (!Car || Car->HasDriver())
+		if (!Car || Car->HasDriver() || FMath::Abs(Car->GetSpeedKmh()) > 8.f)
 		{
 			continue;
 		}

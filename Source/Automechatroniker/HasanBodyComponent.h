@@ -37,6 +37,8 @@ struct FHasanPose
 	static FHasanPose Crouch();
 	/** Hands on the knees, wheezing. */
 	static FHasanPose OutOfBreath(float Time);
+	/** Curled up for a roll. */
+	static FHasanPose Curl();
 	/** Small things he does while waiting. Kind: 0 phone, 1 scratches his belly, 2 stretches. */
 	static FHasanPose Bored(int32 Kind, float Time);
 	/** Halfway into the car: one leg in, head down. */
@@ -67,10 +69,14 @@ public:
 	void SetReach(float NewReach) { Reach = FMath::Clamp(NewReach, 0.f, 1.f); }
 	/** Walk on the spot at this speed (cm/s) while something else moves him. Negative = use his real speed. */
 	void SetScriptedSpeed(float NewSpeed) { ScriptedSpeed = NewSpeed; }
+	/** On: rolls over the ground head over heels. Off: finishes the roll and gets up. */
+	void SetTumbling(bool bNewTumbling) { bTumbling = bNewTumbling; }
+	/** Still rolling or getting up. */
+	bool IsTumbling() const { return bTumbling || TumbleAlpha > 0.03f; }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }
 
 	/** Bends the model into a pose. bFeetOnGround moves the body up or down so the lower foot touches the floor. */
-	void ApplyPose(const FHasanPose& Pose, float GroundAlpha);
+	void ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset = FVector::ZeroVector);
 
 private:
 	struct FSectionCopy
@@ -88,6 +94,11 @@ private:
 
 	FHasanPose MakeIdlePose(float DeltaTime);
 
+	bool bTumbling = false;
+	/** 0 = on his feet, 1 = rolling */
+	float TumbleAlpha = 0.f;
+	/** Degrees rolled so far */
+	float TumbleAngle = 0.f;
 	float Seated = 0.f;
 	float Reach = 0.f;
 	float ScriptedSpeed = -1.f;
