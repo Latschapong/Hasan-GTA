@@ -33,7 +33,7 @@ struct FIslandRoad
 /** Road surfaces of one tile, already cut into triangles by Tools/Map/surfaces.py. */
 struct FIslandSurface
 {
-	enum ELayer { Asphalt, Pavement, Green, DeckAsphalt, DeckPavement, NumLayers };
+	enum ELayer { Asphalt, Pavement, Green, DeckAsphalt, DeckPavement, Lines, NumLayers };
 
 	TArray<FVector3f> Corners[NumLayers];
 	TArray<uint16> Triangles[NumLayers];

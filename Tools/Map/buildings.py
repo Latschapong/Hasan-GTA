@@ -10,8 +10,9 @@ import pyarrow.parquet as pq
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import airport
 import roads
-from regions import BORDER, BY_KEY, CELL, DATA, N, REGIONS, RESERVED, TO_REAL, in_pad, sample
+from regions import AIRPORT_Z, BORDER, BY_KEY, CELL, DATA, N, REGIONS, RESERVED, TO_REAL, in_airport, in_pad, sample
 from terrain import FOREST, GRASS, PARK, SNOW, TOWN, VINEYARD, WORKS
 
 FINE = 1.5                       # grid for "is this spot still free"
@@ -83,6 +84,7 @@ class Town:
         degree = g.degree()
         self.stamp(g.nodes[degree > 2], 9)
         a = np.arange(M) * FINE - BORDER
+        self.taken |= in_airport(*np.meshgrid(a, a), 0)
         self.taken |= in_pad(*np.meshgrid(a, a), 9)
 
     def stamp(self, p, radius):
@@ -103,7 +105,7 @@ class Town:
         px, py = x + u * c - v * s, y + u * s + v * c
         return np.round((py + BORDER) / FINE).astype(int).clip(0, M - 1), np.round((px + BORDER) / FINE).astype(int).clip(0, M - 1)
 
-    def put(self, x, y, yaw, w, d, h, style, roof=0, rise=0.0, wall=None, top=None, margin=1.0, force=False, base=None, limit=5.5):
+    def put(self, x, y, yaw, w, d, h, style, roof=0, rise=0.0, wall=None, top=None, margin=1.0, force=False, base=None, limit=5.5, hangs=False):
         rows, cols = self.spots(x, y, yaw, w, d, margin)
         if not force and self.taken[rows, cols].any():
             return False
@@ -118,6 +120,8 @@ class Town:
             wall = int(self.rng.choice(WALLS[style]))
         if top is None:
             top = TILE if roof and self.rng.random() < .8 else SLATE
+        if hangs:
+            sink = 0.05
         self.out.append((x, y, z, yaw, w, d, h, sink, rise, style, roof, wall, top))
         return True
 
@@ -177,8 +181,12 @@ def landmarks(town):
         if wet_ok:
             base = float(sample(town.t["level"], x, y)[0])
         for u, v, pw, pd, h, style, roof, rise, wall, top, up in parts:
-            town.put(x + u * c - v * s, y + u * s + v * c, yaw, pw, pd, h, style, roof, rise, wall, top, force=True, base=base + up)
+            town.put(x + u * c - v * s, y + u * s + v * c, yaw, pw, pd, h, style, roof, rise, wall, top, force=True, base=base + up, hangs=up > 5)
         town.taken[town.spots(x, y, yaw, w, d, 3)] = True
+        placed.append((name, x, y))
+    for name, x, y, parts in airport.HOUSES:
+        for u, v, pw, pd, h, style, roof, rise, wall, top, up in parts:
+            town.put(x + u, y + v, 0.0, pw, pd, h, style, roof, rise, wall, top, force=True, base=AIRPORT_Z + up, hangs=up > 5)
         placed.append((name, x, y))
     return placed
 

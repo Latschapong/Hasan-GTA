@@ -11,6 +11,7 @@ import shapely
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import airport
 from regions import BORDER, CELL, GATES, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
 from sources import table, shapes
 
@@ -160,6 +161,32 @@ class Net:
                     i = self.replace(i, s, p, b)
                     if i is None:
                         break
+
+    def clear(self, zone):
+        """Removes the streets that lie in a rectangle."""
+        x0, y0, x1, y1 = zone
+        for i, (kind, p, _, _) in list(self.roads.items()):
+            if kind in ("street", "tertiary") and ((p > (x0, y0)) & (p < (x1, y1))).all(1).mean() > .4:
+                del self.roads[i]
+        self.melt()
+
+    def lay(self, kind, points, name):
+        """A road drawn by hand, from the road next to its first point to the road next to its last one."""
+        p = np.array(points, float)
+        for k in (0, -1):
+            here = shapely.Point(p[k])
+            i = min((i for i, r in self.roads.items() if r[0] not in ("motorway", "link")), key=lambda i: shapely.LineString(self.roads[i][1]).distance(here))
+            p[k] = self.split(i, p[k])
+        for _ in range(3):  # rounder
+            p = np.vstack([p[:1], np.stack([.75 * p[:-1] + .25 * p[1:], .25 * p[:-1] + .75 * p[1:]], 1).reshape(-1, 2)[1:-1], p[-1:]])
+        self.add(kind, p, np.zeros(len(p), bool), name)
+        ends = self.spots()  # what is left over behind the new junctions
+        for q in (p[0], p[-1]):
+            for i, side in ends[key(q)]:
+                other = self.seen_from(i, 1 - side)[0]
+                if len(ends[key(other)]) == 1 and along(self.roads[i][1])[-1] < 70:
+                    del self.roads[i]
+        self.melt()
 
     def parts(self):
         parent = {}
@@ -777,8 +804,10 @@ def tidy(edges, ground, water, coast, tracks):
         net.flow()
         net.square()
         net.melt()
+    net.clear(airport.ROAD_ZONE)
     net.one_piece(scout, coast)
     net.flow()
+    net.lay("primary", airport.ROAD, "Flughafenstrasse")
     real = real_roundabouts()
     rings = net.roundabouts(real, tracks)
     print("real roundabouts", len(real), "built", len(rings))

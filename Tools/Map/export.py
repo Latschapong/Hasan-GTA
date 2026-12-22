@@ -15,7 +15,7 @@ from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA
 from terrain import PARK, TOWN
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
-VERSION = 2
+VERSION = 3
 LOWEST = -60.0  # heights are stored as centimetres above this
 KIND = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "street": 5, "link": 6, "rail": 7, "ring": 4}
 
@@ -93,10 +93,10 @@ def build():
     raw.append(struct.pack("<i", len(made["tiles"])))
     for tile, (origin, layers) in sorted(made["tiles"].items()):
         raw.append(struct.pack("<i", tile))
-        for v, tri in layers[:5]:
+        for v, tri in layers[:6]:
             assert len(v) < 65536
             raw.append(struct.pack("<ii", len(v), len(tri)) + corners(v, origin) + tri.astype("<u2").tobytes())
-        for edge in layers[5:]:
+        for edge in layers[6:]:
             raw.append(struct.pack("<i", len(edge)) + corners(edge.reshape(-1, 3), origin))
 
     # buildings: 9 numbers, style, roof, wall and roof colour

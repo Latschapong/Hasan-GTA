@@ -101,7 +101,7 @@ bool AIslandMap::LoadData()
 		return false;
 	}
 	FMemory::Memcpy(Header, File.GetData() + 4, sizeof(Header));
-	if (Header[0] != 2 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
+	if (Header[0] != 3 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
 	{
 		UE_LOG(LogAuto, Warning, TEXT("The map file is damaged or has another version: %s"), *Path);
 		return false;

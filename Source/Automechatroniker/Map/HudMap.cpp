@@ -23,8 +23,8 @@
 namespace
 {
 	// The part of the island on the picture, see Tools/Map/overview.py
-	constexpr double PictureFrom = -512.0;
-	constexpr double PictureSize = 7168.0;
+	constexpr double PictureFrom = -640.0;
+	constexpr double PictureSize = 7424.0;
 
 	const FLinearColor PaperSea(FColor(88, 132, 160));
 	const FLinearColor GarageYellow(1.f, 0.72f, 0.05f);
@@ -234,14 +234,17 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	const double Pan = 900.0 * Unit / Scale * DeltaSeconds;
 	Center.X += (Pressed(EKeys::D) + Pressed(EKeys::Right) - Pressed(EKeys::A) - Pressed(EKeys::Left) + Stick(EKeys::Gamepad_LeftX)) * Pan;
 	Center.Y += (Pressed(EKeys::W) + Pressed(EKeys::Up) - Pressed(EKeys::S) - Pressed(EKeys::Down) + Stick(EKeys::Gamepad_LeftY)) * Pan;
+	Center.X = FMath::Clamp(Center.X, PictureFrom, PictureFrom + PictureSize);
+	Center.Y = FMath::Clamp(Center.Y, PictureFrom, PictureFrom + PictureSize);
+	// Shown is what fits on the picture, but the wanted place stays: so zooming in goes to Hasan and not to the middle of the island
 	const double HalfX = FMath::Min(Canvas.ClipX * 0.5 / Scale, PictureSize * 0.5);
 	const double HalfY = FMath::Min(Canvas.ClipY * 0.5 / Scale, PictureSize * 0.5);
-	Center.X = FMath::Clamp(Center.X, PictureFrom + HalfX, PictureFrom + PictureSize - HalfX);
-	Center.Y = FMath::Clamp(Center.Y, PictureFrom + HalfY, PictureFrom + PictureSize - HalfY);
+	const FVector2D Shown(FMath::Clamp(Center.X, PictureFrom + HalfX, PictureFrom + PictureSize - HalfX),
+		FMath::Clamp(Center.Y, PictureFrom + HalfY, PictureFrom + PictureSize - HalfY));
 
 	const auto OnScreen = [&](const FVector2D& Map)
 	{
-		return FVector2D(Canvas.ClipX * 0.5 + (Map.X - Center.X) * Scale, Canvas.ClipY * 0.5 - (Map.Y - Center.Y) * Scale);
+		return FVector2D(Canvas.ClipX * 0.5 + (Map.X - Shown.X) * Scale, Canvas.ClipY * 0.5 - (Map.Y - Shown.Y) * Scale);
 	};
 
 	Hud.DrawRect(PaperSea, 0.f, 0.f, Canvas.ClipX, Canvas.ClipY);

@@ -8,14 +8,18 @@ shrunk and fitted together into one island of about 6 x 6 km. `Art/Map/Island.bi
 | `regions.py` | Where every real place sits on the island, place names, the coast, invented connecting roads |
 | `fetch.py` | Downloads the real data into `data` (not in git) |
 | `terrain.py` | Heights, water, forests and fields |
-| `roads.py` | Streets and rails: picks, connects, makes junctions and bridges, limits how steep they get |
+| `roads.py` | Streets and rails: picks and connects them, then finds smooth heights for all roads at once |
+| `tidy.py` | Used by `roads.py`: removes doubled roads, sharp corners and dead ends, builds the real roundabouts |
+| `surfaces.py` | Turns the lines into one clean surface: asphalt, pavements, bridges, and ground that meets the road |
+| `airport.py` | Flughafen Züri: runway, aprons, painted lines, buildings |
 | `buildings.py` | Houses along the streets, landmarks, trees |
 | `export.py` | Writes `Art/Map/Island.bin` |
+| `overview.py` | Paints `Art/Textures/T_MapOverview.jpg`, the picture of the minimap and the map screen |
 | `textures.py` | Paints `Art/Textures/T_Map*.jpg` |
 
 After a change: `pip install numpy scipy shapely pyproj pyarrow pillow scikit-image requests`, then in this folder
 
-    python fetch.py && python terrain.py && python roads.py && python buildings.py && python export.py
+    python fetch.py && python terrain.py && python roads.py && python surfaces.py && python buildings.py && python export.py && python overview.py
 
 Only the steps from the changed file onwards are needed. Building the game does not need any of this.
 

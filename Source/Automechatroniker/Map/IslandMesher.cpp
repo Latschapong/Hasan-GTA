@@ -468,7 +468,7 @@ namespace
 			const bool bGreen = Layer == FIslandSurface::Green;
 			const bool bRaised = bGreen || Layer == FIslandSurface::Pavement || Layer == FIslandSurface::DeckPavement;
 			const bool bDeck = Layer == FIslandSurface::DeckAsphalt || Layer == FIslandSurface::DeckPavement;
-			const FColor Color = bGreen ? Paint(0x6E9147) : Paint(bRaised ? PavementColor : AsphaltColor, bRaised ? 1.f : 1.06f);
+			const FColor Color = bGreen ? Paint(0x6E9147) : Layer == FIslandSurface::Lines ? Paint(LineColor) : Paint(bRaised ? PavementColor : AsphaltColor, bRaised ? 1.f : 1.06f);
 
 			FIslandBuilder Top(Data, Out[bGreen ? EIslandLayer::Ground : EIslandLayer::Asphalt]);
 			const int32 Base = Top.Mesh.Vertices.Num();

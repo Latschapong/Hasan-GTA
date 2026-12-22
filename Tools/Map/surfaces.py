@@ -12,8 +12,9 @@ import shapely
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import airport
 import roads
-from regions import BORDER, CELL, DATA, N, PAD, PAD_RECT, SEA, grid, in_pad, sample, to_cell
+from regions import AIRPORT_Z, BORDER, CELL, DATA, N, PAD, PAD_RECT, SEA, grid, in_airport, in_pad, sample, to_cell
 from terrain import TOWN, WORKS
 
 WALK = 2.0         # width of a pavement
@@ -73,7 +74,7 @@ class Heights:
         for s in range(0, len(q), 200000):
             part = q[s:s + 200000]
             n, edge, z = self.ask(part)
-            w = 1 / (np.maximum(edge, 0) + .3) ** 3
+            w = 1 / (np.maximum(edge, 0) + 1.2) ** 3
             total = np.bincount(n, w, len(part))
             lost = total == 0
             out[s:s + 200000] = np.bincount(n, w * z, len(part)) / np.maximum(total, 1e-12)
@@ -165,6 +166,7 @@ def shape(pieces, paved, joints, discs, height):
         more = [p for p in polygons(shapely.difference(smooth, walk, grid_size=SNAP)) if .3 < p.area < 300]
         walk = shapely.union_all([walk] + even(more, height), grid_size=SNAP)
         walk = shapely.difference(walk, shapely.union_all([asphalt] + green), grid_size=SNAP)
+        walk = shapely.buffer(shapely.buffer(walk, -.12, join_style="mitre"), .12, join_style="mitre")  # no thread-thin strips
         walk = shapely.multipolygons([p for p in polygons(walk) if p.area > 3 and shapely.buffer(p, -.35).area > 1])
     return asphalt, walk, green
 
@@ -250,7 +252,7 @@ def shape_ground(all_edges, urban, ground, water, level, whole, height):
     mark[ri[ok], ci[ok]] = False
     rows, cols = np.nonzero((ndimage.distance_transform_edt(mark) * CELL < 48) & ~water)
     here = np.column_stack([cols, rows]) * CELL - BORDER
-    keep = ~in_pad(here[:, 0], here[:, 1], 2)
+    keep = ~in_pad(here[:, 0], here[:, 1], 2) & ~in_airport(here[:, 0], here[:, 1], 0)
     rows, cols, here = rows[keep], cols[keep], here[keep]
     FLAT = 4.6  # more than the diagonal of a cell
     lowest, best, zz = np.full(len(here), 1e9), np.full(len(here), 1e9), np.zeros(len(here))
@@ -283,7 +285,7 @@ def shape_ground(all_edges, urban, ground, water, level, whole, height):
     shore = level[nearest[0], nearest[1]]
     line = ndimage.gaussian_filter((np.minimum(outside, 6) - np.minimum(inside, 6)).astype(np.float32), 1.5) * CELL
     bank = shore + np.where(line > 0, line * .16, line * .3)
-    share = np.clip((9 - np.abs(line)) / 5, 0, 1) * ~road * ~in_pad(*grid(), 4)
+    share = np.clip((9 - np.abs(line)) / 5, 0, 1) * ~road * ~in_pad(*grid(), 4) * ~in_airport(*grid(), 8)
     steep = np.where(line > 0, np.clip((shore + 4 - out) / 3, 0, 1), 1)  # cliffs stay
     out = out * (1 - share * steep) + bank * share * steep
     # below bridges there is always some air, except where they start
@@ -342,7 +344,8 @@ def build():
     urban = [u or (e["kind"] == "ring" and bool({e["a"], e["b"]} & in_town)) for e, u in zip(normal, urban)]
     degree = {n: sum(k != "rail" for _, k in l) for n, l in ends.items()}
     joints = cKDTree(np.array([g.nodes[n] for n, d in degree.items() if d > 2]))
-    out = defaultdict(lambda: [[] for _ in range(7)])
+    edges_ = 6  # layers with triangles, then soft edges and railings
+    out = defaultdict(lambda: [[] for _ in range(edges_ + 2)])
     pad = shapely.box(PAD[0] + PAD_RECT[0], PAD[1] + PAD_RECT[1], PAD[0] + PAD_RECT[2], PAD[1] + PAD_RECT[3])
 
     # the runs of every road on the ground and on bridges
@@ -357,7 +360,7 @@ def build():
 
     seams = []
 
-    def parts(some, bridge=False):
+    def parts(some, bridge=False, round_ends=True):
         pieces, paved, field, discs = [], [], [], ([], [])
         for e, u, half, s, stop in some:
             p = e["p"][s:stop + 1]
@@ -375,7 +378,7 @@ def build():
                 paved.append(ribbon(long, half[s:stop + 1] + WALK))
             field.append((p, e["z"][s:stop + 1], half[0]))
             for n, k in ((e["a"], 0), (e["b"], len(e["p"]) - 1)):
-                if k in (s, stop) and e["kind"] != "ring":
+                if k in (s, stop) and e["kind"] != "ring" and round_ends:
                     gate = min(np.hypot(*(g.nodes[n] - (PAD[0] + x, PAD[1] + y))) for (x, y), _ in roads.GATES) < 3
                     if degree[n] != 2 and not gate:
                         r = half[k] + (3.2 if degree[n] == 1 else 0)  # room to turn at dead ends
@@ -401,15 +404,41 @@ def build():
     groups = defaultdict(list)
     for i, r in enumerate(level_runs[True]):
         groups[find(i)].append(r)
-    decks = []
+    # a road that passes above another one of its own group is a bridge of its own
+    levels, meet = [], []
     for some in groups.values():
-        pieces, paved, field, discs = parts(some, True)
+        first, mine = len(levels), {}
+        for i, a in enumerate(some):
+            pa, za = a[0]["p"][a[3]:a[4] + 1], a[0]["z"][a[3]:a[4] + 1]
+            used = set()
+            for j, b in enumerate(some[:i]):
+                pb, zb = b[0]["p"][b[3]:b[4] + 1], b[0]["z"][b[3]:b[4] + 1]
+                far = np.hypot(*(pa[:, None] - pb[None]).transpose(2, 0, 1))
+                if ((far < a[2].max() + b[2].max() + 3) & (np.abs(za[:, None] - zb[None]) > 2.2)).any():
+                    used.add(mine[j])
+            mine[i] = min(set(range(i + 1)) - used)
+        for k in sorted(set(mine.values())):
+            levels.append(([a for i, a in enumerate(some) if mine[i] == k], k == 0))
+        if len(levels) - first > 1:
+            meet += [shapely.buffer(shapely.Point(g.nodes[n]), 9) for a in some for n in (a[0]["a"], a[0]["b"])]
+    decks = []
+    for some, lowest in levels:
+        pieces, paved, field, discs = parts(some, True, lowest)
         height = Heights(field)
         decks.append((*shape(pieces, paved, joints, discs, laps(field)), height))
     pieces, paved, field, discs = parts(level_runs[False])
     height = Heights(field)
     asphalt, walk, green = shape(pieces, paved, joints, discs, laps(field))
-    asphalt, walk = without(asphalt, pad), without(walk, pad)
+    flat = shapely.buffer(airport.asphalt(), 0)
+    cut = shapely.union_all([pad, flat])
+    asphalt, walk = without(asphalt, cut), without(walk, cut)
+
+    def field_of(q):
+        return np.full(len(q), AIRPORT_Z)
+    mesh(flat, field_of, 0.0, out, 0)
+    border(flat, None, field_of, out, edges_, drop=0.3)
+    for q in sum(airport.paint(), []):
+        mesh(q, field_of, 0.035, out, 5)
     print("shapes", round(time.time() - clock), "s; bridges", len(decks), "green islands", len(green))
 
     mesh(asphalt, height, 0.0, out, 0)
@@ -417,9 +446,9 @@ def build():
     for q in green:
         mesh(q, height, 0.16, out, 2)
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
-    border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, 5)
+    border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, edges_)
     print("ground cut", round(time.time() - clock), "s")
-    nearly = shapely.buffer(whole, .06)
+    nearly = shapely.union_all([shapely.buffer(whole, .06)] + meet)
     for a, w, islands, h in decks:
         mesh(a, h, 0.0, out, 3)
         if w is not None:
@@ -428,18 +457,18 @@ def build():
             mesh(q, h, 0.16, out, 4)
         both = shapely.union_all([a] + ([w] if w is not None else []) + islands, grid_size=SNAP)
         # railings everywhere but where the bridge meets the road on the ground (or another bridge)
-        border(both, nearly, h, out, 6, drop=0.0, wide=0.24)
+        border(both, nearly, h, out, edges_ + 1, drop=0.0, wide=0.24)
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     np.save(f"{DATA}/ground2.npy", new)
     np.save(f"{DATA}/roadcells.npy", road)
 
     # heights for all corners at once, then packed per tile
     tiles = {}
-    size = [0] * 7
+    size = [0] * (edges_ + 2)
     for tile, layers in out.items():
         origin = np.array([tile % ((N - 1) // 64) * TILE - BORDER, tile // ((N - 1) // 64) * TILE - BORDER])
         packed = []
-        for k in range(5):
+        for k in range(edges_):
             groups_ = defaultdict(list)
             for c, h, lift in layers[k]:
                 groups_[id(h), lift].append((c, h, lift))
@@ -457,13 +486,17 @@ def build():
                 base += len(xyz)
             packed.append((np.vstack(verts), np.vstack(tris)) if verts else (np.zeros((0, 3)), np.zeros((0, 3), int)))
             size[k] += len(packed[-1][1])
-        for k in (5, 6):
-            packed.append(np.array(layers[k]).reshape(-1, 4, 3))
+        for k in (edges_, edges_ + 1):
+            sides = np.array(layers[k]).reshape(-1, 4, 3)
+            if k == edges_ and len(sides):  # on steep slopes the soft edge reaches down to the ground, so that there is no hole
+                far = sides[:, 2:]
+                far[..., 2] = np.minimum(far[..., 2], sample(new, far[..., 0].ravel(), far[..., 1].ravel()).reshape(-1, 2) - .1)
+            packed.append(sides)
             size[k] += len(packed[-1])
         tiles[tile] = (origin, packed)
     with open(f"{DATA}/surfaces.pkl", "wb") as f:
         pickle.dump(dict(tiles=tiles, urban=[town(e, t["cover"]) for e in g.edges], edges=g.edges), f)
-    print("triangles: asphalt, pavement, green, deck, deck pavement; edges: soft, railing", size, round(time.time() - clock), "s")
+    print("triangles: asphalt, pavement, green, deck, deck pavement, paint; edges: soft, railing", size, round(time.time() - clock), "s")
 
 
 if __name__ == "__main__":

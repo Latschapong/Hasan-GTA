@@ -48,7 +48,7 @@ def paint():
                 for c, on in enumerate(row):
                     if on == "1":  # read by the pilot who comes from outside
                         across = middle + 7.5 - k * 8.6 - c * 2.3
-                        white.append(end(box(x0 + 66 - r * 3, across - 2.35, x0 + 69.05 - r * 3, across)))
+                        white.append(end(box(x0 + 78 - r * 6, across - 2.35, x0 + 84.05 - r * 6, across)))
         white += [end(box(x0 + 150, middle + s * 9 - 2.5, x0 + 190, middle + s * 9 + 2.5)) for s in (-1, 1)]
     ty = (TAXIWAY[1] + TAXIWAY[3]) / 2
     yellow.append(box(TAXIWAY[0] + 10, ty - .2, TAXIWAY[2] - 10, ty + .2))
@@ -63,6 +63,11 @@ def paint():
     white += [ring, shapely.union_all([box(hx - 4.4, hy - 6, hx - 2.8, hy + 6), box(hx + 2.8, hy - 6, hx + 4.4, hy + 6), box(hx - 3, hy - .8, hx + 3, hy + .8)])]
     return white, yellow
 
+
+# The road in front of the terminal: leaves the main road that ends the motorway, comes back to the streets behind it
+ROAD = [(4456, 6244), (4458, 6262), (4448, 6282), (4432, 6300), (4434, 6314), (4448, 6319), (4500, 6320), (4590, 6320), (4612, 6314), (4620, 6298),
+        (4612, 6274), (4592, 6250), (4574, 6228), (4556, 6212), (4532, 6176)]
+ROAD_ZONE = (4425.0, 6215.0, 4700.0, 6335.0)
 
 PARKING = (4330.0, 4390.0, 4450.0, 4570.0, 4630.0, 4690.0)
 

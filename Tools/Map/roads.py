@@ -16,7 +16,7 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 from skimage.graph import MCP_Geometric
 
-from regions import BORDER, CELL, DATA, EXTRA_ROADS, GATES, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
+from regions import AIRPORT_Z, BORDER, CELL, DATA, EXTRA_ROADS, GATES, PAD, REGIONS, SIZE, in_airport, in_pad, reserved, sample, to_cell
 from sources import shapes, table
 import tidy
 
@@ -376,6 +376,23 @@ class Graph:
         return np.array([find(a) for a in range(len(self.nodes))])
 
 
+def untie(e):
+    """A road that crosses itself becomes several roads that meet at a junction."""
+    line = shapely.LineString(e["p"])
+    if line.is_simple:
+        return [e]
+    p = e["p"]
+    for i in range(len(p) - 1):
+        for j in range(i + 2, len(p) - 1):
+            x = shapely.intersection(shapely.LineString(p[i:i + 2]), shapely.LineString(p[j:j + 2]))
+            if x.geom_type != "Point" or (i == 0 and j == len(p) - 2) or e["bridge"][i] or e["bridge"][j]:
+                continue
+            x = np.array([[x.x, x.y]])
+            parts = [(np.vstack([p[:i + 1], x]), e["bridge"][:i + 2]), (np.vstack([x, p[i + 1:j + 1], x]), e["bridge"][i:j + 2]), (np.vstack([x, p[j + 1:]]), e["bridge"][j:])]
+            return [q for points, bridge in parts for q in untie(dict(e, p=points, bridge=bridge)) if length_of(q) > 1]
+    return [e]
+
+
 def length_of(e):
     return float(np.hypot(*np.diff(e["p"], axis=0).T).sum())
 
@@ -564,6 +581,8 @@ def solve_heights(g, ground, water, level):
     wet = sample(water.astype(np.float32), pts[:, 0], pts[:, 1]) > 0.35
     fixed = np.min([np.hypot(*(pts - (PAD[0] + x, PAD[1] + y)).T) for (x, y), _ in GATES], axis=0) < 9
     want = np.where(fixed, PAD[2], want)
+    port = in_airport(pts[:, 0], pts[:, 1], 26)  # the road in front of the terminal is as flat as the airport
+    fixed, want = fixed | port, np.where(port, AIRPORT_Z, want)
     lowest = np.where(wet, sample(ndimage.maximum_filter(level, 5), pts[:, 0], pts[:, 1]) + 2.4, -1e9)
     deck = wet.copy()
     # beside the water a road stays above it
@@ -808,6 +827,7 @@ def build():
     print("new connections (m)", len(new), sum(v for _, v in new), round(time.time() - clock))
     clean, rings = tidy.tidy([e for e in g.edges if e["kind"] != "rail"], t["ground"], t["water"], t["coast"], [e["p"] for e in g.edges if e["kind"] == "rail"])
     print("tidied up", round(time.time() - clock))
+    clean = [part for e in clean for part in untie(e)]
     g = Graph.build([(e["kind"], e["p"], e["bridge"], e["name"]) for e in clean + calm_rails(g, clean)])
     g.weld(6)
     g.rings = rings

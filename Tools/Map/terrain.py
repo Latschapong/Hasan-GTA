@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from regions import BORDER, CELL, DATA, N, PAD, PAD_RECT, REGIONS, SEA, coast, grid, in_pad, weights
+from regions import AIRPORT_Z, BORDER, CELL, DATA, N, PAD, PAD_RECT, REGIONS, SEA, coast, airport_way, grid, in_airport, in_pad, weights
 from sources import heights, shapes, table
 
 GRASS, FIELD, FOREST, ROCK, SNOW, TOWN, GRAVEL, PARK, VINEYARD, WORKS, SAND = range(11)
@@ -134,6 +134,14 @@ def build():
     t = np.clip((off - 6) / 45, 0, 1)
     ground = PAD[2] * (1 - t) + ground * t
 
+    # ... and for the airport
+    port = in_airport(gx, gy, 70) & ~sea  # no rivers
+    water, lake = water & ~port, lake & ~port
+    t = np.clip((airport_way(gx, gy) - 6) / 34, 0, 1)
+    t = t * t * (3 - 2 * t)
+    ground = AIRPORT_Z * (1 - t) + ground * t
+    cover = np.where(in_airport(gx, gy, 14), GRASS, cover)
+
     # Lake and river beds: the further from the shore, the deeper. Next to the water the ground meets it gently
     inside = ndimage.distance_transform_edt(water) * CELL
     outside, near = ndimage.distance_transform_edt(~water, return_indices=True)
@@ -144,6 +152,8 @@ def build():
     ground = np.where(water, level - np.minimum(1.2 + inside * 0.22, np.where(lake, 26, 3.5)), np.where(pad, ground, ground * t + bank * (1 - t)))
     ground = np.where(~water & (outside < 60), np.maximum(ground, shore + 0.5), ground)
     ground = np.where(in_pad(gx, gy, 2), PAD[2] - 0.35, ground)
+
+    ground = np.where(in_airport(gx, gy, 2), AIRPORT_Z - 0.2, ground)
 
     # Steep = rock, high = snow
     sy, sx = np.gradient(ndimage.gaussian_filter(ground, 1), CELL)

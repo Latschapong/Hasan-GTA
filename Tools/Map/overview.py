@@ -1,6 +1,6 @@
 """Step 6: paints Art/Textures/T_MapOverview.jpg, the paper map for the minimap and the map screen.
 
-It shows 7168 x 7168 m; the south-west corner is at (-512, -512). HudMap.cpp counts on that.
+It shows 7424 x 7424 m; the south-west corner is at (-640, -640). HudMap.cpp counts on that.
 """
 import os
 import pickle
@@ -9,11 +9,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+import airport
 import roads
 from regions import BORDER, CELL, DATA, N
+from surfaces import polygons
 from terrain import FIELD, FOREST, GRASS, GRAVEL, PARK, ROCK, SAND, SNOW, TOWN, VINEYARD, WORKS
 
-FROM, SIZE, PIXELS = -512.0, 7168.0, 4096
+FROM, SIZE, PIXELS = -640.0, 7424.0, 4096
 OVER = 2  # drawn twice as big, then shrunk: smooth lines
 SEA_COLOR = (88, 132, 160)
 COLORS = {GRASS: (176, 190, 140), FIELD: (196, 194, 146), FOREST: (126, 152, 104), ROCK: (166, 160, 150), SNOW: (236, 240, 242), TOWN: (200, 194, 180),
@@ -44,6 +46,12 @@ def build():
     for x, y, _, yaw, w, d in np.load(f"{DATA}/buildings.npz", allow_pickle=True)["buildings"][:, :6]:
         c, s = np.cos(yaw), np.sin(yaw)
         draw.polygon(spot([(x + u * c - v * s, y + u * s + v * c) for u, v in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]), fill=(158, 146, 134))
+    for p in polygons(airport.asphalt()):
+        draw.polygon(spot(np.asarray(p.exterior.coords)), fill=(128, 126, 128))
+        for hole in p.interiors:
+            draw.polygon(spot(np.asarray(hole.coords)), fill=COLORS[GRASS])
+    for p in airport.paint()[0]:
+        draw.polygon(spot(np.asarray(p.exterior.coords)), fill=(236, 236, 232))
     with open(f"{DATA}/surfaces.pkl", "rb") as f:
         edges = pickle.load(f)["edges"]
     order = sorted((e for e in edges if e["kind"] != "rail"), key=lambda e: -roads.KINDS[e["kind"]][0])

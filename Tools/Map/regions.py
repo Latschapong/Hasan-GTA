@@ -84,7 +84,7 @@ PLACES = [
     place("Winterthur HB", "wi", 2696840, 1261850, 150), place("Winterthur Altstadt", "wi", 2697250, 1261700, 170),
     place("Winterthur Sulzerareal", "wi", 2696350, 1261500, 170), place("Winterthur Töss", "wi", 2695700, 1260600, 300),
     place("Winterthur Veltheim", "wi", 2696600, 1263100, 330), place("Winterthur Mattenbach", "wi", 2697700, 1260400, 330),
-    place("TBZ Berufsschule", "zh", 2682797, 1248638, 45),
+    ("Flughafen Züri", 4470.0, 6470.0, 520), place("TBZ Berufsschule", "zh", 2682797, 1248638, 45),
     place("Göschenen", "gh", 2688000, 1168900, 260), place("Schöllenen", "gh", 2688400, 1167200, 200),
     place("Andermatt", "gh", 2688500, 1165600, 300), place("Hospental", "gh", 2686500, 1163600, 260),
 ]
@@ -100,6 +100,21 @@ GATES = [((20.6, 98.0), (0, 1)), ((20.6, -98.0), (0, -1)), ((140.0, 0.0), (1, 0)
 def in_pad(x, y, margin=0.0):
     x0, y0, x1, y1 = PAD_RECT
     return (x > PAD[0] + x0 - margin) & (x < PAD[0] + x1 + margin) & (y > PAD[1] + y0 - margin) & (y < PAD[1] + y1 + margin)
+
+
+# The airport: a flat rectangle on the north coast, see airport.py
+AIRPORT = (3880.0, 6335.0, 5060.0, 6640.0)
+AIRPORT_Z = 16.0
+
+
+def airport_way(x, y):
+    """Distance to the rectangle of the airport, 0 inside."""
+    x0, y0, x1, y1 = AIRPORT
+    return np.hypot(np.maximum(np.maximum(x0 - x, x - x1), 0), np.maximum(np.maximum(y0 - y, y - y1), 0))
+
+
+def in_airport(x, y, margin=0.0):
+    return airport_way(x, y) <= margin
 
 
 # Big landmarks that need room before the streets take it: name -> region, LV95 point, turn (degrees), width, depth
@@ -119,7 +134,7 @@ def reserved(x, y, margin=0.0):
         c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))
         u, v = (x - x0) * c + (y - y0) * s, -(x - x0) * s + (y - y0) * c
         out |= (np.abs(u) < w / 2 + margin) & (np.abs(v) < d / 2 + margin)
-    return out
+    return out | in_airport(x, y, margin)
 
 
 def coast():
@@ -130,6 +145,7 @@ def coast():
     dx, dy = (np.maximum(np.abs(v - SIZE / 2) - (half - corner), 0) for v in (x, y))
     inside = corner - np.hypot(dx, dy)
     inside += sum(ndimage.zoom(rng.normal(size=(k, k)), N / k, order=3)[:N, :N] * a for k, a in ((8, 170), (17, 105), (38, 42), (90, 13)))
+    inside = np.maximum(inside, 48 - airport_way(x, y))
     land = inside > 0
     return np.where(land, ndimage.distance_transform_edt(land), -ndimage.distance_transform_edt(~land)).astype(np.float32) * CELL
 
