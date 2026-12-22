@@ -157,6 +157,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float SprintSpeed = 610.f;
 
+	/** Sprint button held, but out of breath (cm/s) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hasan")
+	float JogSpeed = 340.f;
+
 	/** While he aims, in every direction */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float AimWalkSpeed = 150.f;

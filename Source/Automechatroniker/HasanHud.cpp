@@ -267,6 +267,12 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	Box(Part > 0.3f ? FLinearColor(0.12f, 0.5f, 0.13f, 0.95f) : HudRed, Left, Top, Length * Part, Thick);
 	// Up to the half it comes back by itself
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left + 0.5f * Length - 1.f, Top, 2.f, Thick);
+
+	// Stamina: grey while he is out of breath
+	constexpr float Thin = 8.f;
+	const float Below = Top + Thick + 6.f;
+	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Below - 3.f, Length + 6.f, Thin + 6.f);
+	Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : FLinearColor(0.09f, 0.33f, 0.62f, 0.95f), Left, Below, Length * Health.GetStamina(), Thin);
 }
 
 void FHasanHud::DrawGun(const UHasanWeaponsComponent& Weapons)

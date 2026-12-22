@@ -454,10 +454,11 @@ void AHasanCharacter::StartJump()
 
 void AHasanCharacter::StartRoll()
 {
-	if (Weapons->IsThrowing())
+	if (Weapons->IsThrowing() || Health->GetStamina() < 0.05f)
 	{
 		return;
 	}
+	Health->UseStamina(14.f);
 	const FVector Ahead = FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector();
 	const FVector Stick = GetLastMovementInputVector().GetSafeNormal2D();
 	RollWay = Stick.IsNearlyZero() ? Ahead : Stick;
@@ -593,6 +594,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 			if (!bTumbling && GetCharacterMovement()->IsMovingOnGround())
 			{
 				Jump();
+				Health->UseStamina(6.f);
 			}
 		}
 	}
@@ -663,6 +665,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
+	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f);
 	if (!Health->IsDown())
 	{
 		return;
@@ -834,7 +837,7 @@ void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 	const bool bFacing = Weapons->IsFacingAim();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : bSprinting ? SprintSpeed : WalkSpeed;
+	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;
