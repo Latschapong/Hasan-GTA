@@ -44,14 +44,19 @@ class Heights:
         self.way, self.climb = np.vstack(way), np.concatenate(climb)
         self.tree = cKDTree(self.at)
 
-    def ask(self, q, count=56, reach=24.0):
-        """Per point and road nearby: (point index, distance beyond the road's edge, height)."""
+    def ask(self, q, count=56, reach=24.0, beside=False):
+        """Per point and road nearby: (point index, distance beyond the road's edge, height).
+        beside: only roads that pass right next to the point, not those that end before it."""
         d, i = self.tree.query(q, k=min(count, len(self.at)), distance_upper_bound=reach, workers=-1)
         d, i = d.reshape(len(q), -1), i.reshape(len(q), -1)
         n, k = np.nonzero(np.isfinite(d))
         i = i[n, k]
         off = q[n] - self.at[i]
-        on = np.clip((off * self.way[i]).sum(1), -.6, .6)
+        on = (off * self.way[i]).sum(1)
+        if beside:
+            ok = np.abs(on) < 1.5
+            n, i, off, on = n[ok], i[ok], off[ok], on[ok]
+        on = np.clip(on, -.6, .6)
         away = np.hypot(*(off - on[:, None] * self.way[i]).T)
         order = np.lexsort((away, self.who[i], n))
         n, i, on, away = n[order], i[order], on[order], away[order]
@@ -107,16 +112,28 @@ def widths(e, g, ends):
     return half
 
 
-def even(shapes_, height):
+def even(shapes_, laps):
     """Only those that lie between roads of the same height."""
-    if not shapes_:
-        return []
-    n, edge, z = height.ask(np.array([p.centroid.coords[0] for p in shapes_]), 72, 24.0)
-    low, high = np.full(len(shapes_), 1e9), np.full(len(shapes_), -1e9)
-    near = edge < 7
-    np.minimum.at(low, n[near], z[near])
-    np.maximum.at(high, n[near], z[near])
-    return [p for p, a, b in zip(shapes_, low, high) if b - a < 0.7]
+    keep = []
+    for p in shapes_:
+        q = shapely.get_coordinates(shapely.segmentize(p.exterior, 2.0))
+        n, edge, z = laps.ask(q, 140, 24.0, beside=True)
+        near = edge < 9.5
+        low, high = np.full(len(q), 1e9), np.full(len(q), -1e9)
+        np.minimum.at(low, n[near], z[near])
+        np.maximum.at(high, n[near], z[near])
+        if (high - low).max() < 0.7:
+            keep.append(p)
+    return keep
+
+
+def laps(pieces, every=24):
+    """The same roads cut into short pieces: so the bends of a pass road count as different roads."""
+    out = []
+    for p, h, w in pieces:
+        for s in range(0, len(p) - 1, every):
+            out.append((p[s:s + every + 1], h[s:s + every + 1], w))
+    return Heights(out)
 
 
 def shape(pieces, paved, joints, discs, height):
@@ -223,7 +240,7 @@ def shape_ground(all_edges, urban, ground, water, level):
             under.append((e["p"][s:t + 1], e["z"][s:t + 1], wide))
     out = ground.copy()
     mark = np.ones(ground.shape, bool)
-    high = Heights(pieces)
+    high = laps(pieces, 8)
     c, r = to_cell(high.at[:, 0], high.at[:, 1])
     ri, ci = np.round(r).astype(int), np.round(c).astype(int)
     ok = (ri >= 0) & (ci >= 0) & (ri < N) & (ci < N)
@@ -236,7 +253,9 @@ def shape_ground(all_edges, urban, ground, water, level):
     lowest, best, zz = np.full(len(here), 1e9), np.full(len(here), 1e9), np.zeros(len(here))
     for s in range(0, len(here), 200000):
         q = here[s:s + 200000]
-        n, edge, z = high.ask(q, 72, 60.0)
+        n, edge, z = high.ask(q, 110, 60.0, beside=True)
+        d, i = high.tree.query(q)  # always at least the closest one
+        n, edge, z = np.concatenate([n, np.arange(len(q))]), np.concatenate([edge, d - high.half[i]]), np.concatenate([z, high.z[i]])
         np.minimum.at(lowest, n[edge < FLAT] + s, z[edge < FLAT] - .2)
         order = np.lexsort((edge, n))
         n, edge, z = n[order], edge[order], z[order]
@@ -248,16 +267,6 @@ def shape_ground(all_edges, urban, ground, water, level):
     near = lowest < 1e8
     new = np.where(near, np.minimum(lowest, new), new)
     out[rows, cols] = new
-    # below bridges there is always some air
-    if under:
-        q = Heights(under)
-        d, _ = q.tree.query(np.column_stack([cols, rows]) * CELL - BORDER, distance_upper_bound=16)
-        m = np.flatnonzero(np.isfinite(d))
-        n, edge, z = q.ask(here[m])
-        roof = np.full(len(m), 1e9)
-        np.minimum.at(roof, n[edge < 3.5], z[edge < 3.5] - 1.1)
-        m2 = ~near[m]
-        out[rows[m[m2]], cols[m[m2]]] = np.minimum(out[rows[m[m2]], cols[m[m2]]], roof[m2])
     road = np.zeros(ground.shape, bool)
     road[rows[near], cols[near]] = True
     # river banks and the coast: a smooth line instead of steps
@@ -269,6 +278,15 @@ def shape_ground(all_edges, urban, ground, water, level):
     share = np.clip((9 - np.abs(line)) / 5, 0, 1) * ~road * ~in_pad(*grid(), 4)
     steep = np.where(line > 0, np.clip((shore + 4 - out) / 3, 0, 1), 1)  # cliffs stay
     out = out * (1 - share * steep) + bank * share * steep
+    # below bridges there is always some air, except where they start
+    if under:
+        q = laps(under, 8)
+        d, _ = q.tree.query(here, distance_upper_bound=20)
+        m = np.flatnonzero(np.isfinite(d))
+        n, edge, z = q.ask(here[m], 110, 24.0)
+        roof = np.full(len(m), 1e9)
+        np.minimum.at(roof, n[edge < FLAT], z[edge < FLAT] - np.where(near[m][n[edge < FLAT]], .2, 1.1))
+        out[rows[m], cols[m]] = np.minimum(out[rows[m], cols[m]], roof)
     return out.astype(np.float32), road
 
 
@@ -300,6 +318,19 @@ def build():
                 if any(o["deck"][0 if o["a"] == n else -1] and o["deck"][1 if o["a"] == n else -2] for o, k2 in ends[n] if k2 != "rail"):
                     e["deck"][k] = True
     normal = [e for e in g.edges if e["kind"] != "rail"]
+    # where another road or a railway passes closely below, the ground can't hold the upper one: that is a bridge too
+    every = Heights([(e["p"], e["z"], roads.KINDS[e["kind"]][1] / 2) for e in g.edges])
+    more = 0
+    for i, e in enumerate(g.edges):
+        if e["kind"] == "rail":
+            continue
+        n, edge, z = every.ask(e["p"], 110, 24.0)
+        below = np.zeros(len(e["p"]), bool)
+        below[n[(edge < roads.KINDS[e["kind"]][1] / 2 + 1.5) & (e["z"][n] - z > 2.4)]] = True
+        below = ndimage.binary_dilation(below, iterations=1) & ~e["deck"]
+        more += int(below.sum())
+        e["deck"] |= below
+    print("points on new bridges", more)
     urban = [town(e, t["cover"]) for e in normal]
     in_town = {n for e, u in zip(normal, urban) if u for n in (e["a"], e["b"])}
     urban = [u or (e["kind"] == "ring" and bool({e["a"], e["b"]} & in_town)) for e, u in zip(normal, urban)]
@@ -318,13 +349,24 @@ def build():
         for s, stop in roads.runs(up):
             level_runs[True].append((e, u, half, s, stop))
 
-    def parts(some):
+    seams = []
+
+    def parts(some, bridge=False):
         pieces, paved, field, discs = [], [], [], ([], [])
         for e, u, half, s, stop in some:
             p = e["p"][s:stop + 1]
-            pieces.append(ribbon(p, half[s:stop + 1]))
+            long = p
+            if bridge:  # reaches a little over the road behind it, so that there is no gap
+                long = p.copy()
+                if s > 0 or degree[e["a"]] > 1:
+                    long[0] += (p[0] - p[1]) / np.hypot(*(p[0] - p[1])) * .4
+                    seams.append(ribbon(np.array([p[0] + (long[0] - p[0]), p[0] - (long[0] - p[0])]), np.full(2, half[s] + WALK + .3)))
+                if stop < len(e["p"]) - 1 or degree[e["b"]] > 1:
+                    long[-1] += (p[-1] - p[-2]) / np.hypot(*(p[-1] - p[-2])) * .4
+                    seams.append(ribbon(np.array([p[-1] - (long[-1] - p[-1]), long[-1]]), np.full(2, half[stop] + WALK + .3)))
+            pieces.append(ribbon(long, half[s:stop + 1]))
             if u:
-                paved.append(ribbon(p, half[s:stop + 1] + WALK))
+                paved.append(ribbon(long, half[s:stop + 1] + WALK))
             field.append((p, e["z"][s:stop + 1], half[0]))
             for n, k in ((e["a"], 0), (e["b"], len(e["p"]) - 1)):
                 if k in (s, stop) and e["kind"] != "ring":
@@ -355,12 +397,12 @@ def build():
         groups[find(i)].append(r)
     decks = []
     for some in groups.values():
-        pieces, paved, field, discs = parts(some)
+        pieces, paved, field, discs = parts(some, True)
         height = Heights(field)
-        decks.append((*shape(pieces, paved, joints, discs, height), height))
+        decks.append((*shape(pieces, paved, joints, discs, laps(field)), height))
     pieces, paved, field, discs = parts(level_runs[False])
     height = Heights(field)
-    asphalt, walk, green = shape(pieces, paved, joints, discs, height)
+    asphalt, walk, green = shape(pieces, paved, joints, discs, laps(field))
     asphalt, walk = without(asphalt, pad), without(walk, pad)
     print("shapes", round(time.time() - clock), "s; bridges", len(decks), "green islands", len(green))
 
@@ -369,7 +411,7 @@ def build():
     for q in green:
         mesh(q, height, 0.16, out, 2)
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
-    border(whole, shapely.buffer(pad, .06), height, out, 5)
+    border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, 5)
     print("ground cut", round(time.time() - clock), "s")
     nearly = shapely.buffer(whole, .06)
     for a, w, islands, h in decks:

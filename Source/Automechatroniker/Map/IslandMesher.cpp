@@ -442,7 +442,7 @@ namespace
 			{
 				Zebra(Road.TrimStart + 1.6f);
 			}
-			if (Road.TrimEnd > 0.f)
+			if (Road.TrimEnd > 0.f && (Road.TrimStart <= 0.f || Length > Road.TrimStart + Road.TrimEnd + 32.f))
 			{
 				Zebra(Length - Road.TrimEnd - 1.6f);
 			}

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "Map/HudMap.h"
 #include "AutoHud.generated.h"
 
 /** What is drawn over the picture: the crosshair and the ammunition. */
@@ -23,4 +24,5 @@ private:
 	void DrawShadowed(const FString& Text, const FLinearColor& Color, float X, float Y, float Scale);
 
 	float Blinded = 0.f;
+	FHudMap Map;
 };

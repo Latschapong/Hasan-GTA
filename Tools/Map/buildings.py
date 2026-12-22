@@ -72,6 +72,7 @@ class Town:
         self.taken = np.zeros((M, M), bool)
         self.out = []
         up = lambda a: np.repeat(np.repeat(a, 2, 0), 2, 1)[:M, :M]
+        self.wet = up(t["water"])
         self.taken |= up(t["water"] | (t["coast"] < 22))
         for e in g.edges:
             half = roads.KINDS[e["kind"]][1] / 2 + (2.5 if e["kind"] in ("rail", "motorway", "link") else 1.8)
@@ -162,7 +163,7 @@ def landmarks(town):
             for a in np.linspace(0, 2 * np.pi, max(1, r), endpoint=False):
                 x, y = x0 + r * np.cos(a), y0 + r * np.sin(a)
                 rows, cols = town.spots(x, y, yaw, w, d, 0.5)
-                if wet_ok or (r == 0 and name in RESERVED) or (not town.taken[rows, cols].any() and np.ptp(town.ground[rows // 2, cols // 2]) < 9):
+                if wet_ok or (r <= 40 and name in RESERVED and not town.wet[town.spots(x, y, yaw, w, d, 3)].any()) or (not town.taken[rows, cols].any() and np.ptp(town.ground[rows // 2, cols // 2]) < 9):
                     best = x, y
                     break
             if best:

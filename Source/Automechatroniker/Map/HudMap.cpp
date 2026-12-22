@@ -17,6 +17,8 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "RenderUtils.h"
+#include "TextureResource.h"
 
 namespace
 {
@@ -204,9 +206,11 @@ void FHudMap::DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const F
 void FHudMap::DrawPlace(AHUD& Hud, UCanvas& Canvas)
 {
 	const float Unit = Canvas.ClipY / 1080.f;
-	const float Right = Canvas.ClipX - 40.f * Unit;
-	DrawName(Hud, Island->GetPlaceName(), FLinearColor(1.f, 0.88f, 0.6f), Right, Canvas.ClipY - 46.f * Unit, 1.5f * Unit, 1.f);
-	DrawName(Hud, Island->GetRoadName(), FLinearColor(1.f, 1.f, 1.f, 0.9f), Right, Canvas.ClipY - 22.f * Unit, 1.f * Unit, 1.f);
+	const float Left = 24.f * Unit;
+	const float Bottom = Canvas.ClipY - (56.f + 190.f + 10.f) * Unit; // just above the minimap
+	const FString& Road = Island->GetRoadName();
+	DrawName(Hud, Island->GetPlaceName(), FLinearColor(1.f, 0.88f, 0.6f), Left, Bottom - (Road.IsEmpty() ? 28.f : 48.f) * Unit, 1.6f * Unit, 0.f);
+	DrawName(Hud, Road, FLinearColor(1.f, 1.f, 1.f, 0.9f), Left, Bottom - 19.f * Unit, 1.f * Unit, 0.f);
 }
 
 void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Player, const FVector2D& Here, float PawnYaw)

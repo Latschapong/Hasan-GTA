@@ -14,6 +14,10 @@
 void AAutoHud::DrawHUD()
 {
 	Super::DrawHUD();
+	if (Canvas && Map.Draw(*this, *Canvas))
+	{
+		return; // the big map covers everything
+	}
 	DrawWeapon();
 
 	// The white of a flashbang goes away slowly at first, then faster
