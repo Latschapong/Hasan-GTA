@@ -9,7 +9,7 @@ namespace
 	constexpr double StrapHalfWidth = 1.7;
 	constexpr double StrapThickness = 0.45;
 	/** How far above the hoodie its middle lies */
-	constexpr double StrapAbove = 0.35;
+	constexpr double StrapAbove = 0.55;
 	/** The way around the body is a circle of directions from the middle of the chest: over the left shoulder, across the chest, under the right arm */
 	constexpr int32 NumStrapAnchors = 40;
 	constexpr double StrapFrom = -58.0;
@@ -185,6 +185,20 @@ void UGunStrapComponent::Follow(const UHasanBodyComponent& Body, const FVector& 
 		Aways.Add(Away);
 	}
 	AddEnd(Place, Bottom, Away, true);
+	// Leather has no kinks: wherever the hoodie makes folds, it goes over them
+	for (int32 Round = 0; Round < 3; ++Round)
+	{
+		FVector Before = Places[0];
+		for (int32 Index = 1; Index + 1 < Places.Num(); ++Index)
+		{
+			const FVector Now = Places[Index];
+			const FVector Middle = (Before + Places[Index + 1]) * 0.5;
+			// Outwards as much as it takes, inwards only a little
+			const double Out = FVector::DotProduct(Middle - Now, Aways[Index]);
+			Places[Index] = FMath::Lerp(Now, Middle, 0.5) - Aways[Index] * FMath::Min(0.0, 0.5 * Out + 0.05);
+			Before = Now;
+		}
+	}
 
 	// ---- A flat band: every place gets four corners, every side has its own points so that the edges stay sharp ----
 	const int32 Num = Places.Num();

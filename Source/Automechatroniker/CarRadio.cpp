@@ -266,7 +266,8 @@ void UCarRadioComponent::HandleOpened(FString OpenedUrl)
 
 void UCarRadioComponent::HandleOpenFailed(FString FailedUrl)
 {
-	UE_LOG(LogAuto, Warning, TEXT("Radio: cannot play %s"), *FailedUrl);
+	const FString File = Stations.IsValidIndex(Station) ? Stations[Station].Songs[Stations[Station].Current] : FailedUrl;
+	UE_LOG(LogAuto, Warning, TEXT("Radio: cannot play %s"), *File);
 	if (bPower && Stations.IsValidIndex(Station) && ++Failures < FMath::Min(5, Stations[Station].Songs.Num()))
 	{
 		NextSong();
@@ -301,7 +302,7 @@ void UCarRadioComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	if (bCannotOpen)
 	{
 		bCannotOpen = false;
-		HandleOpenFailed(Stations.IsValidIndex(Station) ? Stations[Station].Songs[Stations[Station].Current] : FString());
+		HandleOpenFailed(FString());
 	}
 	const float Before = Loudness;
 	Loudness = FMath::FInterpConstantTo(Loudness, bPower && Station >= 0 ? 1.f : 0.f, DeltaTime, 1.f / RadioFadeTime);
