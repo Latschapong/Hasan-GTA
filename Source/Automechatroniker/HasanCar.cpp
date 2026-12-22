@@ -7,6 +7,7 @@
 #include "CrashEffects.h"
 #include "Explosive.h"
 #include "GunSounds.h"
+#include "TyreSound.h"
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
 #include "HasanCharacter.h"
@@ -130,6 +131,7 @@ AHasanCar::AHasanCar()
 	}
 
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
+	TyreSound = CreateDefaultSubobject<UTyreSoundComponent>(TEXT("TyreSound"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
 	WheelMounts.Append(HasanCarShape::WheelMounts, 4);
@@ -618,6 +620,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	UWorld* World = GetWorld();
 	if (!World || DeltaSeconds <= 0.f || !Chassis->IsSimulatingPhysics())
 	{
+		TyreSound->SetSlip(0.f, 0.f, 0.f, 0.f);
 		return;
 	}
 
@@ -840,18 +843,21 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		ShowSlip(WheelIndex, &Hit, WheelRight, WheelForward * Wheel.Spin + WheelRight * SideVelocity, DeltaSeconds);
 	}
 
-	// ---- Squealing rubber, in short pieces that overlap ----
-	NextSqueal -= DeltaSeconds;
-	float Loudest = 0.f;
+	// ---- What the tyres sound like ----
+	float Sliding = 0.f;
+	float Roaring = 0.f;
+	float Flattest = 0.f;
 	for (const FCarWheel& Wheel : Wheels)
 	{
-		Loudest = FMath::Max(Loudest, Wheel.bRubberGone ? 0.f : Wheel.Slip);
+		const float Spinning = FMath::Clamp(Wheel.Spin / 700.f, 0.f, 1.f);
+		Flattest = FMath::Max(Flattest, Wheel.Flat);
+		if (!Wheel.bRubberGone && Wheel.Slip > 0.05f)
+		{
+			Sliding = FMath::Max(Sliding, Wheel.Slip * (1.f - 0.6f * Spinning));
+			Roaring = FMath::Max(Roaring, Spinning);
+		}
 	}
-	if (Loudest > 0.3f && NextSqueal <= 0.f)
-	{
-		NextSqueal = 0.24f;
-		UHasanWeaponsComponent::PlayAt(World, EGunSound::Squeal, GetActorLocation(), FMath::Min(1.f, 0.25f + Loudest * 0.75f));
-	}
+	TyreSound->SetSlip(Sliding, Roaring, Flattest, ForwardSpeed);
 
 	NeededLift = FMath::Max(NeededLift, KeepBodyOffRoad(DeltaSeconds));
 

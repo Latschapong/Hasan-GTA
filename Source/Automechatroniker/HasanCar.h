@@ -10,6 +10,7 @@
 class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
+class UTyreSoundComponent;
 enum class ECarSurface : uint8;
 class USceneComponent;
 class UProceduralMeshComponent;
@@ -175,6 +176,10 @@ public:
 	/** Dents, broken windows, engine smoke. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UCarDamageComponent> Damage;
+
+	/** Squealing, scrubbing and flapping tyres */
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UTyreSoundComponent> TyreSound;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
@@ -457,7 +462,6 @@ private:
 	/** 0 = first gear. Every change is a short break in the push */
 	int32 Gear = 0;
 	float ShiftTime = 0.f;
-	float NextSqueal = 0.f;
 
 	/** Changes gear and returns how hard the engine pushes, 1 = like Acceleration says. */
 	float UpdateGears(float DeltaSeconds, float ForwardSpeed, float Pedal);

@@ -29,8 +29,6 @@ enum class EGunSound : uint8
 	Ringing,
 	/** A tyre is shot */
 	TyreBang,
-	/** Half a second of squealing rubber, soft at both ends */
-	Squeal,
 	Num
 };
 
