@@ -118,6 +118,10 @@ public:
 	void SetTumbling(bool bNewTumbling) { bTumbling = bNewTumbling; }
 	/** Still rolling or getting up. */
 	bool IsTumbling() const { return bTumbling || TumbleAlpha > 0.03f; }
+	/** 0 = upright, 1 = rolled up like a ball. */
+	float GetBall() const { return FMath::Max(TumbleAlpha, RollAmount); }
+	/** How far a gun sticks out of his back in cm: rolling over it lifts him a bit. */
+	void SetBackLoad(float Thickness) { BackLoad = Thickness; }
 	/** The quick roll while he aims. Angle: 0..360 degrees forwards, or negative to roll backwards. Amount: 0 = standing, 1 = a ball. */
 	void SetRoll(float Angle, float Amount) { RollAngle = Angle; RollAmount = FMath::Clamp(Amount, 0.f, 1.f); }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }
@@ -141,9 +145,19 @@ public:
 	void SetLeftCarry(const FVector& Balance, float Amount) { CarryBalance = Balance; LeftCarry = FMath::Clamp(Amount, 0.f, 1.f); }
 	/** All in the space of this component */
 	const FTransform& GetLeftCarryPlace() const { return LeftCarryPlace; }
+	/** The model as it was drawn, and as it is bent right now, point by point. In the space of this component */
+	const TArray<FVector>& GetRestPositions() const { return RestSections[0].Positions; }
+	const TArray<FVector>& GetRestNormals() const { return RestSections[0].Normals; }
+	const TArray<FVector>& GetBentPositions() const { return BentPositions.Num() > 0 ? BentPositions : RestSections[0].Positions; }
+	const TArray<FVector>& GetBentNormals() const { return BentNormals.Num() > 0 ? BentNormals : RestSections[0].Normals; }
+	/** Does he need his left hand for a car right now? */
+	bool IsLeftHandBusy() const { return Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
 	/** On: his legs give way and he falls on his back. Off: he stands again, at once. */
+	/** He has something to do and does not get bored. */
+	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
+
 	void SetCollapsed(bool bNewCollapsed) { bCollapsed = bNewCollapsed; if (!bCollapsed) { CollapseAlpha = 0.f; } }
 
 	/** Where the left hand holds things, in the world. */
@@ -157,7 +171,8 @@ public:
 	bool IsBusyWithCar() const { return Seated > 0.f || Reach > 0.f || ScriptedSpeed >= 0.f; }
 
 	/** Bends the model into a pose. bFeetOnGround moves the body up or down so the lower foot touches the floor. */
-	void ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset = FVector::ZeroVector);
+	/** OnRoad 1 = whatever is lowest touches the road, for rolling and lying. */
+	void ApplyPose(const FHasanPose& Pose, float GroundAlpha, const FVector& Offset = FVector::ZeroVector, float OnRoad = 0.f);
 
 private:
 	struct FSectionCopy
@@ -206,6 +221,7 @@ private:
 	FTransform LeftCarryPlace;
 	FTransform ChestMove;
 	bool bCollapsed = false;
+	bool bAttentive = false;
 	float CollapseAlpha = 0.f;
 
 	TWeakObjectPtr<USceneComponent> Gun;
@@ -235,6 +251,7 @@ private:
 	float TumbleAlpha = 0.f;
 	float RollAngle = 0.f;
 	float RollAmount = 0.f;
+	float BackLoad = 0.f;
 	/** Degrees rolled so far */
 	float TumbleAngle = 0.f;
 	float Seated = 0.f;

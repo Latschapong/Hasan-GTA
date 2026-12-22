@@ -9,6 +9,13 @@ namespace
 	constexpr float RestBeforeHealing = 7.f;
 	constexpr float HealingSpeed = 5.f;
 	constexpr float HealsUpTo = 50.f;
+
+	/** A full bar is enough for this many seconds of sprinting, and it takes this long to fill up again */
+	constexpr float SprintSeconds = 18.f;
+	constexpr float RecoverSeconds = 9.f;
+	constexpr float RestBeforeRecovery = 0.8f;
+	/** After running himself empty he sprints again from here on */
+	constexpr float FreshAgain = 30.f;
 }
 
 UHasanHealthComponent::UHasanHealthComponent()
@@ -34,6 +41,15 @@ void UHasanHealthComponent::Heal()
 	HealthBefore = 100.f;
 	Pain = 0.f;
 	SinceHurt = 100.f;
+	Stamina = 100.f;
+	bExhausted = false;
+}
+
+void UHasanHealthComponent::UseStamina(float Amount)
+{
+	Stamina = FMath::Max(0.f, Stamina - Amount);
+	SinceEffort = 0.f;
+	bExhausted |= Stamina <= 0.f;
 }
 
 void UHasanHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -47,5 +63,17 @@ void UHasanHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	{
 		Health = FMath::Min(HealsUpTo, Health + HealingSpeed * DeltaTime);
 	}
+
+	SinceEffort += DeltaTime;
+	if (bRunning)
+	{
+		UseStamina(100.f / SprintSeconds * DeltaTime);
+	}
+	else if (SinceEffort > RestBeforeRecovery)
+	{
+		Stamina = FMath::Min(100.f, Stamina + 100.f / RecoverSeconds * DeltaTime);
+		bExhausted &= Stamina < FreshAgain;
+	}
+
 	HealthBefore = SinceHurt < 0.6f ? FMath::Max(HealthBefore, Health) : FMath::Max(Health, HealthBefore - 45.f * DeltaTime);
 }

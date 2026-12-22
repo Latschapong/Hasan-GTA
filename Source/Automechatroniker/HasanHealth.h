@@ -6,7 +6,10 @@
 #include "Components/ActorComponent.h"
 #include "HasanHealth.generated.h"
 
-/** How much Hasan can still take. Half of it comes back by itself when nothing hurts him for a while. */
+/**
+ * How much Hasan can still take, and how long he can still run.
+ * Half of his health comes back by itself when nothing hurts him for a while, his stamina comes back as soon as he takes it easy.
+ */
 UCLASS()
 class AUTOMECHATRONIKER_API UHasanHealthComponent : public UActorComponent
 {
@@ -32,10 +35,22 @@ public:
 	/** 1 = this very moment, 0 = a while ago */
 	float GetPain() const { return Pain; }
 
+	/** Sprinting costs stamina all the time, a jump or a roll at once (100 = everything). */
+	void SetRunning(bool bNewRunning) { bRunning = bNewRunning; }
+	void UseStamina(float Amount);
+	/** Out of breath: he only jogs until some of it is back. */
+	bool IsExhausted() const { return bExhausted; }
+	/** 0..1 */
+	float GetStamina() const { return Stamina / 100.f; }
+
 private:
 	float Health = 100.f;
 	float HealthBefore = 100.f;
 	float SinceHurt = 100.f;
 	float SafeTime = 0.f;
 	float Pain = 0.f;
+	float Stamina = 100.f;
+	float SinceEffort = 100.f;
+	bool bRunning = false;
+	bool bExhausted = false;
 };

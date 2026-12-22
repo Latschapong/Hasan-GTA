@@ -8,6 +8,7 @@
 #include "Explosive.h"
 #include "GunSounds.h"
 #include "HasanBodyComponent.h"
+#include "CarRadio.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
@@ -498,6 +499,10 @@ void AHasanCar::Tick(float DeltaSeconds)
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
+	if (Driver)
+	{
+		Driver->Radio->SetPower(CanDrive() && !IsWrecked());
+	}
 	UpdateHatch(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 
@@ -1149,6 +1154,9 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
 	MakeAction(CameraAction, TEXT("IA_CarCamera_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_CarSetOff_Code"), EInputActionValueType::Boolean);
+	MakeAction(NextStationAction, TEXT("IA_CarNextStation_Code"), EInputActionValueType::Boolean);
+	MakeAction(LastStationAction, TEXT("IA_CarLastStation_Code"), EInputActionValueType::Boolean);
+	MakeAction(NextSongAction, TEXT("IA_CarNextSong_Code"), EInputActionValueType::Boolean);
 
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(this, TEXT("IMC_Car_Code"));
 
@@ -1186,6 +1194,14 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
+
+	// Radio: E and Q / D-pad right and left for the station, R / D-pad up for another song
+	Context->MapKey(NextStationAction, EKeys::E);
+	Context->MapKey(NextStationAction, EKeys::Gamepad_DPad_Right);
+	Context->MapKey(LastStationAction, EKeys::Q);
+	Context->MapKey(LastStationAction, EKeys::Gamepad_DPad_Left);
+	Context->MapKey(NextSongAction, EKeys::R);
+	Context->MapKey(NextSongAction, EKeys::Gamepad_DPad_Up);
 
 	CarMappingContext = Context;
 }
@@ -1276,6 +1292,42 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	if (CameraAction)
 	{
 		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCar::ChangeCamera);
+	}
+	if (NextStationAction)
+	{
+		Input->BindAction(NextStationAction, ETriggerEvent::Started, this, &AHasanCar::NextStation);
+	}
+	if (LastStationAction)
+	{
+		Input->BindAction(LastStationAction, ETriggerEvent::Started, this, &AHasanCar::LastStation);
+	}
+	if (NextSongAction)
+	{
+		Input->BindAction(NextSongAction, ETriggerEvent::Started, this, &AHasanCar::NextSong);
+	}
+}
+
+void AHasanCar::NextStation()
+{
+	if (Driver)
+	{
+		Driver->Radio->ChangeStation(1);
+	}
+}
+
+void AHasanCar::LastStation()
+{
+	if (Driver)
+	{
+		Driver->Radio->ChangeStation(-1);
+	}
+}
+
+void AHasanCar::NextSong()
+{
+	if (Driver)
+	{
+		Driver->Radio->SkipSong();
 	}
 }
 
@@ -1853,6 +1905,7 @@ void AHasanCar::ReleaseDriver()
 {
 	AHasanCharacter* OldDriver = Driver;
 	StartDoorAction(EDoorAction::None);
+	OldDriver->Radio->SetPower(false);
 	Driver = nullptr;
 
 	OldDriver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);

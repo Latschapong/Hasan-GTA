@@ -8,6 +8,7 @@
 
 class AHasanCharacter;
 class UAudioComponent;
+class UGunStrapComponent;
 class UHasanBodyComponent;
 class UProceduralMeshComponent;
 class USoundWaveProcedural;
@@ -149,7 +150,7 @@ protected:
 
 private:
 	void ShowGun(int32 NewSlot);
-	/** The long guns that he does not use: on his back and in his left hand */
+	/** The long guns that he does not use: one on his back, never two, and the other one in his left hand */
 	void UpdateSpareGuns(float DeltaTime);
 	void UpdateHands(float DeltaTime, bool bHandsFree);
 	void UpdateReload(float DeltaTime);
@@ -194,11 +195,21 @@ private:
 		int32 Slot = 0;
 		/** 0 = on his back, 1 = in his left hand */
 		float InHand = 0.f;
+		/** The left hand is needed for something else: 1 = the gun hangs beside him for a moment */
+		float Beside = 0.f;
+		/** From its middle to the side that lies on his back, and where the strap is fixed to it (its own space, cm) */
+		double Depth = 3.0;
+		FVector StrapTop = FVector::ZeroVector;
+		FVector StrapBottom = FVector::ZeroVector;
 	};
 	FSpareGun Spares[MaxLongGuns];
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UProceduralMeshComponent>> SpareMeshes;
+
+	/** Of the gun on his back */
+	UPROPERTY(Transient)
+	TObjectPtr<UGunStrapComponent> Strap;
 
 	EWeaponPlace Places[NumSlots] = {};
 	/** The long gun he used last goes into his left hand */

@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "CarRadio.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
 #include "AutoPlayerSettings.h"
@@ -36,6 +37,9 @@ namespace
 	constexpr float AimArm = 175.f;
 	constexpr float AimRise = 88.f;
 	constexpr float AimSide = 64.f;
+	/** When he rolls or lies on the road the camera goes down with him */
+	constexpr float LowArm = 330.f;
+	constexpr float LowRise = 18.f;
 
 	// ---- How he stops: normally at once, after a jump from a car he slides and rolls ----
 	constexpr float NormalBraking = 1100.f;
@@ -110,6 +114,7 @@ AHasanCharacter::AHasanCharacter()
 
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
+	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
 
 void AHasanCharacter::BeginPlay()
@@ -454,10 +459,11 @@ void AHasanCharacter::StartJump()
 
 void AHasanCharacter::StartRoll()
 {
-	if (Weapons->IsThrowing())
+	if (Weapons->IsThrowing() || Health->GetStamina() < 0.05f)
 	{
 		return;
 	}
+	Health->UseStamina(14.f);
 	const FVector Ahead = FRotator(0.f, GetControlRotation().Yaw, 0.f).Vector();
 	const FVector Stick = GetLastMovementInputVector().GetSafeNormal2D();
 	RollWay = Stick.IsNearlyZero() ? Ahead : Stick;
@@ -554,6 +560,7 @@ void AHasanCharacter::StartCameraFrom(const FVector& Place, const FVector& Veloc
 	CameraRise = Rise;
 	CameraView = FieldOfView;
 	CameraZoom = 0.f;
+	CameraLow = 0.f;
 	CameraZoomSpeed = 0.f;
 	CameraHop = FVector::ZeroVector;
 	UpdateCamera(0.f);
@@ -593,6 +600,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 			if (!bTumbling && GetCharacterMovement()->IsMovingOnGround())
 			{
 				Jump();
+				Health->UseStamina(6.f);
 			}
 		}
 	}
@@ -663,6 +671,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
+	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f);
 	if (!Health->IsDown())
 	{
 		return;
@@ -778,6 +787,7 @@ void AHasanCharacter::SwapInTrunk()
 
 void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 {
+	Body->SetAttentive(Trunk.IsValid());
 	bAtTrunk = Controller && !Trunk.IsValid() && !bTumbling && DownTime < 0.f && FindTrunk() != nullptr;
 	AHasanCar* Car = Trunk.Get();
 	if (!Car)
@@ -802,7 +812,8 @@ void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 	const double Now = GetActorRotation().Yaw;
 	const double Turn = FRotator::NormalizeAxis((Car->GetActorLocation() - GetActorLocation()).Rotation().Yaw - Now);
 	SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-10.0 * DeltaSeconds)), 0.0));
-	Body->SetDoorSide(-1.f);
+	// The right hand: there may be a gun in the left one
+	Body->SetDoorSide(1.f);
 	Body->SetHandTarget(Car->HatchMesh, FVector(-189.0, 12.0, 27.0));
 	Body->SetReach(FMath::Clamp(TrunkTime / 0.28f, 0.f, 1.f) * FMath::Clamp((0.85f - TrunkTime) / 0.3f, 0.f, 1.f));
 }
@@ -834,7 +845,7 @@ void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 	const bool bFacing = Weapons->IsFacingAim();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : bSprinting ? SprintSpeed : WalkSpeed;
+	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;
@@ -878,9 +889,13 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 	{
 		ZoomView = Weapons->GetAimFieldOfView();
 	}
-	CameraBoom->TargetArmLength = FMath::Lerp(CameraArm, AimArm, CameraZoom);
-	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f), FMath::Lerp(CameraRise, AimRise, CameraZoom));
-	FollowCamera->SetFieldOfView(FMath::Lerp(CameraView, ZoomView, CameraZoom));
+	// Rolling or knocked out: back and down, so that he stays in the picture, and then up again with him
+	const bool bLow = DownTime >= 0.f || (IsRolling() && RollTime < 0.72f * RollLength);
+	CameraLow = FMath::FInterpConstantTo(CameraLow, bLow ? 1.f : 0.f, DeltaSeconds, bLow ? 4.5f : 3.f);
+	const float Low = FMath::SmoothStep(0.f, 1.f, CameraLow);
+	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(CameraArm, AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
+	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - 0.5f * Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom), LowRise, Low));
+	FollowCamera->SetFieldOfView(FMath::Lerp(FMath::Lerp(CameraView, ZoomView, CameraZoom), CameraView, Low));
 
 	if (!CameraHop.IsNearlyZero())
 	{

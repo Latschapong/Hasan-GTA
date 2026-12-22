@@ -33,11 +33,12 @@ private:
 	void DrawGun(const UHasanWeaponsComponent& Weapons);
 	void DrawWheel(const UHasanWeaponsComponent& Weapons);
 	void DrawTrunk(const AHasanCharacter& Hasan);
+	void DrawRadio(const AHasanCharacter& Hasan);
 	void DrawNotes(const AHasanCharacter& Hasan);
 	void DrawKnockout(const AHasanCharacter& Hasan);
 
 	/** Size and Y are for a screen with 1080 lines, Y is the top of the letters. */
-	void Write(const FString& Text, const FLinearColor& Color, float X, float Y, float Size, EAlign Align);
+	void Write(const FString& Text, const FLinearColor& Color, float X, float Y, float Size, EAlign Align, bool bShadow = true);
 	void Picture(const TStrongObjectPtr<UTexture2D>& What, float X, float Y, float Width, float Height, const FLinearColor& Color, float Turn = 0.f);
 	void Box(const FLinearColor& Color, float X, float Y, float Width, float Height);
 	void MakePictures();

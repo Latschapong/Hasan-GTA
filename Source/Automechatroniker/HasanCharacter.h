@@ -11,6 +11,7 @@ class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
 class UHasanHealthComponent;
+class UCarRadioComponent;
 class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -84,6 +85,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
 
+	/** The car radio. It stays with him from car to car. */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UCarRadioComponent> Radio;
+
 	// ---- Input (optional: leave empty to use the built-in key layout) ----
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputMappingContext> DefaultMappingContext;
@@ -156,6 +161,10 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float SprintSpeed = 610.f;
+
+	/** Sprint button held, but out of breath (cm/s) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hasan")
+	float JogSpeed = 340.f;
 
 	/** While he aims, in every direction */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
@@ -250,6 +259,8 @@ private:
 	float CameraRise = 70.f;
 	float CameraView = 75.f;
 	/** 0 = there, 1 = close over his shoulder */
+	/** 0 = as always, 1 = lower and further back, because he rolls or lies on the road. */
+	float CameraLow = 0.f;
 	float CameraZoom = 0.f;
 	float CameraZoomSpeed = 0.f;
 	/** Where the picture was before he jumped out of a car, seen from where his own camera is; glides to zero */

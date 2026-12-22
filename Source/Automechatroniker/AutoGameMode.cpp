@@ -113,9 +113,32 @@ void AAutoGameMode::BringCarHome()
 		}
 	}
 
+	// Another car may be standing there by now: then a bit further along the road
+	const auto IsTaken = [this, Car](const FVector& Place)
+	{
+		for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+		{
+			if (*It != Car && !It->IsActorBeingDestroyed() && FVector::Dist2D(It->GetActorLocation(), Place) < 480.0)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	FVector Free = Location;
+	for (const double Along : { 0.0, 520.0, -520.0, 1040.0, -1040.0, 1560.0 })
+	{
+		const FVector Place = Location + Yaw.RotateVector(FVector(Along, 0.0, 0.0));
+		if (!IsTaken(Place))
+		{
+			Free = Place;
+			break;
+		}
+	}
+
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-	if (AHasanCar* NewCar = GetWorld()->SpawnActor<AHasanCar>(TestCarClass, Location, Yaw, Params))
+	if (AHasanCar* NewCar = GetWorld()->SpawnActor<AHasanCar>(TestCarClass, Free, Yaw, Params))
 	{
 		NewCar->SetOwnedByHasan(true);
 		UE_LOG(LogAuto, Log, TEXT("Hasan's car %s is at the garage. Walk to it and press F."), *NewCar->GetName());
