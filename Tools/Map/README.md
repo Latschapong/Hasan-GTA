@@ -37,4 +37,4 @@ In the game, `Source/Automechatroniker/Map` turns the file into 3D around the pl
 - Heights: Terrain Tiles by Mapzen on AWS, produced using Copernicus data and information funded by the European Union (EU-DEM),
   and SRTM courtesy of the U.S. Geological Survey
 
-Check after `surfaces.py`: `python ledges.py` follows both lanes of every road and lists every ledge a car would hit. It fails if one is higher than 20 cm over one metre of road.
+Check after `surfaces.py`: `python ledges.py` follows both lanes of every road and lists every ledge, hole or railing a car would hit. It fails if one is higher than 20 cm over one metre of road.

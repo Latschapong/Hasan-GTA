@@ -504,6 +504,16 @@ def build():
     joins = [(*e["p"][k], half[k]) for e, _, half, s, stop in level_runs[True] for k, more in
              ((s, s > 0 or degree[e["a"]] > 1), (stop, stop < len(e["p"]) - 1 or degree[e["b"]] > 1)) if more]
 
+    def turn_at(e, k, out_):
+        """Tangent of the angle by which the road behind the end of a bridge turns away."""
+        if 0 < k < len(e["p"]) - 1:
+            ways = [e["p"][k + 1] - e["p"][k], e["p"][k - 1] - e["p"][k]]
+        else:
+            n = e["a"] if k == 0 else e["b"]
+            ways = [o["p"][1] - o["p"][0] if o["a"] == n else o["p"][-2] - o["p"][-1] for o, kind in ends[n] if kind != "rail" and o is not e]
+        c = max((float(w @ out_) / np.hypot(*w) for w in ways), default=1.0)
+        return np.sqrt(max(1 - c * c, 0)) / max(c, .4)
+
     def parts(some, bridge=False, round_ends=True):
         pieces, paved, field, discs = [], [], [], ([], [])
         for e, u, half, s, stop in some:
@@ -511,12 +521,16 @@ def build():
             long = p
             if bridge:  # reaches a little over the road behind it, so that there is no gap
                 long = p.copy()
-                if s > 0 or degree[e["a"]] > 1:
-                    long[0] += (p[0] - p[1]) / np.hypot(*(p[0] - p[1])) * .4
-                    seams.append(ribbon(np.array([p[0] + (long[0] - p[0]), p[0] - (long[0] - p[0])]), np.full(2, half[s] + WALK + .3)))
-                if stop < len(e["p"]) - 1 or degree[e["b"]] > 1:
-                    long[-1] += (p[-1] - p[-2]) / np.hypot(*(p[-1] - p[-2])) * .4
-                    seams.append(ribbon(np.array([p[-1] - (long[-1] - p[-1]), long[-1]]), np.full(2, half[stop] + WALK + .3)))
+                for k, inner, open_ in ((s, 1, s > 0 or degree[e["a"]] > 1), (stop, -1, stop < len(e["p"]) - 1 or degree[e["b"]] > 1)):
+                    if not open_:
+                        continue
+                    end = 0 if inner == 1 else -1
+                    out_ = p[end] - p[end + inner]
+                    out_ = out_ / np.hypot(*out_)
+                    # further where the road turns right there: the outer edge has a longer way to the next piece
+                    r = out_ * (.4 + min((half[k] + WALK) * turn_at(e, k, out_), 3.0))
+                    long[end] = p[end] + r
+                    seams.append(ribbon(np.array([p[end] + r, p[end] - out_ * .4]), np.full(2, half[k] + WALK + .3)))
             pieces.append(ribbon(long, half[s:stop + 1]))
             if u:
                 paved.append(ribbon(long, half[s:stop + 1] + WALK))
@@ -626,7 +640,7 @@ def build():
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
     border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, edges_)
     print("ground cut", round(time.time() - clock), "s")
-    nearly = shapely.union_all([shapely.buffer(whole, .06)] + meet)
+    nearly = shapely.union_all([shapely.buffer(whole, .06), shapely.buffer(shapely.union_all(np.concatenate(seams)), .3)] + meet)  # never across the end of a bridge
     for a, w, islands, h in decks:
         mesh(a, h, 0.0, out, 3)
         if w is not None:

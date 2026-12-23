@@ -1,4 +1,4 @@
-"""Check after step 3: follows both lanes of every road on the finished surface and lists the ledges a car would hit.
+"""Check after step 3: follows both lanes of every road on the finished surface and lists the ledges, holes and railings a car would hit.
 
 A ledge is a jump in height that the slope before and behind it does not explain. A car's body sits about 31 cm above the road.
 """
@@ -64,6 +64,26 @@ def lanes(edges):
     return tuple(np.concatenate(v) for v in zip(*out))
 
 
+def blocked(made):
+    """Railings that stand across a lane, and holes in the lanes: (x, y, what, name)."""
+    edges = [e for e in made["edges"] if e["kind"] != "rail"]
+    q, z, lane = lanes(edges)
+    ours = ~(in_pad(q[:, 0], q[:, 1], 2) | in_airport(q[:, 0], q[:, 1], 2))
+    found = []
+
+    def add(spots, what):
+        for i in spots:
+            if all(np.hypot(q[i, 0] - x, q[i, 1] - y) > 6 or w != what for x, y, w, _ in found):
+                e = edges[lane[i] // 4]
+                found.append((*q[i], what, e["name"] or e["kind"]))
+    add(np.flatnonzero(np.isnan(Surface(made["tiles"]).top(q, z)[0]) & ours), "hole")
+    rails = np.vstack([layers[7] for _, layers in made["tiles"].values() if len(layers[7])])
+    n = np.flatnonzero((lane[1:] == lane[:-1]) & ours[1:])
+    a, b = shapely.STRtree(shapely.linestrings(rails[:, :2, :2])).query(shapely.linestrings(np.stack([q[n], q[n + 1]], 1)), predicate="intersects")
+    add(n[np.unique(a[np.abs(rails[b, :2, 2].mean(1) - z[n[a]]) < 1.2])], "railing")
+    return found
+
+
 def find(made):
     """All ledges, highest first: (x, y, height, name, layer before, layer behind)."""
     edges = [e for e in made["edges"] if e["kind"] != "rail"]
@@ -91,9 +111,13 @@ def find(made):
 
 if __name__ == "__main__":
     with open(f"{DATA}/surfaces.pkl", "rb") as f_:
-        l = find(pickle.load(f_))
+        made_ = pickle.load(f_)
+    l, shut = find(made_), blocked(made_)
+    print(f"railings across a lane: {sum(r[2] == 'railing' for r in shut)}, holes: {sum(r[2] == 'hole' for r in shut)}")
+    for x, y, what_, name in shut[:60]:
+        print(f"  {what_} at {x:.1f} {y:.1f} {name}")
     for low in (.3, .15, .07, LIMIT):
         print(f"ledges over {low * 100:.0f} cm: {sum(r[2] > low for r in l)}")
     for x, y, size_, name, a_, b_ in l[:int(sys.argv[1]) if len(sys.argv) > 1 else 40]:
         print(f"  {size_ * 100:4.0f} cm at {x:.0f} {y:.0f} {name} ({a_}-{b_})")
-    sys.exit(bool(l and l[0][2] > .2))
+    sys.exit(bool(shut or l and l[0][2] > .2))
