@@ -15,7 +15,7 @@ from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA
 from terrain import PARK, TOWN
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
-VERSION = 3
+VERSION = 4
 LOWEST = -60.0  # heights are stored as centimetres above this
 KIND = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "street": 5, "link": 6, "rail": 7, "ring": 4}
 
@@ -110,6 +110,11 @@ def build():
     rec = np.zeros(len(w), dtype=[("x", "<f4"), ("y", "<f4"), ("h", "<f4"), ("leafy", "<u4")])
     rec["x"], rec["y"], rec["h"], rec["leafy"] = w.T
     raw.append(struct.pack("<i", len(w)) + rec.tobytes())
+
+    things = np.load(f"{DATA}/street.npz")["things"]
+    rec = np.zeros(len(things), dtype=[("v", "<f4", 5), ("kind", "u1"), ("variant", "u1"), ("pad", "<u2"), ("color", "<u4")])
+    rec["v"], rec["kind"], rec["variant"], rec["color"] = things[:, :5], things[:, 5], things[:, 6], things[:, 7]
+    raw.append(struct.pack("<i", len(things)) + rec.tobytes())
 
     names = [(n, x, y, r) for n, x, y, r in PLACES]
     raw.append(struct.pack("<i", len(names)))

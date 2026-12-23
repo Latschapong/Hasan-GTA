@@ -65,6 +65,24 @@ struct FIslandTree
 };
 static_assert(sizeof(FIslandTree) == 16, "Must match Tools/Map/export.py");
 
+/** What stands along the streets. The same numbers as in Tools/Map/street.py. */
+enum class EIslandThing : uint8
+{
+	Lamp, Bench, Bin, Shelter, Sign, Post, Hydrant, ParkingSpace, ParkedCar, Count
+};
+
+struct FIslandThing
+{
+	float X, Y, Z;
+	float Yaw;           // radians, counterclockwise seen from above; things look away from their back, cars along their length
+	float Pitch;         // of the road below parked cars
+	EIslandThing Kind;
+	uint8 Variant;       // which sign; 1 = a tall lamp
+	uint16 Unused;
+	uint32 Color;        // paint of a parked car, 0xRRGGBB
+};
+static_assert(sizeof(FIslandThing) == 28, "Must match Tools/Map/export.py");
+
 struct FIslandPlace
 {
 	float X, Y, Radius;
@@ -86,6 +104,7 @@ struct FIslandTile
 	int32 Surface = INDEX_NONE;
 	TArray<int32> Buildings;
 	TArray<int32> Trees;
+	TArray<int32> Things;
 };
 
 /** What grows on the ground. The same numbers as in Tools/Map/terrain.py. */
@@ -139,6 +158,7 @@ public:
 	TArray<FIslandSurface> Surfaces;
 	TArray<FIslandBuilding> Buildings;
 	TArray<FIslandTree> Trees;
+	TArray<FIslandThing> Things;
 	TArray<FIslandPlace> Places;
 
 private:

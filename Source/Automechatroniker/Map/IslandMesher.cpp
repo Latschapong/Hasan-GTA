@@ -715,6 +715,192 @@ namespace
 			AddBox(Trunks, F, Thick, Thick, -0.4, H * 0.3, Paint(0x5B4633, Tone), false);
 		}
 	}
+
+	// ---- Things along the streets ----
+
+	constexpr uint32 PoleColor = 0x8A8F92;
+
+	/** A round post, standing at (U, V) of the frame. */
+	void AddPole(FIslandBuilder& Builder, const FTurnedBox& F, double U, double V, double Low, double High, double Radius, double TopRadius, FColor Color, bool bTop = true)
+	{
+		constexpr int32 Sides = 6;
+		FVector Foot[Sides], Head[Sides];
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const double Angle = Side * UE_DOUBLE_TWO_PI / Sides;
+			Foot[Side] = F.At(U + FMath::Cos(Angle) * Radius, V + FMath::Sin(Angle) * Radius, Low);
+			Head[Side] = F.At(U + FMath::Cos(Angle) * TopRadius, V + FMath::Sin(Angle) * TopRadius, High);
+		}
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const int32 Next = (Side + 1) % Sides;
+			Builder.Quad(Foot[Side], Foot[Next], Head[Next], Head[Side], Color);
+			if (bTop && Side > 0 && Side < Sides - 1)
+			{
+				Builder.Corner(Head[0], Head[Side], Head[Next], Color);
+			}
+		}
+	}
+
+	/** A flat plate with NumCorners corners that looks to the front of the frame (or to its back). */
+	void AddPlate(FIslandBuilder& Builder, const FTurnedBox& F, double Z, double V, double Radius, int32 NumCorners, double Turn, FColor Color, bool bBack = false)
+	{
+		const auto Corner = [&](int32 Index)
+		{
+			const double Angle = Turn + Index * UE_DOUBLE_TWO_PI / NumCorners;
+			return F.At(FMath::Cos(Angle) * Radius, V, Z + FMath::Sin(Angle) * Radius);
+		};
+		for (int32 Index = 1; Index + 1 < NumCorners; ++Index)
+		{
+			Builder.Corner(Corner(0), Corner(bBack ? Index + 1 : Index), Corner(bBack ? Index : Index + 1), Color);
+		}
+	}
+
+	/** A rectangle that looks to the front of the frame. */
+	void AddPanel(FIslandBuilder& Builder, const FTurnedBox& F, double U0, double U1, double Z0, double Z1, double V, FColor Color)
+	{
+		Builder.Quad(F.At(U0, V, Z0), F.At(U1, V, Z0), F.At(U1, V, Z1), F.At(U0, V, Z1), Color);
+	}
+
+	/** One digit made of seven strokes, like on a pocket calculator. */
+	void AddDigit(FIslandBuilder& Builder, const FTurnedBox& F, int32 Digit, double U, double Z, double V, double Height, FColor Color)
+	{
+		static const uint8 Strokes[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
+		const double H = Height / 2, W = Height * 0.27, T = Height * 0.075;
+		const auto Stroke = [&](int32 Bit, double U0, double U1, double Z0, double Z1)
+		{
+			if (Strokes[Digit] & (1 << Bit))
+			{
+				AddPanel(Builder, F, U + U0, U + U1, Z + Z0, Z + Z1, V, Color);
+			}
+		};
+		Stroke(0, -W - T, W + T, H - T, H + T);
+		Stroke(1, W - T, W + T, 0.0, H);
+		Stroke(2, W - T, W + T, -H, 0.0);
+		Stroke(3, -W - T, W + T, -H - T, -H + T);
+		Stroke(4, -W - T, -W + T, -H, 0.0);
+		Stroke(5, -W - T, -W + T, 0.0, H);
+		Stroke(6, -W - T, W + T, -T, T);
+	}
+
+	void AddSign(FIslandBuilder& Builder, const FTurnedBox& F, int32 Variant)
+	{
+		const FColor White = Paint(0xF2F2EE), Red = Paint(0xC8201E), Blue = Paint(0x1C57A5), Grey = Paint(PoleColor), Black = Paint(0x1B1B1D);
+		constexpr double Front = -0.05;
+		AddPole(Builder, F, 0.0, 0.0, -0.3, Variant == 4 ? 2.75 : 2.55, 0.035, 0.035, Grey);
+		switch (Variant)
+		{
+		case 0: // give way: a triangle that stands on its tip
+			AddPlate(Builder, F, 2.3, Front, 0.52, 3, UE_DOUBLE_TWO_PI / 12, Red);
+			AddPlate(Builder, F, 2.3, Front - 0.012, 0.34, 3, UE_DOUBLE_TWO_PI / 12, White);
+			AddPlate(Builder, F, 2.3, Front + 0.012, 0.52, 3, UE_DOUBLE_TWO_PI / 12, Grey, true);
+			break;
+		case 1: // 50
+		case 2: // 80
+			AddPlate(Builder, F, 2.25, Front, 0.32, 16, 0.0, Red);
+			AddPlate(Builder, F, 2.25, Front - 0.012, 0.25, 16, 0.0, White);
+			AddPlate(Builder, F, 2.25, Front + 0.012, 0.32, 16, 0.0, Grey, true);
+			AddDigit(Builder, F, Variant == 1 ? 5 : 8, -0.095, 2.25, Front - 0.024, 0.22, Black);
+			AddDigit(Builder, F, 0, 0.095, 2.25, Front - 0.024, 0.22, Black);
+			break;
+		case 3: // crossing: a blue square with a white triangle and somebody walking
+			AddPlate(Builder, F, 2.25, Front, 0.42, 4, UE_DOUBLE_TWO_PI / 8, Blue);
+			AddPlate(Builder, F, 2.2, Front - 0.012, 0.29, 3, UE_DOUBLE_TWO_PI / 4, White);
+			AddPlate(Builder, F, 2.25, Front + 0.012, 0.42, 4, UE_DOUBLE_TWO_PI / 8, Grey, true);
+			AddPanel(Builder, F, -0.025, 0.025, 2.17, 2.3, Front - 0.024, Black);
+			Builder.Quad(F.At(-0.09, Front - 0.024, 2.07), F.At(-0.05, Front - 0.024, 2.07), F.At(0.02, Front - 0.024, 2.18), F.At(-0.02, Front - 0.024, 2.18), Black);
+			Builder.Quad(F.At(0.05, Front - 0.024, 2.07), F.At(0.09, Front - 0.024, 2.07), F.At(0.02, Front - 0.024, 2.18), F.At(-0.02, Front - 0.024, 2.18), Black);
+			AddPlate(Builder, F, 2.335, Front - 0.024, 0.03, 6, 0.0, Black);
+			break;
+		default: // bus stop: a blue and white board on both sides
+			AddBox(Builder, F, 0.3, 0.03, 2.2, 2.75, White);
+			AddPanel(Builder, F, -0.3, 0.3, 2.5, 2.751, -0.035, Blue);
+			Builder.Quad(F.At(0.3, 0.035, 2.5), F.At(-0.3, 0.035, 2.5), F.At(-0.3, 0.035, 2.751), F.At(0.3, 0.035, 2.751), Blue);
+			AddPanel(Builder, F, -0.2, 0.2, 1.1, 1.7, -0.045, White); // the timetable
+			break;
+		}
+	}
+
+	/** The simple version of a hatchback, for parked cars that are not close. Its middle is at the frame, on the road. */
+	void AddSimpleCar(FIslandBuilder& Builder, const FTurnedBox& F, uint32 PaintColor)
+	{
+		const FColor Body = Paint(PaintColor), Glass = Paint(0x1C2A33), Dark = Paint(0x1E1F21), Rim = Paint(0x8D9194);
+		constexpr double Half = 0.82;
+
+		// Side view of the body, from the back bumper round to the boot (along, up)
+		static const double Side[][2] = { { -2.0, 0.27 }, { 2.0, 0.25 }, { 2.03, 0.55 }, { 1.9, 0.72 }, { 0.98, 0.9 }, { -1.86, 0.93 }, { -2.02, 0.72 } };
+		constexpr int32 Num = UE_ARRAY_COUNT(Side);
+		for (int32 Index = 0; Index < Num; ++Index)
+		{
+			const double* A = Side[Index];
+			const double* B = Side[(Index + 1) % Num];
+			// Round the outside: the left and right side are at -V and +V
+			Builder.Quad(F.At(A[0], -Half, A[1]), F.At(A[0], Half, A[1]), F.At(B[0], Half, B[1]), F.At(B[0], -Half, B[1]), Index == 0 ? Dark : Body);
+			if (Index > 0 && Index + 1 < Num)
+			{
+				Builder.Corner(F.At(Side[0][0], -Half, Side[0][1]), F.At(A[0], -Half, A[1]), F.At(B[0], -Half, B[1]), Body);
+				Builder.Corner(F.At(Side[0][0], Half, Side[0][1]), F.At(B[0], Half, B[1]), F.At(A[0], Half, A[1]), Body);
+			}
+		}
+
+		// Windows and roof
+		const FVector Low[4] = { F.At(-1.84, -0.77, 0.92), F.At(1.0, -0.77, 0.9), F.At(1.0, 0.77, 0.9), F.At(-1.84, 0.77, 0.92) };
+		const FVector High[4] = { F.At(-1.42, -0.6, 1.4), F.At(0.24, -0.6, 1.4), F.At(0.24, 0.6, 1.4), F.At(-1.42, 0.6, 1.4) };
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			const int32 Next = (Index + 1) % 4;
+			Builder.Quad(Low[Index], Low[Next], High[Next], High[Index], Glass);
+		}
+		Builder.Quad(High[0], High[1], High[2], High[3], Body);
+		for (const double Edge : { -1.0, 1.0 })
+		{
+			// The post between the doors
+			const double Out = 0.012 * Edge;
+			const FVector A = F.At(-0.42, 0.77 * Edge + Out, 0.9), B = F.At(-0.3, 0.77 * Edge + Out, 0.9), C = F.At(-0.36, 0.6 * Edge + Out, 1.4), D = F.At(-0.48, 0.6 * Edge + Out, 1.4);
+			if (Edge < 0)
+			{
+				Builder.Quad(A, B, C, D, Body);
+			}
+			else
+			{
+				Builder.Quad(B, A, D, C, Body);
+			}
+		}
+
+		// Lamps, number plates and bumpers
+		for (const double Edge : { -1.0, 1.0 })
+		{
+			Builder.Quad(F.At(1.99, Edge * 0.6 - 0.16, 0.56), F.At(1.99, Edge * 0.6 + 0.16, 0.56), F.At(1.93, Edge * 0.6 + 0.16, 0.7), F.At(1.93, Edge * 0.6 - 0.16, 0.7), Paint(0xE9ECDE));
+			Builder.Quad(F.At(-2.035, Edge * 0.64 + 0.13, 0.6), F.At(-2.035, Edge * 0.64 - 0.13, 0.6), F.At(-2.0, Edge * 0.64 - 0.13, 0.82), F.At(-2.0, Edge * 0.64 + 0.13, 0.82), Paint(0x8E0F13));
+		}
+		Builder.Quad(F.At(2.045, -0.26, 0.38), F.At(2.045, 0.26, 0.38), F.At(2.045, 0.26, 0.49), F.At(2.045, -0.26, 0.49), Paint(0xEDEDE8));
+		Builder.Quad(F.At(-2.04, 0.26, 0.38), F.At(-2.04, -0.26, 0.38), F.At(-2.04, -0.26, 0.49), F.At(-2.04, 0.26, 0.49), Paint(0xEDEDE8));
+
+		// Wheels: round plates on the sides, down to the road
+		constexpr int32 Corners = 10;
+		for (const double Axle : { -1.24, 1.22 })
+		{
+			for (const double Edge : { -1.0, 1.0 })
+			{
+				for (int32 Ring = 0; Ring < 2; ++Ring)
+				{
+					const double Radius = Ring == 0 ? 0.32 : 0.18;
+					const double V = Edge * (Half + 0.012 + Ring * 0.012);
+					const auto Point = [&](int32 Index)
+					{
+						const double Angle = Index * UE_DOUBLE_TWO_PI / Corners;
+						return F.At(Axle + FMath::Cos(Angle) * Radius, V, 0.32 + FMath::Sin(Angle) * Radius);
+					};
+					for (int32 Index = 1; Index + 1 < Corners; ++Index)
+					{
+						Builder.Corner(Point(0), Point(Edge < 0 ? Index : Index + 1), Point(Edge < 0 ? Index + 1 : Index), Ring == 0 ? Dark : Rim);
+					}
+				}
+			}
+		}
+		AddBox(Builder, FTurnedBox{ F.At(-1.24, 0.0, 0.0), F.Side, F.Back }, 0.2, Half - 0.05, 0.02, 0.4, Dark, false); // the tyres from in front and behind
+		AddBox(Builder, FTurnedBox{ F.At(1.22, 0.0, 0.0), F.Side, F.Back }, 0.2, Half - 0.05, 0.02, 0.4, Dark, false);
+	}
 }
 
 FVector IslandMesher::ToUnreal(const FIslandData& Data, const FVector& Map)
@@ -805,5 +991,107 @@ void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out)
 		{
 			Out.Triangles.Add(Base + Index);
 		}
+	}
+}
+
+void IslandMesher::AddThing(const FIslandData& Data, const FIslandThing& Thing, FIslandMesh& Out)
+{
+	FIslandBuilder Builder(Data, Out);
+	const double C = FMath::Cos(Thing.Yaw), S = FMath::Sin(Thing.Yaw);
+	// Parked cars and the lines around them follow the slope of the road
+	const FTurnedBox F{ FVector(Thing.X, Thing.Y, Thing.Z), FVector(C * FMath::Cos(Thing.Pitch), S * FMath::Cos(Thing.Pitch), FMath::Sin(Thing.Pitch)), FVector(-S, C, 0.0) };
+	const FColor Steel = Paint(PoleColor), Dark = Paint(0x2B2D30);
+	const auto Box = [&](double U, double V, double HalfW, double HalfD, double Low, double High, FColor Color)
+	{
+		AddBox(Builder, FTurnedBox{ F.At(U, V, 0.0), F.Side, F.Back }, HalfW, HalfD, Low, High, Color);
+	};
+
+	switch (Thing.Kind)
+	{
+	case EIslandThing::Lamp:
+	{
+		const double Height = Thing.Variant ? 8.6 : 6.2, Arm = Thing.Variant ? 1.7 : 0.9;
+		AddPole(Builder, F, 0.0, 0.0, -0.4, 1.1, 0.1, 0.1, Steel);
+		AddPole(Builder, F, 0.0, 0.0, 1.1, Height, 0.07, 0.045, Steel);
+		Box(0.0, -Arm / 2, 0.03, Arm / 2, Height - 0.1, Height - 0.03, Steel);
+		Box(0.0, -Arm - 0.25, 0.13, 0.36, Height - 0.13, Height - 0.01, Paint(0x5D6265));
+		const double V0 = -Arm - 0.55, V1 = -Arm + 0.05, Z = Height - 0.135;
+		Builder.Quad(F.At(-0.1, V0, Z), F.At(-0.1, V1, Z), F.At(0.1, V1, Z), F.At(0.1, V0, Z), Paint(0xF4EFD8));
+		break;
+	}
+	case EIslandThing::Bench:
+	{
+		const FColor Wood = Paint(0x9A5B34);
+		for (const double U : { -0.7, 0.7 })
+		{
+			Box(U, 0.0, 0.03, 0.2, 0.0, 0.42, Dark);
+			Box(U, 0.2, 0.03, 0.03, 0.0, 0.85, Dark);
+		}
+		for (const double V : { -0.17, -0.02, 0.13 })
+		{
+			Box(0.0, V, 0.95, 0.06, 0.42, 0.46, Wood);
+		}
+		Box(0.0, 0.16, 0.95, 0.015, 0.56, 0.67, Wood);
+		Box(0.0, 0.16, 0.95, 0.015, 0.73, 0.84, Wood);
+		break;
+	}
+	case EIslandThing::Bin:
+		// The steel "Abfallhai"
+		AddPole(Builder, F, 0.0, 0.0, 0.0, 0.95, 0.21, 0.21, Steel, false);
+		AddPole(Builder, F, 0.0, 0.0, 0.95, 1.12, 0.21, 0.1, Steel);
+		AddPanel(Builder, F, -0.1, 0.1, 0.72, 0.88, -0.2, Dark);
+		break;
+	case EIslandThing::Shelter:
+	{
+		const FColor Glass = Paint(0x8FA9B0);
+		for (const double U : { -1.85, 1.85 })
+		{
+			Box(U, 0.52, 0.04, 0.04, 0.0, 2.35, Dark);
+			Box(U, -0.45, 0.04, 0.04, 0.0, 2.35, Dark);
+		}
+		Box(0.0, 0.52, 1.8, 0.012, 0.25, 2.15, Glass);
+		Box(-1.85, 0.05, 0.012, 0.42, 0.25, 2.15, Glass);
+		Box(0.0, 0.03, 2.0, 0.68, 2.35, 2.45, Dark);
+		Box(-0.4, 0.28, 0.95, 0.18, 0.42, 0.47, Paint(0x9A5B34));
+		Box(-0.4, 0.4, 0.03, 0.03, 0.0, 0.42, Dark);
+		// A board for posters, still empty
+		Box(1.85, 0.05, 0.06, 0.42, 0.3, 2.1, Paint(0xDCDDD8));
+		break;
+	}
+	case EIslandThing::Sign:
+		AddSign(Builder, F, Thing.Variant);
+		break;
+	case EIslandThing::Post:
+		AddPole(Builder, F, 0.0, 0.0, -0.4, 0.98, 0.06, 0.055, Paint(0xEDEDE8));
+		AddPole(Builder, F, 0.0, 0.0, 0.7, 0.86, 0.066, 0.065, Dark, false);
+		AddPanel(Builder, F, -0.03, 0.03, 0.72, 0.84, -0.068, Paint(0xF6E9B0));
+		break;
+	case EIslandThing::Hydrant:
+	{
+		const FColor Red = Paint(0xB5231F);
+		AddPole(Builder, F, 0.0, 0.0, -0.2, 0.82, 0.11, 0.1, Red, false);
+		AddPole(Builder, F, 0.0, 0.0, 0.82, 0.95, 0.13, 0.05, Red);
+		Box(0.0, 0.0, 0.19, 0.05, 0.58, 0.68, Steel);
+		break;
+	}
+	case EIslandThing::ParkingSpace:
+	{
+		// Blue zone
+		const FColor Blue = Paint(0x3E7FC4);
+		const auto Line = [&](double U0, double U1, double V0, double V1)
+		{
+			Builder.Quad(F.At(U0, V0, 0.03), F.At(U1, V0, 0.03), F.At(U1, V1, 0.03), F.At(U0, V1, 0.03), Blue);
+		};
+		Line(-3.0, 3.0, 0.94, 1.02);
+		Line(-3.0, 3.0, -1.02, -0.94);
+		Line(-3.0, -2.92, -0.94, 0.94);
+		Line(2.92, 3.0, -0.94, 0.94);
+		break;
+	}
+	case EIslandThing::ParkedCar:
+		AddSimpleCar(Builder, F, Thing.Color);
+		break;
+	default:
+		break;
 	}
 }

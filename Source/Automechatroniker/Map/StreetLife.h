@@ -1,0 +1,121 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "IslandData.h"
+#include "StreetLife.generated.h"
+
+class AHasanCar;
+class AIslandMap;
+class UBoxComponent;
+class UMaterialInterface;
+class UProceduralMeshComponent;
+
+/** A lamp or a sign that somebody drove over. It tumbles over the road and disappears after a while. */
+UCLASS()
+class AUTOMECHATRONIKER_API AFallenThing : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AFallenThing();
+
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UBoxComponent> Box;
+
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> Mesh;
+};
+
+/**
+ * What stands along the streets of the island: lamps, signs, bus stops, benches, bins, hydrants and parked cars.
+ *
+ * It is only there around the player. A car at speed knocks most things over; close to the player the simple parked cars
+ * turn into real ones that Hasan can take. Where everything stands comes from Tools/Map/street.py.
+ */
+UCLASS()
+class AUTOMECHATRONIKER_API AStreetLife : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AStreetLife();
+
+	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial);
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Tiles closer than this get their things (metres). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float ShowDistance = 260.f;
+
+	/** ... and lose them again when they are further away than this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float DropDistance = 340.f;
+
+	/** Parked cars closer than this are real ones (metres). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float RealCarDistance = 50.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	int32 MaxRealCars = 10;
+
+private:
+	/** A real car on a parking space. */
+	struct FRealCar
+	{
+		TWeakObjectPtr<AHasanCar> Car;
+		int32 Thing = INDEX_NONE;
+		FVector Place = FVector::ZeroVector;
+	};
+
+	/** A solid box that stands in for one thing near the player. */
+	struct FSolidBox
+	{
+		TWeakObjectPtr<UBoxComponent> Box;
+		int32 Thing = INDEX_NONE;
+	};
+
+	void UpdateTiles(const FVector& Viewer);
+	void FillTile(int32 Tile);
+	void DropTile(int32 Tile);
+	/** All lamps, signs ... of a tile that still stand, as one mesh. */
+	void BuildThings(int32 Tile);
+	double DistanceToTile(int32 Tile, const FVector& Viewer) const;
+	/** Calls Visit(index, thing) for everything in the tiles within Reach metres. */
+	template <class FVisit>
+	void ForThingsNear(const FVector& Viewer, double Reach, FVisit Visit) const;
+
+	void UpdateSolids(const FVector& Viewer);
+	void KnockOver(AHasanCar& Car, float DeltaSeconds);
+	void Fall(int32 Index, const FVector& Velocity);
+
+	void UpdateRealCars(const FVector& Viewer);
+	void PutCar(FRealCar& Real, int32 Index);
+	void ShowSimpleCar(int32 Index, bool bShow);
+
+	FVector WorldPlace(const FIslandThing& Thing) const;
+	FRotator WorldTurn(const FIslandThing& Thing) const;
+	UProceduralMeshComponent* MakeMesh(bool bShadow);
+
+	UPROPERTY(Transient)
+	TObjectPtr<AIslandMap> Map;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> Material;
+
+	TSharedPtr<FIslandData> Data;
+	/** Tiles that are there, with their mesh (null if nothing stands in them). */
+	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> Tiles;
+	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> SimpleCars;
+	/** Knocked over or driven away; stands there again when the player has been far away. */
+	TSet<int32> Gone;
+	TArray<FSolidBox> Solids;
+	TArray<FRealCar> RealCars;
+	/** Cars that have left their parking space. */
+	TArray<TWeakObjectPtr<AHasanCar>> LooseCars;
+	TArray<TWeakObjectPtr<AFallenThing>> Fallen;
+	float NextCarCheck = 0.f;
+};

@@ -202,6 +202,7 @@ bool FIslandData::Parse(const uint8* Bytes, int64 NumBytes)
 	}
 	Reader.ReadArray(Buildings, Reader.Count(sizeof(FIslandBuilding)));
 	Reader.ReadArray(Trees, Reader.Count(sizeof(FIslandTree)));
+	Reader.ReadArray(Things, Reader.Count(sizeof(FIslandThing)));
 
 	Places.SetNum(Reader.Count(14));
 	for (FIslandPlace& Place : Places)
@@ -257,6 +258,10 @@ void FIslandData::SortIntoTiles()
 	for (int32 Index = 0; Index < Trees.Num(); ++Index)
 	{
 		At(Trees[Index].X, Trees[Index].Y).Trees.Add(Index);
+	}
+	for (int32 Index = 0; Index < Things.Num(); ++Index)
+	{
+		At(Things[Index].X, Things[Index].Y).Things.Add(Index);
 	}
 }
 

@@ -34,6 +34,9 @@ public:
 	/** Puts the player (and the car, if they sit in one) on the road closest to a place such as "Luzern". */
 	bool TravelTo(const FString& PlaceName);
 
+	/** The solid ground of the tile at this place (map metres), once it can be touched. */
+	bool FindSolidGround(const FVector& MapPlace, double& OutHeight) const;
+
 	// ---- For the minimap and the big map ----
 	bool IsLoaded() const { return Data.IsValid(); }
 	/** Unreal position to map metres (x east, y north). */
@@ -106,8 +109,6 @@ private:
 	void FindPlaceName(const FVector& MapPlace);
 
 	FVector WorldPosition(const FVector& Map) const;
-	/** The solid ground of the tile at this place, once it can be touched. */
-	bool FindSolidGround(const FVector& MapPlace, double& OutHeight) const;
 
 	TSharedPtr<FIslandData> Data;
 	TArray<FBlock> Blocks;

@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "HasanCar.h"
 #include "IslandMaterials.h"
+#include "StreetLife.h"
 
 #include "Async/Async.h"
 #include "Components/BoxComponent.h"
@@ -78,8 +79,15 @@ void AIslandMap::BeginPlay()
 	}
 	Overview = AutoMaterials::LoadTexture(TEXT("T_MapOverview.jpg"));
 	AddSea();
-	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees"),
-		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num());
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params))
+	{
+		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)]);
+	}
+	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees, %d things along the streets"),
+		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num(), Data->Things.Num());
 }
 
 bool AIslandMap::LoadData()
@@ -101,7 +109,7 @@ bool AIslandMap::LoadData()
 		return false;
 	}
 	FMemory::Memcpy(Header, File.GetData() + 4, sizeof(Header));
-	if (Header[0] != 3 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
+	if (Header[0] != 4 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
 	{
 		UE_LOG(LogAuto, Warning, TEXT("The map file is damaged or has another version: %s"), *Path);
 		return false;

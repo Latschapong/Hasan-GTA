@@ -50,6 +50,9 @@ namespace IslandMesher
 	/** 4 x 4 tiles with fewer details, for far away. */
 	void BuildBlock(const FIslandData& Data, int32 BlockX, int32 BlockY, FIslandMeshSet& Out);
 
+	/** A lamp, a sign, a parked car ... Everything is painted by its corners, so it needs just the plain material. */
+	void AddThing(const FIslandData& Data, const FIslandThing& Thing, FIslandMesh& Out);
+
 	/** All solid layers in one, for bumping into. */
 	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out);
 
