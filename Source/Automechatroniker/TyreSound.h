@@ -3,11 +3,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Components/ActorComponent.h"
+#include "LiveSound.h"
 #include "TyreSound.generated.h"
-
-class UAudioComponent;
-class USoundWaveProcedural;
 
 /**
  * Mixes what the tyres sound like, without a break while the car slides: recordings of real tyres (Art/Sounds) that run in a circle,
@@ -29,17 +26,9 @@ struct FTyreMix
 	bool IsQuiet() const { return NowSlide < 0.004f && NowSpin < 0.004f && NowFlat < 0.004f; }
 
 private:
-	/** A recording that goes round and round, at any speed */
-	struct FLoop
-	{
-		double At = 0.0;
-		float Loud = 0.f;
-		float Next(const TArray<uint8>& Samples, float Pace, float Wanted, FRandomStream& Random);
-	};
-
 	FRandomStream Dice{ 4711 };
-	FLoop Squeal;
-	FLoop Skid;
+	FSoundLoop Squeal;
+	FSoundLoop Skid;
 	float Low = 0.f;
 	float Turn = 0.f;
 	float Flap = 0.f;
@@ -50,24 +39,18 @@ private:
 };
 
 UCLASS()
-class AUTOMECHATRONIKER_API UTyreSoundComponent : public UActorComponent
+class AUTOMECHATRONIKER_API UTyreSoundComponent : public ULiveSoundComponent
 {
 	GENERATED_BODY()
 
 public:
-	UTyreSoundComponent();
-
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
-
 	/** Every frame: how much the tyres slide sideways or locked, how much the driven ones spin, how flat the flattest is (all 0 to 1), and the speed in cm/s. */
 	void SetSlip(float Slide, float Spin, float Flat, float Speed);
 
+protected:
+	virtual bool HasSound() const override;
+	virtual void MakeSound(TArray<uint8>& Bytes, int32 NumSamples, float Volume) override;
+
 private:
 	FTyreMix Mix;
-
-	UPROPERTY(Transient)
-	TObjectPtr<USoundWaveProcedural> Wave;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UAudioComponent> Voice;
 };

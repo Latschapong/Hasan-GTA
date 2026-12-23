@@ -11,6 +11,7 @@ class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
 class UTyreSoundComponent;
+class UEngineSoundComponent;
 enum class ECarSurface : uint8;
 class USceneComponent;
 class UProceduralMeshComponent;
@@ -180,6 +181,10 @@ public:
 	/** Squealing, scrubbing and flapping tyres */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UTyreSoundComponent> TyreSound;
+
+	/** The engine, from idling to the red line */
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UEngineSoundComponent> EngineSound;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")

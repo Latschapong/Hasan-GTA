@@ -8,7 +8,7 @@ import sys
 import wave
 
 import numpy as np
-from scipy.signal import butter, sosfiltfilt
+from scipy.signal import butter, oaconvolve, sosfiltfilt
 
 RATE = 44100
 
@@ -38,7 +38,7 @@ def even(sound, seconds=0.35):
     size = int(seconds * RATE)
     window = np.hanning(size) / np.hanning(size).sum()
     padded = np.pad(sound**2, size, mode="reflect")
-    loudness = np.sqrt(np.convolve(padded, window, "same")[size:-size])
+    loudness = np.sqrt(np.maximum(oaconvolve(padded, window, "same")[size:-size], 0.0))
     return sound / np.maximum(loudness, 0.15 * loudness.max())
 
 

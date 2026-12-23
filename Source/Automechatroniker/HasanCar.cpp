@@ -8,6 +8,7 @@
 #include "Explosive.h"
 #include "GunSounds.h"
 #include "TyreSound.h"
+#include "EngineSound.h"
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
 #include "HasanCharacter.h"
@@ -132,6 +133,7 @@ AHasanCar::AHasanCar()
 
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
 	TyreSound = CreateDefaultSubobject<UTyreSoundComponent>(TEXT("TyreSound"));
+	EngineSound = CreateDefaultSubobject<UEngineSoundComponent>(TEXT("EngineSound"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
 	WheelMounts.Append(HasanCarShape::WheelMounts, 4);
@@ -618,9 +620,11 @@ void AHasanCar::SquashTyre(int32 WheelIndex)
 void AHasanCar::UpdatePhysics(float DeltaSeconds)
 {
 	UWorld* World = GetWorld();
+	const bool bEngineOn = (CanDrive() || bRollingOn) && !IsWrecked();
 	if (!World || DeltaSeconds <= 0.f || !Chassis->IsSimulatingPhysics())
 	{
 		TyreSound->SetSlip(0.f, 0.f, 0.f, 0.f);
+		EngineSound->SetEngine(bEngineOn, 0.f, 0.f);
 		return;
 	}
 
@@ -858,6 +862,15 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		}
 	}
 	TyreSound->SetSlip(Sliding, Roaring, Flattest, ForwardSpeed);
+
+	// ---- What the engine sounds like: it turns as fast as the rear wheels want in this gear ----
+	const bool bReversing = BrakeNow > 0.01f && ForwardSpeed <= 50.f && !bBurnout;
+	const float Pedal = bReversing ? BrakeNow : ThrottleNow;
+	const float WheelKmh = (FMath::Abs(ForwardSpeed) + 0.6f * FMath::Max(Wheels[2].Spin, Wheels[3].Spin)) * 0.036f; // not all of it, or it would hang at the red line
+	float Revs = WheelKmh / (ForwardSpeed < -50.f ? GearTop[0] : GearTop[Gear]);
+	// Standing nearly still the clutch slips, and with both pedals down it roars
+	Revs = FMath::Max(Revs, (bBurnout ? 0.78f + 0.04f * FMath::Sin(7.f * static_cast<float>(World->GetTimeSeconds())) : 0.26f) * Pedal);
+	EngineSound->SetEngine(bEngineOn, Revs, ShiftTime > 0.f ? 0.1f : Pedal);
 
 	NeededLift = FMath::Max(NeededLift, KeepBodyOffRoad(DeltaSeconds));
 
