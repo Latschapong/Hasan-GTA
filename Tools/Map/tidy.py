@@ -146,7 +146,7 @@ class Net:
         self.add(kind, np.vstack([m, p[k:]]), np.append(b[min(k, len(b) - 1)], b[k:]), name)
         return m
 
-    def move(self, old, new):
+    def move(self, old, new, bend=45.0):
         """Moves a junction; the roads there bend along."""
         new = np.round(np.asarray(new, float), 1)
         for i, side in list(self.spots()[old]):
@@ -157,7 +157,7 @@ class Net:
                 if p is not None and key(p[0]) == old:
                     p = p.copy()
                     far = along(p)
-                    reach = min(45.0, far[-1])
+                    reach = min(bend, far[-1])
                     p += np.clip(1 - far / reach, 0, 1)[:, None] * (new - p[0])
                     b = self.flags(i, s)
                     i = self.replace(i, s, p, b)
@@ -388,6 +388,29 @@ class Net:
                 if len(l) <= 4 or not small:
                     break
                 del self.roads[small[0]]
+
+    def off_motorway(self, close=20.0, away=36.0):
+        """No junction on top of a motorway: it moves to the side where most of its roads are."""
+        lines = [shapely.LineString(r[1]) for r in self.roads.values() if r[0] == "motorway"]
+        moved = 0
+        for at, l in list(self.spots().items()):
+            kinds = {self.roads[i][0] for i, _ in l}
+            if len(l) < 3 or at in self.gates or kinds & {"motorway", "link", "ring"}:
+                continue
+            here = shapely.Point(at)
+            line = min(lines, key=here.distance)
+            s = line.project(here)
+            if here.distance(line) > close or not 30 < s < line.length - 30:
+                continue
+            foot = np.asarray(line.interpolate(s).coords[0])
+            way = unit(np.asarray(line.interpolate(s + 5).coords[0]) - np.asarray(line.interpolate(s - 5).coords[0]))
+            left = np.array([-way[1], way[0]])
+            ends = [shapely.LineString(self.seen_from(*q)).interpolate(70).coords[0] for q in l]
+            side = 1 if sum(np.sign((np.asarray(e) - foot) @ left) for e in ends) >= 0 else -1
+            self.move(at, foot + left * side * away, 110.0)
+            moved += 1
+            print("junction moved off the motorway", at, "to", (foot + left * side * away).round())
+        return moved
 
     def bend_in(self, least=74):
         """Side roads swing round in front of the junction and meet the main road (almost) squarely, as real ones do."""
@@ -819,6 +842,7 @@ def tidy(edges, ground, water, coast, tracks, keep=None):
     net.flow()
     net.crowded()
     net.melt()
+    net.off_motorway()
     print("side roads bent in", net.bend_in(), net.bend_in())
     if keep:
         keep(net)
