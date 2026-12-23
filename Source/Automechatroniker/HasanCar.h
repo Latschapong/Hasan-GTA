@@ -296,11 +296,26 @@ public:
 
 	/** The rear tyres hold a little less than the front ones: pushed hard, the tail steps out before the nose does. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float RearGrip = 0.76f;
+	float RearGrip = 0.86f;
 
 	/** ... until it hangs out about this far (degrees). Then the rear tyres hold again. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
-	float DriftAngle = 14.f;
+	float DriftAngle = 10.f;
+
+	/** The same two after the handbrake was pulled, until the drift is over: then it may slide as far as he wants. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float RearGripInDrift = 0.76f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float DriftAngleInDrift = 14.f;
+
+	/** Without the handbrake the car catches itself when the tail hangs out further than this (degrees). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float CatchAngle = 11.f;
+
+	/** How firmly it does that. 0 = not at all. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
+	float CatchStrength = 1.f;
 
 	/** The rear wheels start to spin when the engine pushes harder than this (cm/s^2), and then only push this much. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tuning|Driving")
@@ -475,6 +490,9 @@ private:
 	void ShowSlip(int32 Wheel, const FHitResult* Road, const FVector& Across, const FVector& Slide, float DeltaSeconds);
 	/** A flat tyre is pressed flat where it stands on the road. */
 	void SquashTyre(int32 Wheel);
+
+	/** 1 = he pulled the handbrake (or crashed) and still slides, 0 = he just drives */
+	float Drifting = 0.f;
 
 	float ThrottleInput = 0.f;
 	float BrakeInput = 0.f;
