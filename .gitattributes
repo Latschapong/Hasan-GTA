@@ -37,3 +37,6 @@ Art/Textures/*.jpg -filter -diff -merge -text
 
 # The island map (made by Tools/Map): one packed file, plain Git for the same reason
 Art/Map/*.bin binary
+
+# The short sounds that the code reads: plain git, like the textures
+Art/Sounds/*.wav -filter -diff -merge -text

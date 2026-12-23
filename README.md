@@ -52,7 +52,7 @@ one on his back, one in his hand. The others stay in the trunk of his own car. U
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
 back by itself. When it is empty he wakes up at the garage, and so does his car.
 
-Shot tyres go flat: the car sags, pulls to that side and slides more.
+Shot tyres go flat: the car sags, pulls to that side and slides more. Their sounds are recordings of real tyres (sources and licences: `Art/Sounds/README.md`).
 
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).
@@ -72,7 +72,7 @@ too much blows up and burns out, and so does one that is shot too often (`AExplo
 | Radio: another song | R | D-pad up |
 
 The radio (`UCarRadioComponent`) plays the songs from the folder `Music/Hasan GTA` of the PC. Every folder in it is a station
-with that name; MP3, WAV, M4A and WMA work. New songs are found every time he gets into a car.
+with that name, folders inside it included; MP3, WAV, M4A and WMA work. New songs are found every time he gets into a car.
 The songs are not part of the project: never put them into Git.
 
 The camera has four distances (near, normal, far, very far), separate for walking and driving. The game remembers them.

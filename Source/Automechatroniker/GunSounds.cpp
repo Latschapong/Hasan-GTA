@@ -1,6 +1,10 @@
 // Grand Theft Automechatroniker
 
 #include "GunSounds.h"
+#include "Automechatroniker.h"
+
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -111,6 +115,37 @@ namespace
 	}
 }
 
+TArray<uint8> GunSounds::ReadRecording(const TCHAR* Name)
+{
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Art/Sounds"), FString(Name) + TEXT(".wav"));
+	TArray<uint8> File;
+	TArray<uint8> Samples;
+	if (!FFileHelper::LoadFileToArray(File, *Path))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("Sound not found: %s"), *Path);
+		return Samples;
+	}
+	const auto Number = [&File](int32 At) { return static_cast<int32>(File[At] | (File[At + 1] << 8) | (File[At + 2] << 16) | (File[At + 3] << 24)); };
+	// A WAV file is a row of blocks: four letters, the size, the content. The samples are in the block "data"
+	int32 At = 12;
+	while (At + 8 <= File.Num())
+	{
+		const int32 Size = Number(At + 4);
+		if (Size < 0)
+		{
+			break;
+		}
+		if (File[At] == 'd' && File[At + 1] == 'a' && File[At + 2] == 't' && File[At + 3] == 'a')
+		{
+			const int32 NumBytes = FMath::Min(Size, File.Num() - At - 8) & ~1;
+			Samples.Append(File.GetData() + At + 8, NumBytes);
+			break;
+		}
+		At += 8 + Size + (Size & 1);
+	}
+	return Samples;
+}
+
 const TArray<uint8>& GunSounds::Get(EGunSound Sound, int32 Version)
 {
 	static TArray<uint8> Ready[static_cast<int32>(EGunSound::Num)][NumVersions];
@@ -118,7 +153,14 @@ const TArray<uint8>& GunSounds::Get(EGunSound Sound, int32 Version)
 	TArray<uint8>& Bytes = Ready[static_cast<int32>(Sound)][Index];
 	if (Bytes.Num() == 0)
 	{
-		Bytes = MakeSound(Sound, Index);
+		if (Sound == EGunSound::TyreBang)
+		{
+			Bytes = ReadRecording(TEXT("TyreBurst"));
+		}
+		if (Bytes.Num() == 0)
+		{
+			Bytes = MakeSound(Sound, Index);
+		}
 	}
 	return Bytes;
 }
