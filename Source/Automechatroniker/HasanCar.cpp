@@ -697,11 +697,23 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	}
 
 	// How far the car points away from where it goes: 0 = less than 3 degrees, 1 = a real drift
-	const float SideSpeed = FMath::Abs(FVector::DotProduct(Chassis->GetPhysicsLinearVelocity(), RightDir));
-	const float TailOut = Ease((FMath::RadiansToDegrees(FMath::Atan2(SideSpeed, FMath::Max(FMath::Abs(ForwardSpeed), 100.f))) - 3.f) / DriftAngle);
+	const float SideSpeed = FVector::DotProduct(Chassis->GetPhysicsLinearVelocity(), RightDir);
+	const float TailAngle = FMath::RadiansToDegrees(FMath::Atan2(SideSpeed, FMath::Max(FMath::Abs(ForwardSpeed), 100.f)));
+	const float TailOut = Ease((FMath::Abs(TailAngle) - 3.f) / FMath::Lerp(DriftAngle, DriftAngleInDrift, Drifting));
+
+	// The handbrake starts a drift, and it is over when the car points where it goes again
+	if (bHandbrake && !bParked && FMath::Abs(ForwardSpeed) > 400.f)
+	{
+		Drifting = 1.f;
+	}
+	else if (FMath::Abs(TailAngle) < 8.f)
+	{
+		Drifting = FMath::Max(0.f, Drifting - DeltaSeconds / 0.6f);
+	}
 
 	float NeededLift = 0.f;
 	float WheelLength[4] = {};
+	int32 NumRearOnRoad = 0;
 	for (int32 WheelIndex = 0; WheelIndex < WheelMounts.Num(); ++WheelIndex)
 	{
 		const bool bFront = WheelIndex < 2;
@@ -763,6 +775,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 			ShowSlip(WheelIndex, nullptr, RightDir, FVector::ZeroVector, DeltaSeconds);
 			continue;
 		}
+		NumRearOnRoad += bFront ? 0 : 1;
 
 		// 1) Spring: push the body up, more the more it is squashed; damping stops the bouncing
 		const float Compression = SuspensionRestLength - SpringLength;
@@ -795,7 +808,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		// The rear tyres let go a little earlier than the front ones, more so when they spin. The further the tail
 		// hangs out, the better they hold again: it slides, but it does not spin round by itself
 		const float Spinning = FMath::Clamp(Wheel.Spin / 500.f, 0.f, 1.f);
-		const float Loose = RearGrip * (1.f - 0.25f * Spinning);
+		const float Loose = FMath::Lerp(RearGrip * (1.f - 0.14f * Spinning), RearGripInDrift * (1.f - 0.25f * Spinning), Drifting);
 		const float SideLimit = MaxGripForce * (!Driver || bFront || bRearLocked ? 1.f : FMath::Lerp(Loose, 1.f, TailOut)) * (bSkids ? 0.88f : 1.f);
 		const float SideForce = FMath::Clamp(-SideVelocity * Grip * MassPerWheel, -SideLimit, SideLimit);
 
@@ -845,6 +858,17 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const float Wanted01 = FMath::Clamp(FMath::Max3(Sideways, Locked, Wheel.Spin / 700.f), 0.f, 1.f) * FMath::Clamp(TyreLoad / (MassPerWheel * 400.f), 0.f, 1.f);
 		Wheel.Slip = Driver || bRollingOn ? FMath::FInterpTo(Wheel.Slip, Wanted01, DeltaSeconds, 14.f) : 0.f;
 		ShowSlip(WheelIndex, &Hit, WheelRight, WheelForward * Wheel.Spin + WheelRight * SideVelocity, DeltaSeconds);
+	}
+
+	// In a normal corner the car does not spin round: when the tail hangs out too far, it is turned back softly
+	if (Driver && NumRearOnRoad > 0 && ForwardSpeed > 500.f)
+	{
+		const float TooFar = FMath::Sign(TailAngle) * FMath::Clamp((FMath::Abs(TailAngle) - CatchAngle) / 12.f, 0.f, 1.5f);
+		const float YawRate = FVector::DotProduct(Chassis->GetPhysicsAngularVelocityInRadians(), Up);
+		// Only while it still turns further out, and not against him when it already comes back
+		const float Swing = TooFar != 0.f && YawRate * TailAngle < 0.f ? YawRate : 0.f;
+		const float TurnBack = (7.f * TooFar - 4.f * Swing * FMath::Abs(TooFar)) * CatchStrength * (1.f - Drifting) * NumRearOnRoad / 2.f;
+		Chassis->AddTorqueInRadians(Up * TurnBack, NAME_None, /*bAccelChange*/ true);
 	}
 
 	// ---- What the tyres sound like ----
@@ -1077,6 +1101,7 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		const double Skin = FMath::Lerp(2.0, 10.0, FMath::Abs(Inwards.X));
 		const FVector Point = Inwards * (-Mine.Most - Skin) + Across * Middle + FVector(0.0, 0.0, -14.0);
 
+		Drifting = 1.f; // after a crash it may turn as it likes, nothing catches it
 		const float Dent = Damage->Crash(Point, Inwards, HalfWidth, SpeedLost);
 		ACrashEffects* Effects = Dent > 0.f || Sliding > 350.0 ? ACrashEffects::Get(GetWorld()) : nullptr;
 		if (!Effects)

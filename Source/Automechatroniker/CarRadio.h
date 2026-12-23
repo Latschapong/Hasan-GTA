@@ -78,7 +78,11 @@ private:
 	/** -1 = off */
 	int32 Station = 0;
 	bool bPower = false;
-	float Loudness = 0.f;
+	/** Seconds that it may stay silent while it looks for the place in the song. Otherwise it is at full volume at once, or off at once */
+	float Seeking = 0.f;
+	float Volume = -1.f;
+	/** At once, without fading */
+	void SetVolume(float NewVolume);
 	/** Where to start as soon as the file is open (s) */
 	double WantedStart = 0.0;
 	/** Files in a row that did not work: after a few it gives up */

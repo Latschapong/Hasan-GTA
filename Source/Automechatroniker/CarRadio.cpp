@@ -16,7 +16,8 @@ namespace
 {
 	const TCHAR* const RadioFileTypes[] = { TEXT("mp3"), TEXT("wav"), TEXT("m4a"), TEXT("wma") };
 	constexpr float RadioLoudness = 0.75f;
-	constexpr float RadioFadeTime = 0.35f;
+	/** Finding the place in a running song takes a moment. After this long you hear it in any case (s) */
+	constexpr float RadioSeekTime = 1.f;
 	constexpr float RadioShowTime = 3.5f;
 }
 
@@ -135,7 +136,12 @@ void UCarRadioComponent::SetPower(bool bNewPower)
 	{
 		Leave();
 		ShowTime = 0.f;
-		return; // TickComponent turns it down and closes it
+		SetVolume(0.f);
+		if (Player)
+		{
+			Player->Close();
+		}
+		return;
 	}
 
 	if (!Player)
@@ -222,7 +228,7 @@ void UCarRadioComponent::PlayCurrent(double StartAt)
 {
 	const FStation& Now = Stations[Station];
 	WantedStart = FMath::Max(0.0, StartAt);
-	Loudness = 0.f;
+	Seeking = WantedStart > 1.0 ? RadioSeekTime : 0.f; // not a bit of its beginning first
 	// Then nobody calls HandleOpenFailed
 	bCannotOpen = !Player->OpenFile(Now.Songs[Now.Current]);
 }
@@ -299,6 +305,15 @@ void UCarRadioComponent::HandleEnd()
 	}
 }
 
+void UCarRadioComponent::SetVolume(float NewVolume)
+{
+	if (Sound && Volume != NewVolume)
+	{
+		Volume = NewVolume;
+		Sound->SetVolumeMultiplier(Volume);
+	}
+}
+
 void UCarRadioComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -313,16 +328,12 @@ void UCarRadioComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		bCannotOpen = false;
 		HandleOpenFailed(FString());
 	}
-	const float Before = Loudness;
-	Loudness = FMath::FInterpConstantTo(Loudness, bPower && Station >= 0 ? 1.f : 0.f, DeltaTime, 1.f / RadioFadeTime);
-	if (Loudness != Before || Loudness <= 0.f)
+	if (Seeking > 0.f)
 	{
-		Sound->SetVolumeMultiplier(RadioLoudness * Loudness);
+		const bool bThere = Player->IsReady() && Player->GetTime().GetTotalSeconds() > WantedStart - 1.0;
+		Seeking = bThere ? 0.f : Seeking - DeltaTime;
 	}
-	if (!bPower && Before > 0.f && Loudness <= 0.f)
-	{
-		Player->Close();
-	}
+	SetVolume(bPower && Station >= 0 && Seeking <= 0.f ? RadioLoudness : 0.f);
 }
 
 void UCarRadioComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
