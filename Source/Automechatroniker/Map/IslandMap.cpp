@@ -223,10 +223,12 @@ void AIslandMap::ForgetDetails(FBlock& Block)
 	{
 		if (Block.Near[Tile].IsValid())
 		{
+			Block.Near[Tile]->ClearAllMeshSections(); // the memory is free at once, not only at the next clean-up
 			Block.Near[Tile]->DestroyComponent();
 		}
 		if (Block.Solid[Tile].IsValid())
 		{
+			Block.Solid[Tile]->ClearAllMeshSections();
 			Block.Solid[Tile]->DestroyComponent();
 		}
 		Block.Near[Tile].Reset();

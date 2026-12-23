@@ -11,7 +11,7 @@ from scipy import ndimage
 
 import airport
 import roads
-from regions import BORDER, CELL, DATA, N
+from regions import BORDER, CELL, DATA, N, PAD
 from surfaces import polygons
 from terrain import FIELD, FOREST, GRASS, GRAVEL, PARK, ROCK, SAND, SNOW, TOWN, VINEYARD, WORKS
 
@@ -58,6 +58,11 @@ def build():
     for e in edges:
         if e["kind"] == "rail":
             draw.line(spot(e["p"]), fill=(92, 84, 84), width=int(4 * k), joint="curve")
+    # the demo street, which is no road of the island (see Tools/Blender/world.py)
+    def yard(points):
+        return dict(kind="street", p=np.array(points, float) + PAD[:2])
+    order += [yard([(21, -60), (99, -60), (99, 60), (21, 60), (21, -62)]), yard([(20.6, 60), (20.6, 100)]), yard([(20.6, -60), (20.6, -100)]), yard([(99, 0), (142, 0)])]
+    draw.polygon(spot([(PAD[0] + x, PAD[1] + y) for x, y in ((-7, 11), (14, 11), (14, 24), (-7, 24))]), fill=(214, 160, 60))
     for outline in (True, False):
         for e in order:
             wide = roads.KINDS[e["kind"]][1] + (3 if e["kind"] in ROADS else 1) + (4.5 if outline else 0)  # a little wider than real: easier to read

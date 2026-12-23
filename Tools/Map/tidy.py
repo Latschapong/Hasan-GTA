@@ -12,7 +12,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import airport
-from regions import BORDER, CELL, GATES, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
+from regions import BORDER, CELL, GATES, NO_LINKS, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
 from sources import table, shapes
 
 RANK = {"motorway": 0, "trunk": 1, "primary": 2, "link": 2.5, "secondary": 3, "tertiary": 4, "street": 5, "ring": 1.5, "rail": 2}
@@ -161,6 +161,14 @@ class Net:
                     i = self.replace(i, s, p, b)
                     if i is None:
                         break
+
+    def leave_out(self, spots):
+        """Drops the slip roads next to these points."""
+        for q in spots:
+            links = [i for i, r in self.roads.items() if r[0] == "link"]
+            i = min(links, key=lambda i: shapely.LineString(self.roads[i][1]).distance(shapely.Point(q)))
+            del self.roads[i]
+        self.melt()
 
     def clear(self, zone):
         """Removes the streets that lie in a rectangle."""
@@ -804,10 +812,12 @@ def tidy(edges, ground, water, coast, tracks):
         net.flow()
         net.square()
         net.melt()
+    net.leave_out(NO_LINKS)
     net.clear(airport.ROAD_ZONE)
     net.one_piece(scout, coast)
     net.flow()
     net.lay("primary", airport.ROAD, "Flughafenstrasse")
+    net.flow()
     real = real_roundabouts()
     rings = net.roundabouts(real, tracks)
     print("real roundabouts", len(real), "built", len(rings))

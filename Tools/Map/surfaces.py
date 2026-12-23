@@ -425,7 +425,17 @@ def build():
     for some, lowest in levels:
         pieces, paved, field, discs = parts(some, True, lowest)
         height = Heights(field)
-        decks.append((*shape(pieces, paved, joints, discs, laps(field)), height))
+        a, w, islands = shape(pieces, paved, joints, discs, laps(field))
+        if lowest:
+            start = len(decks)
+        else:  # where it meets the bridge below, only one of them has the surface, and no pavement runs across
+            mouth = shapely.union_all([shapely.buffer(shapely.Point(g.nodes[n]), 16) for e, *_ in some for n in (e["a"], e["b"])])
+            for k in range(start, len(decks)):
+                a2, w2, i2, h2 = decks[k]
+                a, both = without(a, shapely.intersection(a2, mouth)), shapely.intersection(shapely.union_all([a, a2]), mouth)
+                w = w and without(w, both)
+                decks[k] = a2, w2 and without(w2, both), i2, h2
+        decks.append((a, w, islands, height))
     pieces, paved, field, discs = parts(level_runs[False])
     height = Heights(field)
     asphalt, walk, green = shape(pieces, paved, joints, discs, laps(field))
