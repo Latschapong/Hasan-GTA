@@ -34,3 +34,6 @@
 
 # Textures made by Tools/Blender are small JPGs: plain Git, so nobody needs Git LFS to build
 Art/Textures/*.jpg -filter -diff -merge -text
+
+# The short sounds that the code reads: plain git, like the textures
+Art/Sounds/*.wav -filter -diff -merge -text

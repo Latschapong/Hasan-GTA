@@ -10,7 +10,8 @@ class UMediaPlayer;
 class UMediaSoundComponent;
 
 /**
- * The radio in the car. Every folder in "Music/Hasan GTA" of the PC is a station with that name, and the songs in it (MP3, WAV, M4A, WMA) are what it plays.
+ * The radio in the car. Every folder in "Music/Hasan GTA" of the PC is a station with that name, and the songs in it (MP3, WAV, M4A, WMA) are what it plays,
+ * also those in folders inside that folder.
  * New songs and stations are found every time he gets into a car. The songs are never part of the project.
  * It sits on Hasan, not on a car: that way the station stays the same in the next car, and a song goes on where it would be by now.
  */

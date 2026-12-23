@@ -33,8 +33,8 @@ enum class EGunSound : uint8
 };
 
 /**
- * The sounds of the guns, calculated from noise and falling tones when they are needed for the first time.
- * No recordings, nothing to import.
+ * The sounds of the guns and other short ones, calculated from noise and falling tones when they are needed for the first time.
+ * Only the tyres are recordings, see Art/Sounds/README.md.
  */
 namespace GunSounds
 {
@@ -42,4 +42,7 @@ namespace GunSounds
 
 	/** One sound as 16 bit mono samples. Every sound exists in a few versions, so that a burst does not sound like a machine. */
 	const TArray<uint8>& Get(EGunSound Sound, int32 Version);
+
+	/** The samples of a recording in Art/Sounds (WAV, 16 bit, mono, 44.1 kHz), without its header. Empty if there is no such file. */
+	TArray<uint8> ReadRecording(const TCHAR* Name);
 }

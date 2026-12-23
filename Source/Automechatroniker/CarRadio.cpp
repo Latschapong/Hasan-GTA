@@ -51,16 +51,25 @@ void UCarRadioComponent::FindStations()
 	int32 NumSongs = 0;
 	for (const FString& Name : Names)
 	{
-		const FString StationFolder = Name.IsEmpty() ? Folder : FPaths::Combine(Folder, Name);
 		TArray<FString> Songs;
 		for (const TCHAR* Type : RadioFileTypes)
 		{
+			const FString Wanted = FString(TEXT("*.")) + Type;
 			TArray<FString> OfType;
-			Files.FindFiles(OfType, *FPaths::Combine(StationFolder, FString(TEXT("*.")) + Type), /*Files*/ true, /*Directories*/ false);
-			for (const FString& File : OfType)
+			if (Name.IsEmpty())
 			{
-				Songs.Add(FPaths::Combine(StationFolder, File));
+				Files.FindFiles(OfType, *FPaths::Combine(Folder, Wanted), /*Files*/ true, /*Directories*/ false);
+				for (FString& File : OfType)
+				{
+					File = FPaths::Combine(Folder, File);
+				}
 			}
+			else
+			{
+				// Albums and other folders inside a station belong to it too, however deep they are
+				Files.FindFilesRecursive(OfType, *FPaths::Combine(Folder, Name), *Wanted, /*Files*/ true, /*Directories*/ false);
+			}
+			Songs.Append(OfType);
 		}
 		if (Songs.Num() == 0)
 		{
