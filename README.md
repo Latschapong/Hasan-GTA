@@ -52,7 +52,8 @@ one on his back, one in his hand. The others stay in the trunk of his own car. U
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
 back by itself. When it is empty he wakes up at the garage, and so does his car.
 
-Shot tyres go flat: the car sags, pulls to that side and slides more. Their sounds are recordings of real tyres (sources and licences: `Art/Sounds/README.md`).
+Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
+The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
 
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).

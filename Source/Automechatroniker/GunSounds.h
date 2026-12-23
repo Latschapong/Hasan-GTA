@@ -34,7 +34,7 @@ enum class EGunSound : uint8
 
 /**
  * The sounds of the guns and other short ones, calculated from noise and falling tones when they are needed for the first time.
- * Only the tyres are recordings, see Art/Sounds/README.md.
+ * Only the tyres and the engine are recordings, see Art/Sounds/README.md.
  */
 namespace GunSounds
 {

@@ -3,44 +3,11 @@
 #include "TyreSound.h"
 #include "GunSounds.h"
 
-#include "Components/AudioComponent.h"
-#include "Engine/World.h"
-#include "GameFramework/Pawn.h"
-#include "GameFramework/PlayerController.h"
-#include "Sound/SoundWaveProcedural.h"
-
 namespace
 {
 	constexpr float TyreLoudness = 0.42f;
 	/** Around the wheel once (cm) */
 	constexpr float WheelAround = 190.f;
-	/** This much sound is always ready, for frames that take longer (s) */
-	constexpr float TyreSoundAhead = 0.09f;
-}
-
-float FTyreMix::FLoop::Next(const TArray<uint8>& Samples, float Pace, float Wanted, FRandomStream& Random)
-{
-	const int32 Num = Samples.Num() / 2;
-	if (Num < 2)
-	{
-		return 0.f;
-	}
-	if (Loud < 0.002f && Wanted >= 0.002f)
-	{
-		At = Random.FRandRange(0.f, static_cast<float>(Num - 1)); // every slide starts somewhere else
-	}
-	Loud += (Wanted - Loud) * (Wanted > Loud ? 0.0012f : 0.0004f); // quickly there, softly gone, no clicks
-	if (Loud < 0.0005f)
-	{
-		return 0.f;
-	}
-	const auto Sample = [&Samples](int32 Index) { return static_cast<int16>(Samples[Index * 2] | (Samples[Index * 2 + 1] << 8)) / 32768.f; };
-	const int32 First = static_cast<int32>(At);
-	const float Part = static_cast<float>(At - First);
-	const float Out = FMath::Lerp(Sample(First), Sample((First + 1) % Num), Part);
-	At += Pace;
-	At -= At >= Num ? Num : 0;
-	return Out * Loud;
 }
 
 void FTyreMix::Make(TArray<uint8>& Bytes, int32 NumSamples)
@@ -82,11 +49,6 @@ void FTyreMix::Make(TArray<uint8>& Bytes, int32 NumSamples)
 	}
 }
 
-UTyreSoundComponent::UTyreSoundComponent()
-{
-	PrimaryComponentTick.bCanEverTick = true;
-}
-
 void UTyreSoundComponent::SetSlip(float Slide, float Spin, float Flat, float Speed)
 {
 	Mix.Slide = FMath::Clamp(Slide, 0.f, 1.f);
@@ -95,49 +57,13 @@ void UTyreSoundComponent::SetSlip(float Slide, float Spin, float Flat, float Spe
 	Mix.Speed = Speed;
 }
 
-void UTyreSoundComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+bool UTyreSoundComponent::HasSound() const
 {
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	return Mix.Slide > 0.02f || Mix.Spin > 0.02f || (Mix.Flat > 0.02f && FMath::Abs(Mix.Speed) > 60.f) || !Mix.IsQuiet();
+}
 
-	const bool bWanted = Mix.Slide > 0.02f || Mix.Spin > 0.02f || (Mix.Flat > 0.02f && FMath::Abs(Mix.Speed) > 60.f);
-	if (!bWanted && Mix.IsQuiet())
-	{
-		return;
-	}
-	if (!Voice)
-	{
-		Wave = NewObject<USoundWaveProcedural>(this);
-		Wave->SetSampleRate(GunSounds::SampleRate);
-		Wave->NumChannels = 1;
-		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
-		Wave->SoundGroup = SOUNDGROUP_Effects;
-		Wave->bLooping = false;
-		Wave->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-
-		Voice = NewObject<UAudioComponent>(GetOwner());
-		Voice->SetupAttachment(GetOwner()->GetRootComponent());
-		Voice->bAutoActivate = false;
-		Voice->bAllowSpatialization = false;
-		Voice->SetSound(Wave);
-		Voice->RegisterComponent();
-	}
-	if (!Voice->IsPlaying())
-	{
-		Voice->Play();
-	}
-
-	// Another car, further away: quieter
-	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
-	const APawn* Listener = Player ? Player->GetPawn() : nullptr;
-	const double Far = Listener ? (Listener->GetActorLocation() - GetOwner()->GetActorLocation()).Size() : 0.0;
-	Mix.Volume = static_cast<float>(FMath::Clamp(1.1 - Far / 6000.0, 0.0, 1.0));
-
-	const int32 Ahead = FMath::RoundToInt32(FMath::Max(TyreSoundAhead, 2.f * DeltaTime) * GunSounds::SampleRate);
-	const int32 Missing = FMath::Min(Ahead, GunSounds::SampleRate / 4) - Wave->GetAvailableAudioByteCount() / 2;
-	if (Missing > 0)
-	{
-		TArray<uint8> Bytes;
-		Mix.Make(Bytes, Missing);
-		Wave->QueueAudio(Bytes.GetData(), Bytes.Num());
-	}
+void UTyreSoundComponent::MakeSound(TArray<uint8>& Bytes, int32 NumSamples, float Volume)
+{
+	Mix.Volume = Volume;
+	Mix.Make(Bytes, NumSamples);
 }
