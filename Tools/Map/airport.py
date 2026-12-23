@@ -74,7 +74,7 @@ PARKING = (4330.0, 4390.0, 4450.0, 4570.0, 4630.0, 4690.0)
 # Buildings as in buildings.py: x, y, then (along, across, width, depth, height, style, roof, roof height, wall colour, roof colour, base)
 GLASS, LIGHT, DARK, METAL, RED = 0x6E8791, 0xDADAD4, 0x3F4348, 0xA9B0B4, 0xB3271E
 HOUSES = [
-    ("Flughafen Terminal", 4510, 6362, [(0, 0, 250, 30, 15, 5, 0, 0, GLASS, LIGHT, 0), (0, -3, 262, 42, 1.4, 7, 0, 0, LIGHT, LIGHT, 15.5), (0, 0, 70, 34, 21, 5, 0, 0, GLASS, LIGHT, 0)]),
+    ("Flughafen Terminal", 4510, 6362, [(0, 0, 250, 30, 15, 5, 0, 0, GLASS, LIGHT, 0), (0, -3, 262, 42, 1.4, 7, 0, 0, LIGHT, LIGHT, 14.9), (0, 0, 70, 34, 21, 5, 0, 0, GLASS, LIGHT, 0)]),
     ("Fingerdock", 4510, 6402, [(0, 0, 14, 52, 9, 5, 0, 0, GLASS, LIGHT, 0)]),
     ("Tower", 4715, 6360, [(0, 0, 9, 9, 40, 7, 0, 0, LIGHT, DARK, 0), (0, 0, 15, 15, 5, 5, 0, 0, GLASS, DARK, 40), (0, 0, 17, 17, .8, 7, 0, 0, DARK, DARK, 45)]),
     ("Hangar 1", 4080, 6362, [(0, 0, 64, 46, 15, 4, 1, 5, METAL, DARK, 0)]),

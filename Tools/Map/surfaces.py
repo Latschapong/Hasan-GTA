@@ -24,6 +24,22 @@ SLOPE = 1.4        # soft edge between road and grass
 PAVED = ("primary", "secondary", "tertiary", "street", "ring", "trunk")
 
 
+def meets(upper, ground, points):
+    """Height of a bridge that comes down exactly to the road on the ground where the two meet: (x, y, half width)."""
+    tree = cKDTree(points[:, :2])
+
+    def height(q):
+        z = upper(q)
+        d, i = tree.query(q, distance_upper_bound=30)
+        k = np.flatnonzero(np.isfinite(d))
+        if len(k):
+            share = np.clip(1 - (d[k] - points[i[k], 2] - 1) / 9, 0, 1)
+            step = ground(q[k]) - z[k]
+            z[k] += step * share * share * (3 - 2 * share) * np.clip((.45 - np.abs(step)) / .25, 0, 1)
+        return z
+    return height
+
+
 class Heights:
     """Height of the road surface anywhere near some roads: on the road its own, where roads meet a mix of both."""
     def __init__(self, pieces):
@@ -359,6 +375,9 @@ def build():
             level_runs[True].append((e, u, half, s, stop))
 
     seams = []
+    # points where a road goes over from the ground to a bridge
+    joins = [(*e["p"][k], half[k]) for e, _, half, s, stop in level_runs[True] for k, more in
+             ((s, s > 0 or degree[e["a"]] > 1), (stop, stop < len(e["p"]) - 1 or degree[e["b"]] > 1)) if more]
 
     def parts(some, bridge=False, round_ends=True):
         pieces, paved, field, discs = [], [], [], ([], [])
@@ -442,6 +461,11 @@ def build():
     flat = shapely.buffer(airport.asphalt(), 0)
     cut = shapely.union_all([pad, flat])
     asphalt, walk = without(asphalt, cut), without(walk, cut)
+    # where a bridge meets the ground, no pavement of one runs across the lanes of the other
+    gates = shapely.union_all([shapely.buffer(shapely.Point(x, y), 14) for x, y, _ in joins])
+    lanes = shapely.intersection(asphalt, gates)
+    walk = without(walk, shapely.intersection(shapely.union_all([d[0] for d in decks]), gates))
+    decks = [(a, w and without(w, lanes), i, meets(h, height, np.array(joins))) for a, w, i, h in decks]
 
     def field_of(q):
         return np.full(len(q), AIRPORT_Z)
@@ -467,7 +491,12 @@ def build():
             mesh(q, h, 0.16, out, 4)
         both = shapely.union_all([a] + ([w] if w is not None else []) + islands, grid_size=SNAP)
         # railings everywhere but where the bridge meets the road on the ground (or another bridge)
-        border(both, nearly, h, out, edges_ + 1, drop=0.0, wide=0.24)
+        # ... and never across the lanes of another bridge that goes on at the same height
+        near = shapely.intersection(shapely.buffer(both, .5), gates)
+        level = [(q, o[3]) for o in decks if o[0] is not a for q in polygons(shapely.intersection(o[0], near))]
+        level = [shapely.buffer(q, .06) for q, other in level
+                 if np.ptp([f(np.array(q.representative_point().coords)[:, :2])[0] for f in (h, other)]) < 1.2]
+        border(both, shapely.union_all([nearly] + level), h, out, edges_ + 1, drop=0.0, wide=0.24)
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     np.save(f"{DATA}/ground2.npy", new)
     np.save(f"{DATA}/roadcells.npy", road)
