@@ -894,7 +894,7 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 	CameraLow = FMath::FInterpConstantTo(CameraLow, bLow ? 1.f : 0.f, DeltaSeconds, bLow ? 4.5f : 3.f);
 	const float Low = FMath::SmoothStep(0.f, 1.f, CameraLow);
 	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(CameraArm, AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
-	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - 0.5f * Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom), LowRise, Low));
+	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom), LowRise, Low));
 	FollowCamera->SetFieldOfView(FMath::Lerp(FMath::Lerp(CameraView, ZoomView, CameraZoom), CameraView, Low));
 
 	if (!CameraHop.IsNearlyZero())

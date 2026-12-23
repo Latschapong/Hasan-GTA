@@ -108,7 +108,7 @@ namespace
 
 	/** Middle of each long gun, and where the left hand carries it (in the gun's own space, cm). Slots 1 to 8, the small ones are not used */
 	const FVector GunMiddles[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 2.5), FVector(12.0, 0.0, 3.0),
-		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(5.0, 0.0, 9.0) };
+		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(10.0, 0.0, 9.0) };
 	const FVector GunBalance[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 5.0), FVector(17.0, 0.0, 6.0),
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(14.0, 0.0, 13.0) };
 
@@ -390,7 +390,7 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 			// Beside him: muzzle down along his left leg
 			const FTransform& Chest = Body->GetChestMove();
 			const FQuat DownTurn = Chest.GetRotation() * FRotationMatrix::MakeFromXZ(FVector(0.12, -0.1, -1.0), FVector(1.0, 0.0, 0.12)).ToQuat();
-			const FVector DownPlace = Chest.TransformPosition(FVector(-5.0, -24.0 - Spare.Depth, 104.0)) - DownTurn.RotateVector(GunMiddles[Kind]);
+			const FVector DownPlace = Chest.TransformPosition(FVector(-13.0, -27.0 - Spare.Depth, 98.0)) - DownTurn.RotateVector(GunMiddles[Kind]);
 			Place = FMath::Lerp(Hand.GetLocation(), DownPlace, static_cast<double>(Beside));
 			Turned = FQuat::Slerp(Hand.GetRotation(), DownTurn, Beside);
 			// Rolling he hugs it, muzzle to the left: like that it turns with him and never digs into the road

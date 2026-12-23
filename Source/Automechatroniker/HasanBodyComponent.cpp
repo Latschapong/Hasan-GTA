@@ -1182,6 +1182,13 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 
 	// ---- 4) Reloading tips the gun over, every shot throws it back, and new guns come from the belt ----
 	const float Reloading = FMath::Min(1.f, GunReload);
+	if (!GunHold.bLong && Reloading > 0.f)
+	{
+		// A small gun comes up in front of his chest, where both hands and his eyes can get to it
+		const float Up = SmoothRamp(Reloading) * (1.f - SmoothRamp(GunRaised));
+		Place = FMath::Lerp(Place, ChestPlace + ChestTurn.RotateVector(FVector(40.0, 8.0, 122.0)), static_cast<double>(Up));
+		Turned = FQuat::Slerp(Turned, ChestTurn, Up);
+	}
 	Turned = Turned * Swing(GunKickUp + 14.f * Reloading) * Tip(-26.f * Reloading);
 	Place += Turned.RotateVector(FVector(-GunKickBack, 0.0, 0.0));
 	if (GunDraw > 0.f)
