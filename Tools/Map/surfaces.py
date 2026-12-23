@@ -40,6 +40,20 @@ def meets(upper, ground, points):
     return height
 
 
+def lands(upper, lower, area):
+    """Height of a bridge that starts from another bridge: exactly as high where their surfaces touch."""
+    def height(q):
+        z = upper(q)
+        d = shapely.distance(area, shapely.points(q))
+        k = np.flatnonzero(d < 9)
+        if len(k):
+            share = 1 - d[k] / 9
+            step = lower(q[k]) - z[k]
+            z[k] += np.where(np.abs(step) < 1.3, step * share * share * (3 - 2 * share), 0)
+        return z
+    return height
+
+
 class Heights:
     """Height of the road surface anywhere near some roads: on the road its own, where roads meet a mix of both."""
     def __init__(self, pieces):
@@ -316,6 +330,32 @@ def shape_ground(all_edges, urban, ground, water, level, whole, height):
     return out.astype(np.float32), road
 
 
+def clear(ground, out, joins):
+    """Last look: wherever the ground still sticks through a road or a bridge, it is taken away."""
+    tree = cKDTree(joins[:, :2])
+    for deck, layers in ((False, (0, 1, 2)), (True, (3, 4))):
+        groups = defaultdict(list)
+        for parts in out.values():
+            for k in layers:
+                for c, h, lift in parts[k]:
+                    groups[id(h)].append((c, h))
+        for l in groups.values():
+            c = np.vstack([q[0] for q in l])
+            p = np.unique(np.round(np.vstack([c.reshape(-1, 2), c.mean(1), (c[:, 0] + c[:, 1]) / 2, (c[:, 1] + c[:, 2]) / 2, (c[:, 2] + c[:, 0]) / 2]), 1), axis=0)
+            top = l[0][1](p) - .15
+            if deck:
+                top -= np.where(tree.query(p)[0] < 14, 0, .5)
+            for _ in range(2):
+                m = sample(ground, p[:, 0], p[:, 1]) > top
+                if not m.any():
+                    break
+                col, row = to_cell(p[m, 0], p[m, 1])
+                for dr in (0, 1):
+                    for dc in (0, 1):
+                        r, c_ = (np.floor(v).astype(int).clip(0, N - 2) + d for v, d in ((row, dr), (col, dc)))
+                        np.minimum.at(ground, (r, c_), (top[m] - .05).astype(ground.dtype))
+
+
 def build():
     clock = time.time()
     t = dict(np.load(f"{DATA}/terrain.npz"))
@@ -451,6 +491,9 @@ def build():
             mouth = shapely.union_all([shapely.buffer(shapely.Point(g.nodes[n]), 16) for e, *_ in some for n in (e["a"], e["b"])])
             for k in range(start, len(decks)):
                 a2, w2, i2, h2 = decks[k]
+                touch = shapely.intersection(shapely.intersection(a, mouth), a2)
+                if touch.area > 1:
+                    height = lands(height, h2, shapely.intersection(a2, mouth))
                 a, both = without(a, shapely.intersection(a2, mouth)), shapely.intersection(shapely.union_all([a, a2]), mouth)
                 w = w and without(w, both)
                 decks[k] = a2, w2 and without(w2, both), i2, h2
@@ -498,6 +541,7 @@ def build():
                  if np.ptp([f(np.array(q.representative_point().coords)[:, :2])[0] for f in (h, other)]) < 1.2]
         border(both, shapely.union_all([nearly] + level), h, out, edges_ + 1, drop=0.0, wide=0.24)
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
+    clear(new, out, np.array(joins))
     np.save(f"{DATA}/ground2.npy", new)
     np.save(f"{DATA}/roadcells.npy", road)
 

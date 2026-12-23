@@ -17,12 +17,19 @@ enum class EIslandRoad : uint8
 	Rail
 };
 
+/** What the painted lines at the ends of a road tell the drivers; added up in FIslandRoad::Ends. The same numbers as in Tools/Map/street.py. */
+enum class EIslandEnd : uint8
+{
+	GiveWayAtStart = 1, GiveWayAtEnd = 2, TracksAtStart = 4, TracksAtEnd = 8
+};
+
 struct FIslandRoad
 {
 	EIslandRoad Kind = EIslandRoad::Street;
 	bool bUrban = false;    // in town: with pavements
 	float Width = 7.f;
-	float TrimStart = 0.f;  // no lines this close to the junction
+	uint8 Ends = 0;         // what waits at the ends, see EIslandEnd
+	float TrimStart = 0.f;  // no lines this close to the junction; tracks: no gravel this close to a level crossing
 	float TrimEnd = 0.f;
 	TArray<FVector3f> Points;
 	TArray<float> Along;    // metres from the start, per point
@@ -68,7 +75,7 @@ static_assert(sizeof(FIslandTree) == 16, "Must match Tools/Map/export.py");
 /** What stands along the streets. The same numbers as in Tools/Map/street.py. */
 enum class EIslandThing : uint8
 {
-	Lamp, Bench, Bin, Shelter, Sign, Post, Hydrant, ParkingSpace, ParkedCar, Count
+	Lamp, Bench, Bin, Shelter, Sign, Post, Hydrant, ParkingSpace, ParkedCar, Barrier, Count
 };
 
 struct FIslandThing
@@ -77,11 +84,22 @@ struct FIslandThing
 	float Yaw;           // radians, counterclockwise seen from above; things look away from their back, cars along their length
 	float Pitch;         // of the road below parked cars
 	EIslandThing Kind;
-	uint8 Variant;       // which sign; 1 = a tall lamp
+	uint8 Variant;       // which sign; 1 = a tall lamp; length of a barrier in decimetres
 	uint16 Unused;
 	uint32 Color;        // paint of a parked car, 0xRRGGBB
 };
 static_assert(sizeof(FIslandThing) == 28, "Must match Tools/Map/export.py");
+
+/** A box or a round column that holds up a bridge. See Tools/Map/bridges.py. */
+struct FIslandBlock
+{
+	float X, Y;
+	float Low, High;
+	float Yaw;           // radians, counterclockwise seen from above
+	float HalfWidth, HalfDepth;
+	uint32 bRound;
+};
+static_assert(sizeof(FIslandBlock) == 32, "Must match Tools/Map/export.py");
 
 struct FIslandPlace
 {
@@ -105,6 +123,7 @@ struct FIslandTile
 	TArray<int32> Buildings;
 	TArray<int32> Trees;
 	TArray<int32> Things;
+	TArray<int32> Blocks;
 };
 
 /** What grows on the ground. The same numbers as in Tools/Map/terrain.py. */
@@ -159,6 +178,7 @@ public:
 	TArray<FIslandBuilding> Buildings;
 	TArray<FIslandTree> Trees;
 	TArray<FIslandThing> Things;
+	TArray<FIslandBlock> Blocks;
 	TArray<FIslandPlace> Places;
 
 private:

@@ -12,13 +12,14 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import airport
-from regions import BORDER, CELL, GATES, NO_LINKS, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
+import motorway
+from regions import BORDER, CELL, GATES, PAD, REGIONS, SIZE, in_pad, reserved, sample, to_cell
 from sources import table, shapes
 
 RANK = {"motorway": 0, "trunk": 1, "primary": 2, "link": 2.5, "secondary": 3, "tertiary": 4, "street": 5, "ring": 1.5, "rail": 2}
 RADIUS = {"motorway": 70, "trunk": 35, "primary": 24, "secondary": 20, "tertiary": 16, "street": 11, "link": 22, "ring": 5, "rail": 45}
 FAST = ("motorway", "link")
-APART = 26.0      # junctions on one road are at least this far apart
+APART = 32.0      # junctions on one road are at least this far apart
 RING = 12.5       # roundabout, from its middle to the middle of the lane
 
 
@@ -88,6 +89,7 @@ class Net:
     def __init__(self, edges):
         self.roads = {}
         self.count = 0
+        self.circles = []  # roundabouts that have to be
         for e in edges:
             self.add(e["kind"], e["p"], e["bridge"], e["name"])
         self.gates = {key((PAD[0] + x, PAD[1] + y)) for (x, y), _ in GATES}
@@ -162,13 +164,6 @@ class Net:
                     if i is None:
                         break
 
-    def leave_out(self, spots):
-        """Drops the slip roads next to these points."""
-        for q in spots:
-            links = [i for i, r in self.roads.items() if r[0] == "link"]
-            i = min(links, key=lambda i: shapely.LineString(self.roads[i][1]).distance(shapely.Point(q)))
-            del self.roads[i]
-        self.melt()
 
     def clear(self, zone):
         """Removes the streets that lie in a rectangle."""
@@ -250,39 +245,6 @@ class Net:
             else:
                 return
 
-    def off_the_motorway(self):
-        """Only slip roads meet the motorway. Other roads cross it or stop before it."""
-        for at in list(self.spots()):
-            l = self.spots().get(at, [])
-            fast = [q for q in l if self.roads[q[0]][0] == "motorway"]
-            slow = [q for q in l if self.roads[q[0]][0] not in FAST]
-            if not fast or not slow:
-                continue
-            if len(fast) == 1 and len(slow) == 1 and self.roads[slow[0][0]][0] in ("trunk", "primary", "secondary", "tertiary"):
-                continue  # the motorway ends here and goes on as a normal road
-            line = leave(self.seen_from(*fast[0]))
-            sides = [(cross(line, leave(self.seen_from(*q), 25)), q) for q in slow]
-            left, right = [q for c, q in sides if c > .3], [q for c, q in sides if c < -.3]
-            if left and right:  # both sides: it goes across
-                (i, s), (j, t) = left[0], right[0]
-                p, q = self.seen_from(i, 1 - s), self.seen_from(j, t)
-                f = np.concatenate([self.flags(i, 1 - s), self.flags(j, t)[1:]]).astype(bool)
-                f[max(0, len(p) - 4):len(p) + 3] = True
-                kind = min(self.roads[i][0], self.roads[j][0], key=RANK.get)
-                name = self.roads[i][3] or self.roads[j][3]
-                del self.roads[i], self.roads[j]
-                self.add(kind, np.vstack([p, q[1:]]), f, name)
-                slow = [q for q in slow if q not in (left[0], right[0])]
-            for i, s in slow:
-                if i not in self.roads:
-                    continue
-                p, f = self.seen_from(i, s), self.flags(i, s)
-                k = np.searchsorted(along(p), 28)
-                if len(p) - k < 3:
-                    del self.roads[i]
-                else:
-                    self.replace(i, s, p[k:], f[k:])
-        self.melt()
 
     def together(self, shortest=APART):
         """Junctions that are almost at the same spot become one."""
@@ -382,7 +344,7 @@ class Net:
             p[0], p[-1] = fixed[key(old[0])], fixed[key(old[-1])]
             self.replace(j, s, p, self.flags(j, s))
 
-    def square(self, sharp=52):
+    def square(self, sharp=56):
         """Side roads that leave at a needle-sharp angle are led to the main road squarely, a bit further on."""
         limit = np.cos(np.radians(sharp))
         failed = set()
@@ -415,6 +377,70 @@ class Net:
             at, i, s, j, t = best
             if not self.lead(i, s, j, t):
                 failed.add((at, i, s))
+
+    def crowded(self):
+        """At most four roads meet at a junction, if one of the small ones can go."""
+        for at in list(self.spots()):
+            while True:
+                l = self.spots().get(at, [])
+                small = sorted((along(self.roads[i][1])[-1], i) for i, _ in l if self.roads[i][0] == "street" and along(self.roads[i][1])[-1] < 260)
+                small = [i for _, i in small if not self.needed(i)]
+                if len(l) <= 4 or not small:
+                    break
+                del self.roads[small[0]]
+
+    def bend_in(self, least=74):
+        """Side roads swing round in front of the junction and meet the main road (almost) squarely, as real ones do."""
+        moved = 0
+        for at, l in self.spots().items():
+            kinds = [self.roads[i][0] for i, _ in l]
+            if len(l) < 3 or at in self.gates or "ring" in kinds or "motorway" in kinds or len({i for i, _ in l}) < len(l):
+                continue
+            ways = [leave(self.seen_from(*q), 14) for q in l]
+            angle = np.degrees([np.arctan2(w[1], w[0]) for w in ways]) % 360
+            pairs = [(RANK[kinds[a]] + RANK[kinds[b]] + 2 * float(ways[a] @ ways[b]) - 3 * (kinds[a] == kinds[b] == "link"), a, b)
+                     for a in range(len(l)) for b in range(a) if ways[a] @ ways[b] < -.5]
+            main = set(min(pairs)[1:]) if pairs else {int(np.argmin([RANK[k] for k in kinds]))}
+            goal = angle.copy()
+            for _ in range(80):  # they push each other apart, the main road does not give way
+                push = np.zeros(len(l))
+                order = np.argsort(goal % 360)
+                need = min(least, 350 / len(l))
+                for a, b in zip(order, np.roll(order, -1)):
+                    lack = need - (goal[b] - goal[a]) % 360
+                    if lack > 0:
+                        push[a] -= lack / 2
+                        push[b] += lack / 2
+                push[list(main)] = 0
+                goal += push * .6
+            for k, (i, s) in enumerate(l):
+                turn_ = (goal[k] - angle[k] + 180) % 360 - 180
+                if k in main or abs(turn_) < 6 or abs(turn_) > 80 or kinds[k] == "link":
+                    continue
+                p, f = self.seen_from(i, s), self.flags(i, s)
+                far = along(p)
+                reach = min(20 + abs(turn_) * .45, far[-1] - 12)
+                if reach < 18:
+                    continue
+                n = int(np.searchsorted(far, reach))
+                out = np.array([np.cos(np.radians(goal[k])), np.sin(np.radians(goal[k]))])
+                back = unit(p[min(n + 2, len(p) - 1)] - p[max(n - 2, 0)])
+                a, b = p[0] + out * 9, p[n]  # straight for a car's length, then a curve
+                size = np.hypot(*(b - a))
+                t = np.linspace(0, 1, 9)[:, None]
+                curve = (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * (a + out * size * .35) + 3 * t ** 2 * (1 - t) * (b - back * size * .35) + t ** 3 * b
+                new = np.vstack([p[0], p[0] + out * 4.5, curve, p[n + 1:]])
+                line = shapely.LineString(new)
+                near = [r[1] for j, r in self.roads.items() if j != i and np.abs(r[1] - p[0]).max(1).min() < 60]
+                before = shapely.LineString(p)
+                if not line.is_simple or any(shapely.get_num_geometries(shapely.intersection(line, shapely.LineString(q))) > shapely.get_num_geometries(shapely.intersection(before, shapely.LineString(q))) for q in near):
+                    continue
+                b_ = np.zeros(len(new), bool)
+                if len(p) > n + 1:
+                    b_[-(len(p) - n - 1):] = f[n + 1:]
+                self.replace(i, s, new, b_)
+                moved += 1
+        return moved
 
     def lead(self, i, s, j, t):
         side, main = self.seen_from(i, s), self.seen_from(j, t)
@@ -485,47 +511,23 @@ class Net:
             if abs(shapely.Polygon(loop).buffer(0).area) < 3600:
                 del self.roads[i]
 
-    def short_motorways(self):
-        """A few hundred metres of motorway are a main road."""
-        left = {i for i, r in self.roads.items() if r[0] == "motorway"}
-        while left:
-            group, todo = set(), [left.pop()]
-            while todo:
-                i = todo.pop()
-                group.add(i)
-                ends = {key(self.roads[i][1][0]), key(self.roads[i][1][-1])}
-                for j in list(left):
-                    if ends & {key(self.roads[j][1][0]), key(self.roads[j][1][-1])}:
-                        left.discard(j)
-                        todo.append(j)
-            if sum(along(self.roads[i][1])[-1] for i in group) < 450:
-                for i in group:
-                    self.roads[i][0] = "primary"
 
-    def end_motorway(self, i, s):
-        """The end of a motorway that runs across a normal road becomes a main road and joins it."""
-        p, f = self.seen_from(i, s), self.flags(i, s)
-        ln, far = shapely.LineString(p), along(p)
-        if far[-1] < 120:
-            return False
-        best = None
-        for j, (kind, q, _, _) in self.roads.items():
-            if j == i or kind in FAST:
-                continue
-            x = shapely.intersection(ln, shapely.LineString(q))
-            for pt in getattr(x, "geoms", [x]):
-                if pt.geom_type == "Point" and 1 < ln.project(pt) < 170 and (best is None or ln.project(pt) > best[0]):
-                    best = ln.project(pt), j, np.array([pt.x, pt.y])
-        if best is None or far[-1] - best[0] < 100:
-            return False
-        at, j, q = best
-        k = np.searchsorted(far, at + 45)
-        q = self.split(j, q)
-        m = far > at + 5
-        m[k + 1:] = False
-        self.add("primary", np.vstack([q, p[m]]), np.zeros(m.sum() + 1, bool), "Autobahnanschluss")
-        self.replace(i, s, p[k:], f[k:])
-        return True
+
+    def finish(self, finder, q):
+        """The end of a motorway goes on as a main road, up to a roundabout on the next one."""
+        i = min((i for i, r in self.roads.items() if r[0] == "motorway"), key=lambda i: min(np.hypot(*(self.roads[i][1][k] - q)) for k in (0, -1)))
+        s = 0 if np.hypot(*(self.roads[i][1][0] - q)) < np.hypot(*(self.roads[i][1][-1] - q)) else 1
+        p = self.seen_from(i, s)
+        goals = [r[1] for r in self.roads.values() if r[0] in ("primary", "secondary", "tertiary")]
+        goals = np.vstack(goals)
+        goals = goals[np.hypot(*(goals - (p[0] + 90 * unit(p[0] - p[6]))).T) < 260]
+        way, goal = finder.path(p[:1], goals, 420, finder.roads(self))
+        course = finder.cut(self, i, finder.polish(way, p[0], goal))
+        j = min((j for j, r in self.roads.items() if r[0] not in FAST), key=lambda j: shapely.LineString(self.roads[j][1]).distance(shapely.Point(course[-1])))
+        course[-1] = self.split(j, course[-1])
+        self.add("primary", course, np.zeros(len(course), bool), "Autobahnzubringer")
+        self.circles.append(course[-1])
+        print("the motorway ends at", course[-1].round(), "after", round(along(course)[-1]), "m")
 
     def stubs(self, finder, coast):
         """Dead ends: reach the next road, or go, or (streets only) stay as a quiet cul-de-sac."""
@@ -549,9 +551,6 @@ class Net:
                 size = along(p)[-1]
                 if kind == "street" and size < 45 or kind == "link" and size < 160:
                     del self.roads[i]
-                    changed += 1
-                    continue
-                if kind == "motorway" and self.end_motorway(i, s):
                     changed += 1
                     continue
                 limit = {"street": 130, "tertiary": 420, "link": 260}.get(kind, 900)
@@ -690,7 +689,7 @@ class Scout:
         for i, (kind, p, _, _) in net.roads.items():
             if i not in skip:
                 c = self.cell(p)
-                busy[c[:, 0], c[:, 1]] = 6 if kind != "motorway" else 14
+                busy[c[:, 0], c[:, 1]] = 6 if kind not in FAST else 90
         return ndimage.maximum_filter(busy, 3)
 
     def path(self, start, goals, reach, busy):
@@ -794,31 +793,36 @@ def real_roundabouts():
     return np.vstack(out)
 
 
-def tidy(edges, ground, water, coast, tracks):
+def tidy(edges, ground, water, coast, tracks, keep=None):
     net = Net(edges)
     scout = Scout(ground, water, coast)
     net.melt()
-    net.off_the_motorway()
+    ends = motorway.build(net, ground, water, coast)
+    for q in ends:  # the branch ends at a roundabout on the next main road
+        net.finish(scout, q)
     for turn_no in range(4):
         net.stubs(scout, coast)
         net.one_piece(scout, coast)
         net.melt()
-        net.together(APART if turn_no < 3 else 20)
+        net.together(APART if turn_no < 3 else 26)
         net.doubled()
         net.melt()
         net.handles()
-        net.short_motorways()
         net.melt()
         net.flow()
         net.square()
         net.melt()
-    net.leave_out(NO_LINKS)
     net.clear(airport.ROAD_ZONE)
     net.one_piece(scout, coast)
     net.flow()
     net.lay("primary", airport.ROAD, "Flughafenstrasse")
     net.flow()
-    real = real_roundabouts()
+    net.crowded()
+    net.melt()
+    print("side roads bent in", net.bend_in(), net.bend_in())
+    if keep:
+        keep(net)
+    real = np.vstack([net.circles, real_roundabouts()])
     rings = net.roundabouts(real, tracks)
     print("real roundabouts", len(real), "built", len(rings))
     return [dict(kind=k, p=p, bridge=b, name=n) for k, p, b, n in net.roads.values()], rings

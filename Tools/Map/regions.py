@@ -185,9 +185,6 @@ def weights():
     return out
 
 
-# Slip roads that pass below their motorway and have no room to climb up again
-NO_LINKS = [(4424, 5960)]
-
 
 # Roads that do not exist, because in reality the regions lie further apart: name, kind, from, to.
 # True = start at the nearest real road, False = exactly at this point.

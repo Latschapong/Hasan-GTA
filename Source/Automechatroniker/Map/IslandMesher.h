@@ -21,6 +21,7 @@ enum class EIslandLayer : uint8
 	Plain,
 	Leaves,
 	Water,
+	Pavement,
 	Count
 };
 

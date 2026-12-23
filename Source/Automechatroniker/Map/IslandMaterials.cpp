@@ -106,7 +106,7 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 	static const TCHAR* const Pictures[] = {
 		TEXT("T_MapGround.jpg"), TEXT("T_MapAsphalt.jpg"), TEXT("T_MapOldTown.jpg"), TEXT("T_MapCityBlock.jpg"), TEXT("T_MapApartments.jpg"),
 		TEXT("T_MapHouse.jpg"), TEXT("T_MapHall.jpg"), TEXT("T_MapGlass.jpg"), TEXT("T_MapGroundFloor.jpg"), TEXT("T_MapRoof.jpg"),
-		nullptr, nullptr, nullptr };
+		nullptr, nullptr, nullptr, TEXT("T_MapPavement.jpg") };
 	static_assert(UE_ARRAY_COUNT(Pictures) == static_cast<int32>(EIslandLayer::Count), "One picture (or none) for each layer");
 
 	if (Layer == EIslandLayer::Water)

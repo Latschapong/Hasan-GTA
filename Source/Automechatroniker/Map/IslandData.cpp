@@ -171,6 +171,8 @@ bool FIslandData::Parse(const uint8* Bytes, int64 NumBytes)
 	{
 		Road.Kind = static_cast<EIslandRoad>(FMath::Min<uint8>(Reader.Read<uint8>(), static_cast<uint8>(EIslandRoad::Rail)));
 		Road.bUrban = Reader.Read<uint8>() != 0;
+		Road.Ends = Reader.Read<uint8>();
+		Reader.Read<uint8>();
 		Road.Width = Reader.Read<float>();
 		Road.TrimStart = Reader.Read<float>();
 		Road.TrimEnd = Reader.Read<float>();
@@ -203,6 +205,7 @@ bool FIslandData::Parse(const uint8* Bytes, int64 NumBytes)
 	Reader.ReadArray(Buildings, Reader.Count(sizeof(FIslandBuilding)));
 	Reader.ReadArray(Trees, Reader.Count(sizeof(FIslandTree)));
 	Reader.ReadArray(Things, Reader.Count(sizeof(FIslandThing)));
+	Reader.ReadArray(Blocks, Reader.Count(sizeof(FIslandBlock)));
 
 	Places.SetNum(Reader.Count(14));
 	for (FIslandPlace& Place : Places)
@@ -262,6 +265,10 @@ void FIslandData::SortIntoTiles()
 	for (int32 Index = 0; Index < Things.Num(); ++Index)
 	{
 		At(Things[Index].X, Things[Index].Y).Things.Add(Index);
+	}
+	for (int32 Index = 0; Index < Blocks.Num(); ++Index)
+	{
+		At(Blocks[Index].X, Blocks[Index].Y).Blocks.Add(Index);
 	}
 }
 

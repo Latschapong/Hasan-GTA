@@ -253,6 +253,8 @@ class Graph:
             for e in (roads[i][1][0], roads[i][1][-1]):
                 for j in tree.query(shapely.Point(e).buffer(7)):
                     if j != i and lines[j].distance(shapely.Point(e)) < 7:
+                        if (roads[i][0] == "rail") != (roads[j][0] == "rail") and Graph.above(roads, i, j, e) is not None:
+                            continue  # tracks that end or part on a bridge
                         cuts[j].append(e)
                         cuts[i].append(e)
         for i, (kind, p, br, name) in enumerate(roads):
@@ -279,17 +281,21 @@ class Graph:
             return near.any()
         ki, kj = roads[i][0], roads[j][0]
         ends = [min(np.hypot(*(roads[k][1][e] - c)) for e in (0, -1)) for k in (i, j)]
-        if min(ends) < 8:
-            return None  # it ends here, so it joins
         bi, bj = bridge(i), bridge(j)
+        if min(ends) < 8 and not ((ki == "rail") != (kj == "rail") and bi != bj):
+            return None  # it ends here, so it joins
         if "motorway" in (ki, kj):
             if ki == kj:
                 return i
             m, o = (i, j) if ki == "motorway" else (j, i)
+            if roads[o][0] == "rail":
+                return o if bridge(o) and not bridge(m) else m
             return m if bridge(m) and not bridge(o) else o
         if ki == kj == "rail":
             return None
-        if bi != bj and (ki in ("primary", "trunk") or kj in ("primary", "trunk") or "rail" in (ki, kj)):
+        if "rail" in (ki, kj):  # see cross_rails
+            return None if bi == bj else i if bi else j
+        if bi != bj and (ki == "primary" or kj == "primary"):
             up = i if bi else j
             return up if roads[up][0] != "street" else None
         return None
@@ -745,16 +751,31 @@ def solve_heights(g, ground, water, level):
             miss = np.maximum(np.maximum(least - miss, miss - most), 0).max()
             if miss < 0.04 and moved < 0.01:
                 break
-    print("heights settled after", it + 1, "rounds, worst miss", round(float(miss), 3))
+    miss = limits @ z
+    miss = np.maximum(np.maximum(least - miss, miss - most), 0)
+    names = ["slope"] * len(ln) + ["crest"] * len(ids3) + ["above water"] * len(high) + ["bridge"] * len(pairs)
+    where = np.concatenate([a, ids3[:, 1], high, pairs[:, 0]])
+    shown = []
+    for i in np.argsort(-miss)[:400]:
+        if miss[i] > .12 and all(np.hypot(*(pts[where[i]] - q)) > 80 for q in shown):
+            shown.append(pts[where[i]])
+            print("  does not fit:", names[i], round(float(miss[i]), 2), pts[where[i]].round().astype(int))
+    print("heights settled after", it + 1, "rounds, worst miss", round(float(miss.max()), 3))
     climb = np.abs(z[b] - z[a]) / ln
     for e in g.edges:
         ids = e["ids"]
         e["z"] = z[ids].copy()
         e["deck"] = deck[ids].copy()
-        # a bridge starts where the road is high above the ground
-        high = z[ids] - want[ids] > 3.2
-        near = ndimage.binary_dilation(e["deck"] | (e["bridge"] & high), iterations=6)
-        e["deck"] |= near & high
+        # Dams carry the road up to 4 m above the ground, a bridge takes over from there.
+        # Away from water and crossings only high places get one
+        above = z[ids] - want[ids]
+        core = e["deck"] | (above > 6.5)
+        core = ndimage.binary_propagation(core, mask=core | (above > 4.0))
+        core = ndimage.binary_closing(np.pad(core, 8), iterations=5)[8:-8] | core  # no short dams between two bridges
+        e["deck"] = core & ((above > 1.5) | e["deck"])
+        for s, t in runs(e["deck"]):
+            if t - s < 3 and not wet[ids[s:t]].any() and above[s:t].max() < 5:
+                e["deck"][s:t] = False
     g.points, g.z, g.half, g.steep_at = pts, z, half, a
     return climb, ln, np.array([z[p[0]] - z[p[1]] for p in pairs])
 
@@ -797,6 +818,96 @@ def calm_rails(g, clean):
     return [dict(kind=k, p=p, bridge=b, name=n) for k, p, b, n in net.roads.values()]
 
 
+def cross_rails(rails, clean):
+    """Where a railway meets a road: a bridge at main roads, slanted ones and close to junctions; a level crossing with barriers elsewhere."""
+    # tight loops and short pieces that hang on nothing are no railway
+    rails = [r for r in rails if np.hypot(*(r["p"][0] - r["p"][-1])) > 40 or length_of(r) > 420]
+    ends = defaultdict(list)
+    for i, r in enumerate(rails):
+        for k in (0, -1):
+            ends[tuple(np.round(r["p"][k], 1))].append(i)
+    group = list(range(len(rails)))
+    for _ in range(40):
+        for l in ends.values():
+            low = min(group[i] for i in l)
+            for i in l:
+                group[i] = low
+    size = defaultdict(float)
+    for i, r in enumerate(rails):
+        size[group[i]] += length_of(r)
+    rails = [dict(r, p=r["p"].copy()) for i, r in enumerate(rails) if size[group[i]] > 420]
+    lines = [shapely.LineString(e["p"]) for e in clean]
+    tree = shapely.STRtree(lines)
+    for r in rails:  # a track that ends in or right behind a road ends in front of it
+        for side in (1, -1):
+            p = r["p"][::side]
+            if len(ends[tuple(np.round(p[0], 1))]) > 1:
+                continue
+            n = next((n for n in range(min(9, len(p) - 1), -1, -1) if tree.query(shapely.LineString(p[max(0, n - 1):n + 2]), predicate="dwithin", distance=9).size), None)
+            if n is not None and len(p) - n > 6:
+                r["p"] = p[n + 1:][::side]
+    degree = defaultdict(int)
+    for e in clean:
+        for k in (0, -1):
+            degree[tuple(np.round(e["p"][k], 1))] += 1
+    count, everything = defaultdict(int), []
+    for r in rails:
+        ln = shapely.LineString(r["p"])
+        r["bridge"] = np.zeros(len(r["p"]), bool)
+        found = []
+        for j in tree.query(ln, predicate="intersects"):
+            e = clean[j]
+            x = shapely.intersection(ln, lines[j])
+            for q in getattr(x, "geoms", [x]):
+                if q.geom_type != "Point":
+                    continue
+                s, t = ln.project(q), lines[j].project(q)
+                u = np.subtract(ln.interpolate(s + 6).coords[0], ln.interpolate(max(s - 6, 0)).coords[0])
+                v = np.subtract(lines[j].interpolate(t + 6).coords[0], lines[j].interpolate(max(t - 6, 0)).coords[0])
+                square = abs(u[0] * v[1] - u[1] * v[0]) / (np.hypot(*u) * np.hypot(*v) + 1e-9)
+                room = [t, lines[j].length - t]
+                found.append(dict(s=s, t=t, e=e, square=square, room=min(room), kind=e["kind"], q=np.array([q.x, q.y])))
+        for f in found:
+            main = f["kind"] in ("primary", "secondary")
+            f["way"] = "level"
+            if f["kind"] in ("motorway", "link"):
+                f["way"] = "road"
+            elif sum(abs(o["s"] - f["s"]) < 1 for o in found) > 1 or f["square"] < .72 or f["room"] < 17 or f["kind"] == "ring" or main:
+                f["way"] = "road" if main and f["room"] > 85 and f["square"] > .5 else "rail"
+        for _ in range(3):  # beside a high bridge the track is still up in the air
+            for f in found:
+                if f["way"] == "level" and any(o["way"] == "rail" and abs(o["s"] - f["s"]) < 130 for o in found):
+                    f["way"] = "rail"
+        everything.append((r, found))
+    # tracks side by side cross a road all in the same way
+    beside = [f for _, found in everything for f in found if f["kind"] not in ("motorway", "link")]
+    for _ in range(3):
+        for f in beside:
+            near = [o for o in beside if np.hypot(*(o["q"] - f["q"])) < 75 and (o["e"] is f["e"] or o["e"]["name"] and o["e"]["name"] == f["e"]["name"])]
+            if len({o["way"] for o in near}) > 1 or len(near) > 2:
+                road = min(min(o["t"] for o in near), min(o["room"] for o in near)) > 55 and f["kind"] != "ring"
+                for o in near:
+                    o["way"] = "road" if road else "rail"
+        for r, found in everything:
+            for f in found:
+                if f["way"] == "level" and any(o["way"] == "rail" and abs(o["s"] - f["s"]) < 130 for o in found):
+                    f["way"] = "rail"
+    for r, found in everything:
+        for f in found:
+            count[f["way"]] += 1
+            f["e"]["bridge"] = np.array(f["e"]["bridge"], bool)
+            near = np.hypot(*(f["e"]["p"] - f["q"]).T) < 13
+            mine = np.hypot(*(r["p"] - f["q"]).T) < 13
+            if f["way"] == "road" and f["kind"] not in ("motorway", "link"):
+                f["e"]["bridge"][near] = True
+            else:
+                f["e"]["bridge"][near] = False
+            if f["way"] == "rail":
+                r["bridge"][mine] = True
+    print("railways cross roads", dict(count))
+    return rails
+
+
 def build():
     clock = time.time()
     t = dict(np.load(f"{DATA}/terrain.npz"))
@@ -828,7 +939,7 @@ def build():
     clean, rings = tidy.tidy([e for e in g.edges if e["kind"] != "rail"], t["ground"], t["water"], t["coast"], [e["p"] for e in g.edges if e["kind"] == "rail"])
     print("tidied up", round(time.time() - clock))
     clean = [part for e in clean for part in untie(e)]
-    g = Graph.build([(e["kind"], e["p"], e["bridge"], e["name"]) for e in clean + calm_rails(g, clean)])
+    g = Graph.build([(e["kind"], e["p"], e["bridge"], e["name"]) for e in clean + cross_rails(calm_rails(g, clean), clean)])
     g.weld(6)
     g.rings = rings
     with open(f"{DATA}/flat.pkl", "wb") as f:  # for trying out the heights alone

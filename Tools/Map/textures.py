@@ -33,6 +33,14 @@ def asphalt():
     save("Asphalt", img - ndimage.gaussian_filter(crack.astype(float), .7) * .28)
 
 
+def pavement():
+    # fine asphalt, lighter than the road, with a joint every 3 m and a few mended places
+    y, x = np.mgrid[0:S, 0:S]
+    img = 0.93 + noise(30, .02) + noise(.7, .035) - (((x % 256) < 2) | ((y % 256) < 2)) * .16
+    img[90:150, 300:400] -= .05
+    save("Pavement", img)
+
+
 def roof():
     y, x = np.mgrid[0:S, 0:S]
     row = y // 32
@@ -79,6 +87,7 @@ def facade(name, glass, frame, win_w, win_h, plaster, balcony=False, shutters=No
 if __name__ == "__main__":
     ground()
     asphalt()
+    pavement()
     roof()
     GLASS = (.16, .21, .26)
     facade("OldTown", GLASS, .93, 44, 70, .93, shutters=(.30, .42, .36))

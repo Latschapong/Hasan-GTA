@@ -13,12 +13,56 @@ import roads
 from regions import DATA, in_airport, in_pad, sample
 
 # The same numbers as in Source/Automechatroniker/Map/IslandData.h
-LAMP, BENCH, BIN, SHELTER, SIGN, POST, HYDRANT, PARKING, CAR = range(9)
+LAMP, BENCH, BIN, SHELTER, SIGN, POST, HYDRANT, PARKING, CAR, BARRIER = range(10)
 # signs
 GIVE_WAY, LIMIT_50, LIMIT_80, ZEBRA, BUS, WALKING = range(6)
 WALK = 2.0  # width of a pavement, see surfaces.py
 MAJOR = ("primary", "secondary", "tertiary")
 CARS = (0xD9D9D6, 0xD9D9D6, 0x23252A, 0x23252A, 0x23252A, 0x7D8288, 0x7D8288, 0xA9ADB0, 0x8E1B1B, 0x1F3A63, 0x2C4F7C, 0x31513A, 0xC9B458, 0x6B4B35, 0xC25A1E)
+
+
+GIVE_WAY_START, GIVE_WAY_END, TRACKS_START, TRACKS_END = 1, 2, 4, 8
+
+
+def road_ends(edges):
+    """Per road: how far the junctions reach along it at both ends (no lines there), and who has to wait."""
+    arms = defaultdict(list)
+    for i, e in enumerate(edges):
+        for n, k in ((e["a"], 0), (e["b"], 1)):
+            p = e["p"] if k == 0 else e["p"][::-1]
+            far = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+            q = p[min(np.searchsorted(far, 9), len(p) - 1)] - p[0]
+            arms[n].append((i, k, q / (np.hypot(*q) + 1e-9)))
+    trims, waits = np.zeros((len(edges), 2)), np.zeros(len(edges), int)
+    rank = lambda i: roads.KINDS[edges[i]["kind"]][0]
+    half = lambda i: roads.KINDS[edges[i]["kind"]][1] / 2
+    for l in arms.values():
+        kinds = [edges[i]["kind"] for i, _, _ in l]
+        tracks = "rail" in kinds
+        cars = sum(k != "rail" for k in kinds)
+        for i, k, u in l:
+            kind = edges[i]["kind"]
+            crossed = [(abs(u[0] * v[1] - u[1] * v[0]), j, float(u @ v)) for j, _, v in l if j != i and (edges[j]["kind"] == "rail") != (kind == "rail")]
+            if kind == "rail":
+                trims[i, k] = max([(half(j) + 2.4) / max(s, .5) + 1 for s, j, _ in crossed], default=0)
+                continue
+            if tracks:
+                trims[i, k] = max(2.1 / max(s, .5) + half(i) * np.sqrt(max(1 - s * s, 0)) + 2.2 for s, _, _ in crossed)
+                waits[i] |= (TRACKS_START, TRACKS_END)[k]
+            if kind == "motorway":
+                if cars == 2 and "motorway" not in [edges[j]["kind"] for j, _, _ in l if j != i]:
+                    trims[i, k] = 30.0
+                continue
+            others = [(abs(u[0] * v[1] - u[1] * v[0]), j, float(u @ v)) for j, _, v in l if j != i and edges[j]["kind"] != "rail"]
+            if cars < 3:
+                continue
+            minor = kind != "ring" and ("ring" in kinds or min(rank(j) for _, j, _ in others) < rank(i))
+            through = not minor and any(d < -.8 and edges[j]["kind"] == kind for _, j, d in others)
+            side = [half(j) / max(s, .55) for s, j, d in others if d > -.8] or [half(i)]
+            trims[i, k] = max(trims[i, k], max(side) + (2.6 if through else 4.6))
+            if minor and kind != "link" or kind == "link" and not {"motorway"} & set(kinds):
+                waits[i] |= (GIVE_WAY_START, GIVE_WAY_END)[k]
+    return trims, waits
 
 
 class Surface:
@@ -76,12 +120,13 @@ def build():
     surface = Surface(made["tiles"])
     edges = [e for e in made["edges"] if e["kind"] != "rail"]
     urban = [u for e, u in zip(made["edges"], made["urban"]) if e["kind"] != "rail"]
+    trims, waits = road_ends(made["edges"])
+    m = [e["kind"] != "rail" for e in made["edges"]]
+    trims, waits = trims[m], waits[m]
     arms = defaultdict(list)
     for i, e in enumerate(edges):
         arms[e["a"]].append(i)
         arms[e["b"]].append(i)
-    widest = {n: max(roads.KINDS[edges[i]["kind"]][1] for i in l) for n, l in arms.items()}
-    rank = lambda i: roads.KINDS[edges[i]["kind"]][0]
 
     want = []  # x, y, height of the road, yaw, pitch, kind, variant, colour, where it has to stand, group
 
@@ -106,7 +151,7 @@ def build():
         half, n = roads.KINDS[kind][1] / 2, line.length
         if n < 12 or kind == "ring":
             continue
-        trim = [widest[q] / 2 + 4.6 if len(arms[q]) > 2 else 0 for q in (e["a"], e["b"])]
+        trim = trims[i]
         start, stop = trim[0] + 2, n - trim[1] - 2
         major = kind in MAJOR
         back = half + WALK - .3
@@ -159,9 +204,11 @@ def build():
                 for side in (1, -1):
                     add(line, s, side, half + .75, POST, on="grass", face=side)
         # give way where the road meets a more important one
-        for node, s, way in ((e["a"], trim[0] + .3, -1), (e["b"], n - trim[1] - .3, 1)):
+        for node, s, way, give, stop_ in ((e["a"], trim[0] + .3, -1, GIVE_WAY_START, TRACKS_START), (e["b"], n - trim[1] - .3, 1, GIVE_WAY_END, TRACKS_END)):
+            if waits[i] & stop_:
+                add(line, s, -way, half + .75, BARRIER, int(half * 9), on="walk" if town else "grass", face=-way)
             others = [j for j in arms[node] if j != i]
-            if len(arms[node]) > 2 and kind != "motorway" and n > 30 and min(map(rank, others)) < rank(i):
+            if waits[i] & give and n > 30:
                 add(line, s, -way, half + .5, SIGN, GIVE_WAY, on="walk" if town else "grass", face=-way)
             # 50 where the town begins, 80 where it ends
             if major and not town and len(arms[node]) == 2 and urban[others[0]]:
@@ -192,9 +239,9 @@ def build():
     m = w[:, 5] == CAR
     ok[m] &= spaces[w[m, 9].astype(int)]
     # nothing inside something else: important things first
-    first = np.array([3, 5, 6, 1, 2, 7, 5, 9, 9])[w[:, 5].astype(int)]
+    first = np.array([3, 5, 6, 1, 2, 7, 5, 9, 9, 0])[w[:, 5].astype(int)]
     tree = shapely.STRtree(shapely.points(w[:, :2]))
-    size = np.array([.5, 1.3, .5, 2.3, .4, .3, .4, 0, 0])[w[:, 5].astype(int)]
+    size = np.array([.5, 1.3, .5, 2.3, .4, .3, .4, 0, 0, .6])[w[:, 5].astype(int)]
     a, b = tree.query(shapely.points(w[:, :2]), predicate="dwithin", distance=3.7)
     m = (a != b) & (size[a] > 0) & (size[b] > 0) & (np.hypot(*(w[a, :2] - w[b, :2]).T) < size[a] + size[b])
     pairs = sorted(zip(first[a[m]], a[m], b[m]))
@@ -204,7 +251,7 @@ def build():
     w, height = w[ok], height[ok]
     # a parked car stands on its wheels, a lamp a little in the ground
     np.savez(f"{DATA}/street.npz", things=np.column_stack([w[:, :2], height, w[:, 3:8]]))
-    names = "lamps benches bins shelters signs posts hydrants spaces cars".split()
+    names = "lamps benches bins shelters signs posts hydrants spaces cars barriers".split()
     print("street:", {n: int((w[:, 5] == k).sum()) for k, n in enumerate(names)}, "of", {n: int((np.array(want)[:, 5] == k).sum()) for k, n in enumerate(names)})
 
 

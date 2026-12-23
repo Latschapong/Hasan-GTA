@@ -11,11 +11,12 @@ import numpy as np
 from scipy import ndimage
 
 import roads
+import street
 from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA
 from terrain import PARK, TOWN
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
-VERSION = 4
+VERSION = 5
 LOWEST = -60.0  # heights are stored as centimetres above this
 KIND = {"motorway": 0, "trunk": 1, "primary": 2, "secondary": 3, "tertiary": 4, "street": 5, "link": 6, "rail": 7, "ring": 4}
 
@@ -59,30 +60,12 @@ def build():
     raw = [struct.pack("<iffffff", N, CELL, BORDER, SEA, *PAD), squeeze(centimetres(ground)), squeeze(level), cover.astype(np.uint8).tobytes()]
 
     # roads
-    widest = np.zeros(len(g.nodes))
-    height = np.zeros(len(g.nodes))
-    for e in g.edges:
-        for n, z in ((e["a"], e["z"][0]), (e["b"], e["z"][-1])):
-            if e["kind"] != "rail":
-                widest[n] = max(widest[n], roads.KINDS[e["kind"]][1])
-    degree = np.zeros(len(g.nodes), int)
-    for e in g.edges:
-        if e["kind"] != "rail":
-            degree[e["a"]] += 1
-            degree[e["b"]] += 1
-    other_kind = np.zeros(len(g.nodes), bool)
-    for e in g.edges:
-        if e["kind"] not in ("rail", "motorway"):
-            other_kind[[e["a"], e["b"]]] = True
+    trims, waits = street.road_ends(g.edges)
     raw.append(struct.pack("<i", len(g.edges)))
-    for e, urban in zip(g.edges, made["urban"]):
-        # no lines here: how far the junction reaches along this road
-        trim = [widest[n] / 2 + 4.6 if degree[n] > 2 else 0 for n in (e["a"], e["b"])]
-        if e["kind"] == "motorway":
-            trim = [q or (30.0 if other_kind[n] else 0.0) for q, n in zip(trim, (e["a"], e["b"]))]
+    for e, urban, trim, wait in zip(g.edges, made["urban"], trims, waits):
         if e["kind"] == "ring":
             trim = [1000.0, 1000.0]
-        raw.append(struct.pack("<BBfffi", KIND[e["kind"]], int(urban), roads.KINDS[e["kind"]][1], *trim, len(e["p"])))
+        raw.append(struct.pack("<BBBBfffi", KIND[e["kind"]], int(urban), int(wait), 0, roads.KINDS[e["kind"]][1], *trim, len(e["p"])))
         raw.append(np.column_stack([e["p"], e["z"]]).astype("<f4").tobytes() + e["deck"].astype(np.uint8).tobytes() + text(e["name"]))
 
     # road surfaces per tile: corners in centimetres (x and y from the corner of the tile), triangles,
@@ -115,6 +98,11 @@ def build():
     rec = np.zeros(len(things), dtype=[("v", "<f4", 5), ("kind", "u1"), ("variant", "u1"), ("pad", "<u2"), ("color", "<u4")])
     rec["v"], rec["kind"], rec["variant"], rec["color"] = things[:, :5], things[:, 5], things[:, 6], things[:, 7]
     raw.append(struct.pack("<i", len(things)) + rec.tobytes())
+
+    blocks = np.load(f"{DATA}/blocks.npy")
+    rec = np.zeros(len(blocks), dtype=[("v", "<f4", 7), ("round", "<u4")])
+    rec["v"], rec["round"] = blocks[:, :7], blocks[:, 7] == 1
+    raw.append(struct.pack("<i", len(blocks)) + rec.tobytes())
 
     names = [(n, x, y, r) for n, x, y, r in PLACES]
     raw.append(struct.pack("<i", len(names)))

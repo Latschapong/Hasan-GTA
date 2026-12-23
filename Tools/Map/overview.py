@@ -31,7 +31,7 @@ def build():
     # the ground at 1 pixel per cell, then enlarged softly
     dy, dx = np.gradient(ndimage.gaussian_filter(ground, 1.2), CELL)
     light = np.clip(1 + (0.55 * dx - 0.55 * dy) / np.sqrt(dx ** 2 + dy ** 2 + 1), .72, 1.2)
-    base = table[t["cover"]] * light[..., None]
+    base = ndimage.gaussian_filter(table[t["cover"]], (1.6, 1.6, 0)) * light[..., None]  # soft borders between field and forest
     a, b = int((FROM + BORDER) / CELL), int(round((FROM + SIZE + BORDER) / CELL))
     base = base[::-1][N - b:N - a, a:b]
     wet = ndimage.gaussian_filter(water.astype(np.float32), .8)[::-1][N - b:N - a, a:b]

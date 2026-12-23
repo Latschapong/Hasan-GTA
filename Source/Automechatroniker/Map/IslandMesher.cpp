@@ -36,6 +36,7 @@ namespace
 
 	constexpr uint32 AsphaltColor = 0x4B4C50;
 	constexpr uint32 PavementColor = 0x96938C;
+	constexpr uint32 KerbColor = 0xBDB9B0;
 	constexpr uint32 LineColor = 0xE6E3DA;
 	constexpr uint32 ZebraColor = 0xE3B11F;
 	constexpr uint32 ConcreteColor = 0x9B978F;
@@ -282,6 +283,34 @@ namespace
 			return FVector(Step.X, Step.Y, 0.0).GetSafeNormal();
 		}
 
+		/** Straight up from the road, which leans back on a slope. */
+		FVector Normal(int32 Index) const
+		{
+			const FVector3f Step = Road.Points[FMath::Min(Index + 1, Road.Points.Num() - 1)] - Road.Points[FMath::Max(Index - 1, 0)];
+			const double Flat = FMath::Max(static_cast<double>(Step.Size2D()), 0.01);
+			return FVector(-Step.X * Step.Z / Flat, -Step.Y * Step.Z / Flat, Flat).GetSafeNormal();
+		}
+
+		/** A line painted between two lengths along the road, or a bar across it when it is short. */
+		void Paint(FIslandBuilder& Builder, int32 First, int32 Last, double From, double To, double Right, double LeftSide, FColor Color) const
+		{
+			for (int32 Index = First; Index < Last; ++Index)
+			{
+				const double A = Road.Along[Index], B = Road.Along[Index + 1];
+				const double Start = FMath::Max(A, From), Stop = FMath::Min(B, To);
+				if (Stop - Start < 0.02)
+				{
+					continue;
+				}
+				const auto At = [&](double S, double Side)
+				{
+					const double T = (S - A) / (B - A);
+					return FMath::Lerp(Point(Index) + Left(Index) * Side, Point(Index + 1) + Left(Index + 1) * Side, T) + FVector(0, 0, 0.055);
+				};
+				Builder.Quad(At(Start, Right), At(Start, LeftSide), At(Stop, LeftSide), At(Stop, Right), Color);
+			}
+		}
+
 		/** A strip between two distances from the middle (left is positive). */
 		void Strip(FIslandBuilder& Builder, int32 First, int32 Last, double Right, double LeftSide, double Lift, FColor Color) const
 		{
@@ -292,8 +321,9 @@ namespace
 				const FVector Side = Left(Index);
 				const FVector Middle = Point(Index) + FVector(0, 0, Lift);
 				const double V = Road.Along[Index] / 5.0 - Start;
-				Builder.Vertex(Middle + Side * Right, FVector::UpVector, FVector2D(Right / 5.0, V), Color);
-				Builder.Vertex(Middle + Side * LeftSide, FVector::UpVector, FVector2D(LeftSide / 5.0, V), Color);
+				const FVector Up = Normal(Index);
+				Builder.Vertex(Middle + Side * Right, Up, FVector2D(Right / 5.0, V), Color);
+				Builder.Vertex(Middle + Side * LeftSide, Up, FVector2D(LeftSide / 5.0, V), Color);
 			}
 			for (int32 Index = 0; Index < Last - First; ++Index)
 			{
@@ -325,6 +355,136 @@ namespace
 		const FIslandRoad& Road;
 	};
 
+	constexpr double DeckThickness = 0.4;  // the same as SLAB in Tools/Map/bridges.py
+
+	/** A beam below a bridge: wide at the top, a bit narrower at its underside. */
+	void AddGirder(FIslandBuilder& Builder, const FRoadLine& Line, int32 Index, double Middle, double HalfTop, double HalfBottom, double Depth)
+	{
+		const FVector P = Line.Point(Index), Q = Line.Point(Index + 1), L = Line.Left(Index), M = Line.Left(Index + 1);
+		const FVector High(0, 0, -DeckThickness), Low(0, 0, -DeckThickness - Depth);
+		const FColor Color = Paint(ConcreteColor, 0.92f);
+		Builder.Quad(P + L * (Middle - HalfBottom) + Low, Q + M * (Middle - HalfBottom) + Low, Q + M * (Middle - HalfTop) + High, P + L * (Middle - HalfTop) + High, Color);
+		Builder.Quad(Q + M * (Middle + HalfBottom) + Low, P + L * (Middle + HalfBottom) + Low, P + L * (Middle + HalfTop) + High, Q + M * (Middle + HalfTop) + High, Color);
+		Builder.Quad(P + L * (Middle + HalfBottom) + Low, Q + M * (Middle + HalfBottom) + Low, Q + M * (Middle - HalfBottom) + Low, P + L * (Middle - HalfBottom) + Low, Paint(ConcreteColor, 0.75f));
+	}
+
+	/** A railway: gravel, sleepers and rails. On a level crossing the rails lie flush between panels. */
+	void AddTracks(const FIslandData& Data, const FRoadLine& Line, const FIslandRoadPiece& Piece, FIslandMeshSet& Out)
+	{
+		const FIslandRoad& Road = Line.Road;
+		FIslandBuilder Asphalt(Data, Out[EIslandLayer::Asphalt]);
+		FIslandBuilder Plain(Data, Out[EIslandLayer::Plain]);
+		const double Half = Road.Width / 2;
+		const double Length = Road.Along.Last();
+		const FColor Gravel = Paint(BallastColor), Steel = Paint(SteelColor), Side = Paint(SteelColor, 0.7f);
+
+		for (int32 Index = Piece.First; Index < Piece.Last; ++Index)
+		{
+			// Cut where a crossing begins or ends
+			const double Cuts[4] = { Road.Along[Index], FMath::Clamp<double>(Road.TrimStart, Road.Along[Index], Road.Along[Index + 1]),
+				FMath::Clamp<double>(Length - Road.TrimEnd, Road.Along[Index], Road.Along[Index + 1]), Road.Along[Index + 1] };
+			for (int32 Cut = 0; Cut < 3; ++Cut)
+			{
+				const double From = Cuts[Cut], To = Cuts[Cut + 1];
+				if (To - From < 0.05)
+				{
+					continue;
+				}
+				const auto At = [&](double S, double Across, double Up)
+				{
+					const double T = (S - Road.Along[Index]) / (Road.Along[Index + 1] - Road.Along[Index]);
+					return FMath::Lerp(Line.Point(Index) + Line.Left(Index) * Across, Line.Point(Index + 1) + Line.Left(Index + 1) * Across, T) + FVector(0, 0, Up);
+				};
+				const auto Flat = [&](FIslandBuilder& Builder, double S0, double S1, double Right, double Left, double Up, FColor Color)
+				{
+					Builder.Quad(At(S0, Right, Up), At(S0, Left, Up), At(S1, Left, Up), At(S1, Right, Up), Color, FVector2D(Right / 5.0, S0 / 5.0), FVector2D(Left / 5.0, S1 / 5.0));
+				};
+				const auto Upright = [&](FIslandBuilder& Builder, double S0, double S1, double Across, double Low, double High, FColor Color, bool bFaceRight)
+				{
+					const FVector A = At(S0, Across, 0.0), B = At(S1, Across, 0.0), L(0, 0, Low), H(0, 0, High);
+					bFaceRight ? Builder.Quad(A + L, B + L, B + H, A + H, Color) : Builder.Quad(B + L, A + L, A + H, B + H, Color);
+				};
+
+				const double Middle = (From + To) / 2;
+				const bool bCrossing = Middle < Road.TrimStart || Middle > Length - Road.TrimEnd;
+				if (bCrossing)
+				{
+					Flat(Plain, From, To, -1.35, 1.35, 0.02, Paint(0x3C3D3F));
+					for (const double Rail : { -0.72, 0.72 })
+					{
+						Flat(Plain, From, To, Rail - 0.05, Rail + 0.05, 0.035, Paint(0x9A9B9D));
+					}
+					continue;
+				}
+				Flat(Asphalt, From, To, -Half, Half, 0.0, Gravel);
+				Upright(Asphalt, From, To, -Half, -0.6, 0.0, Gravel, true);
+				Upright(Asphalt, From, To, Half, -0.6, 0.0, Gravel, false);
+				for (double Sleeper = FMath::CeilToDouble(From / 1.25) * 1.25; Sleeper + 0.26 < To; Sleeper += 1.25)
+				{
+					Flat(Plain, Sleeper, Sleeper + 0.26, -1.25, 1.25, 0.03, Paint(0x8D8980));
+				}
+				for (const double Rail : { -0.72, 0.72 })
+				{
+					Flat(Plain, From, To, Rail - 0.05, Rail + 0.05, 0.14, Steel);
+					Upright(Plain, From, To, Rail - 0.05, 0.0, 0.14, Side, true);
+					Upright(Plain, From, To, Rail + 0.05, 0.0, 0.14, Side, false);
+				}
+				if (Road.Deck[Index] && Road.Deck[Index + 1])
+				{
+					// The bridge: a trough with low walls
+					const FColor Concrete = Paint(ConcreteColor), Shade = Paint(ConcreteColor, 0.72f);
+					const double Edge = Half + 0.35;
+					for (const bool bRight : { true, false })
+					{
+						const double Outer = bRight ? -Edge : Edge, Inner = bRight ? -Half : Half;
+						Upright(Plain, From, To, Outer, -DeckThickness, 0.55, Concrete, bRight);
+						Upright(Plain, From, To, Inner, 0.0, 0.55, Concrete, !bRight);
+						Flat(Plain, From, To, bRight ? Outer : Inner, bRight ? Inner : Outer, 0.55, Concrete);
+					}
+					const FVector Down(0, 0, -DeckThickness);
+					Plain.Quad(At(From, Edge, 0) + Down, At(To, Edge, 0) + Down, At(To, -Edge, 0) + Down, At(From, -Edge, 0) + Down, Shade);
+				}
+			}
+			if (Road.Deck[Index] && Road.Deck[Index + 1])
+			{
+				AddGirder(Plain, Line, Index, 0.0, 1.5, 1.2, 1.5);
+			}
+		}
+	}
+
+	/** Walls, beams and columns that hold up a bridge. */
+	void AddBlock(const FIslandData& Data, const FIslandBlock& Block, FIslandMesh& Out)
+	{
+		FIslandBuilder Builder(Data, Out);
+		const double C = FMath::Cos(Block.Yaw), S = FMath::Sin(Block.Yaw);
+		const FTurnedBox F{ FVector(Block.X, Block.Y, 0.0), FVector(C, S, 0.0), FVector(-S, C, 0.0) };
+		const FColor Color = Paint(ConcreteColor, 0.95f);
+		if (!Block.bRound)
+		{
+			AddBox(Builder, F, Block.HalfWidth, Block.HalfDepth, Block.Low, Block.High, Color);
+			// The underside of a beam can be seen from below
+			Builder.Quad(F.At(-Block.HalfWidth, Block.HalfDepth, Block.Low), F.At(Block.HalfWidth, Block.HalfDepth, Block.Low),
+				F.At(Block.HalfWidth, -Block.HalfDepth, Block.Low), F.At(-Block.HalfWidth, -Block.HalfDepth, Block.Low), Paint(ConcreteColor, 0.75f));
+			return;
+		}
+		constexpr int32 Sides = 12;
+		const int32 Base = Out.Vertices.Num();
+		for (int32 Side = 0; Side <= Sides; ++Side)
+		{
+			const double Angle = Side * UE_DOUBLE_TWO_PI / Sides;
+			const FVector Away(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+			const FVector Place = FVector(Block.X, Block.Y, 0.0) + Away * Block.HalfWidth;
+			Builder.Vertex(Place + FVector(0, 0, Block.Low), Away, FVector2D(0, 0), Color);
+			Builder.Vertex(Place + FVector(0, 0, Block.High), Away, FVector2D(0, 0), Color);
+		}
+		for (int32 Side = 0; Side < Sides; ++Side)
+		{
+			const int32 A = Base + Side * 2;
+			Builder.Triangle(A, A + 2, A + 3);
+			Builder.Triangle(A, A + 3, A + 1);
+		}
+	}
+
 	void AddRoad(const FIslandData& Data, const FIslandRoadPiece& Piece, FIslandMeshSet& Out)
 	{
 		const FIslandRoad& Road = Data.Roads[Piece.Road];
@@ -338,79 +498,107 @@ namespace
 
 		if (Road.Kind == EIslandRoad::Rail)
 		{
-			Line.Strip(Asphalt, First, Last, -Half, Half, 0.0, Paint(BallastColor));
-			Line.Wall(Asphalt, First, Last, -Half, -0.6, 0.0, Paint(BallastColor), true);
-			Line.Wall(Asphalt, First, Last, Half, -0.6, 0.0, Paint(BallastColor), false);
-			for (const double Side : { -0.72, 0.72 })
+			AddTracks(Data, Line, Piece, Out);
+			return;
+		}
+
+		// Lines. Main roads out of town also have one along each edge
+		const float LineStart = Road.TrimStart;
+		const float LineEnd = Length - Road.TrimEnd;
+		const FColor White = Paint(LineColor);
+		if (Road.Kind == EIslandRoad::Motorway)
+		{
+			for (const double Side : { -Half + 0.5, -0.9, 0.9, Half - 0.5 })
 			{
-				Line.Strip(Plain, First, Last, Side - 0.05, Side + 0.05, 0.12, Paint(SteelColor));
-				Line.Wall(Plain, First, Last, Side - 0.05, 0.0, 0.12, Paint(SteelColor, 0.7f), true);
-				Line.Wall(Plain, First, Last, Side + 0.05, 0.0, 0.12, Paint(SteelColor, 0.7f), false);
+				Line.Paint(Asphalt, First, Last, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
 			}
+		}
+		else if (!Road.bUrban && (Road.Kind <= EIslandRoad::Secondary || Road.Kind == EIslandRoad::Link))
+		{
+			const bool bSlip = Road.Kind == EIslandRoad::Link;
+			for (const double Side : { -Half + 0.3, Half - 0.3 })
+			{
+				Line.Paint(Asphalt, First, Last, bSlip ? FMath::Max(LineStart, 45.f) : LineStart, bSlip ? LineEnd - 1.f : LineEnd, Side - 0.06, Side + 0.06, White);
+			}
+		}
+		const int32 FirstBeat = FMath::Max(0, FMath::FloorToInt32((Road.Along[First] - LineStart) / 9.f));
+		for (int32 Beat = FirstBeat; LineStart + Beat * 9.f < FMath::Min(LineEnd, Road.Along[Last]); ++Beat)
+		{
+			const float From = LineStart + Beat * 9.f;
+			const float To = FMath::Min(From + 3.f, LineEnd);
+			if (Road.Kind == EIslandRoad::Motorway)
+			{
+				for (const double Side : { -Half / 2 - 0.2, Half / 2 + 0.2 })
+				{
+					Line.Paint(Asphalt, First, Last, From, To, Side - 0.08, Side + 0.08, White);
+				}
+			}
+			else if (Road.Kind <= EIslandRoad::Tertiary)
+			{
+				Line.Paint(Asphalt, First, Last, From, To, -0.07, 0.07, White);
+			}
+		}
+
+		// Who has to wait: a row of teeth at a more important road, a stop line at the tracks. Only across the lane that arrives there
+		const auto Has = [&Road](EIslandEnd What) { return (Road.Ends & static_cast<uint8>(What)) != 0; };
+		const auto Teeth = [&](float Tips, bool bStart)
+		{
+			for (int32 Index = First; Index < Last; ++Index)
+			{
+				if (Tips < Road.Along[Index] || Tips >= Road.Along[Index + 1])
+				{
+					continue;
+				}
+				const double T = (Tips - Road.Along[Index]) / FMath::Max(Road.Along[Index + 1] - Road.Along[Index], 0.01f);
+				const FVector Place = FMath::Lerp(Line.Point(Index), Line.Point(Index + 1), T) + FVector(0, 0, 0.055);
+				const FVector Along = (Line.Point(Index + 1) - Line.Point(Index)).GetSafeNormal() * (bStart ? 1.0 : -1.0);
+				const FVector Side = FVector(-Along.Y, Along.X, 0.0).GetSafeNormal();
+				// Those who arrive keep right: seen from the junction that is the left side
+				const int32 NumTeeth = FMath::Max(3, FMath::FloorToInt32((Half - 0.5) / 0.75));
+				for (int32 Tooth = 0; Tooth < NumTeeth; ++Tooth)
+				{
+					const FVector Foot = Place + Side * (0.35 + (Half - 0.6) / NumTeeth * (Tooth + 0.5));
+					Asphalt.Corner(Foot - Side * 0.25, Foot + Along * 0.6, Foot + Side * 0.25, White);
+				}
+			}
+		};
+		if (Has(EIslandEnd::GiveWayAtStart))
+		{
+			Teeth(FMath::Max(Road.TrimStart - 1.6f, 0.1f), true);
+		}
+		if (Has(EIslandEnd::GiveWayAtEnd))
+		{
+			Teeth(Length - FMath::Max(Road.TrimEnd - 1.6f, 0.1f), false);
+		}
+		if (Has(EIslandEnd::TracksAtStart))
+		{
+			Line.Paint(Asphalt, First, Last, Road.TrimStart - 0.5, Road.TrimStart, 0.1, Half - 0.15, White);
+		}
+		if (Has(EIslandEnd::TracksAtEnd))
+		{
+			Line.Paint(Asphalt, First, Last, Length - Road.TrimEnd, Length - Road.TrimEnd + 0.5, -Half + 0.15, -0.1, White);
 		}
 
 		for (int32 Index = First; Index < Last; ++Index)
 		{
-			const float From = Road.Along[Index];
-			const float To = Road.Along[Index + 1];
-			const bool bFree = From >= Road.TrimStart && To <= Length - Road.TrimEnd;
-			const int32 Beat = static_cast<int32>((From + To) * 0.5f / 5.f);
-
-			if (bFree && Road.Kind == EIslandRoad::Motorway)
+			if (Road.Kind == EIslandRoad::Motorway && Road.Along[Index] >= LineStart && Road.Along[Index + 1] <= LineEnd)
 			{
-				for (const double Side : { -Half + 0.5, -0.9, 0.9, Half - 0.5 })
-				{
-					Line.Strip(Asphalt, Index, Index + 1, Side - 0.1, Side + 0.1, 0.05, Paint(LineColor));
-				}
-				if (Beat % 2 == 0)
-				{
-					for (const double Side : { -Half / 2 - 0.2, Half / 2 + 0.2 })
-					{
-						Line.Strip(Asphalt, Index, Index + 1, Side - 0.08, Side + 0.08, 0.05, Paint(LineColor));
-					}
-				}
 				// Crash barrier in the middle
 				Line.Wall(Plain, Index, Index + 1, -0.12, 0.0, 0.8, Paint(0xA9ADAF), true);
 				Line.Wall(Plain, Index, Index + 1, 0.12, 0.0, 0.8, Paint(0xA9ADAF), false);
 				Line.Strip(Plain, Index, Index + 1, -0.12, 0.12, 0.8, Paint(0xB9BDBF));
 			}
-			else if (bFree && Beat % 2 == 0 && Road.Kind <= EIslandRoad::Tertiary)
-			{
-				Line.Strip(Asphalt, Index, Index + 1, -0.07, 0.07, 0.05, Paint(LineColor));
-			}
-
-			// Bridges: a pillar now and then. Below the tracks the bridge itself, too; for roads that is part of the surfaces
 			if (Road.Deck[Index] && Road.Deck[Index + 1])
 			{
-				const FVector Down(0, 0, -0.9);
-				const FVector A = Line.Point(Index) + Down, B = Line.Point(Index + 1) + Down;
-				if (Road.Kind == EIslandRoad::Rail)
+				// What carries the deck. The deck itself is part of the surfaces
+				if (Road.Kind == EIslandRoad::Motorway)
 				{
-					Line.Wall(Plain, Index, Index + 1, -Half, -0.9, 0.0, Paint(ConcreteColor), true);
-					Line.Wall(Plain, Index, Index + 1, Half, -0.9, 0.0, Paint(ConcreteColor), false);
-					const FVector LA = Line.Left(Index) * Half, LB = Line.Left(Index + 1) * Half;
-					Plain.Quad(A + LA, B + LB, B - LB, A - LA, Paint(ConcreteColor, 0.7f));
+					AddGirder(Plain, Line, Index, 0.0, Half * 0.62, Half * 0.5, 1.9);
 				}
-
-				const float Ground = Data.GroundHeight(A.X, A.Y);
-				if (Index % 5 == 2 && A.Z - Ground > 2.5)
+				else
 				{
-					const FVector Along = Line.Way(Index);
-					const FTurnedBox Frame{ FVector(A.X, A.Y, 0.0), Along, FVector(-Along.Y, Along.X, 0.0) };
-					// Not in the middle of a road below
-					bool bBlocked = false;
-					for (const FIslandRoadPiece& Other : Data.Tile(Data.TileOf(A.X), Data.TileOf(A.Y)).Roads)
-					{
-						const FIslandRoad& Below = Data.Roads[Other.Road];
-						for (int32 K = Other.First; K <= Other.Last && Other.Road != Piece.Road && !bBlocked; ++K)
-						{
-							bBlocked = (Below.Points[K] - FVector3f(A)).Size2D() < Below.Width / 2 + 3.5f;
-						}
-					}
-					if (!bBlocked)
-					{
-						AddBox(Plain, Frame, 0.45, FMath::Min(Half * 0.55, 2.6), Ground - 1.0, A.Z, Paint(ConcreteColor, 0.9f), false);
-					}
+					AddGirder(Plain, Line, Index, Half * 0.55, 0.45, 0.35, 1.4);
+					AddGirder(Plain, Line, Index, -Half * 0.55, 0.45, 0.35, 1.4);
 				}
 			}
 		}
@@ -470,11 +658,24 @@ namespace
 			const bool bDeck = Layer == FIslandSurface::DeckAsphalt || Layer == FIslandSurface::DeckPavement;
 			const FColor Color = bGreen ? Paint(0x6E9147) : Layer == FIslandSurface::Lines ? Paint(LineColor) : Paint(bRaised ? PavementColor : AsphaltColor, bRaised ? 1.f : 1.06f);
 
-			FIslandBuilder Top(Data, Out[bGreen ? EIslandLayer::Ground : EIslandLayer::Asphalt]);
-			const int32 Base = Top.Mesh.Vertices.Num();
-			for (const FVector3f& Corner : Corners)
+			// The light has to follow the slope: every corner looks where the triangles around it look on average
+			TArray<FVector> Normals;
+			Normals.Init(FVector(0, 0, 1.0e-6), Corners.Num());
+			for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
 			{
-				Top.Vertex(FVector(Corner), FVector::UpVector, GroundUV(FVector(Corner), Middle), Color);
+				const FVector A(Corners[Triangles[Index]]), B(Corners[Triangles[Index + 1]]), C(Corners[Triangles[Index + 2]]);
+				const FVector Up = FVector::CrossProduct(B - A, C - A);
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					Normals[Triangles[Index + Corner]] += Up;
+				}
+			}
+
+			FIslandBuilder Top(Data, Out[bGreen ? EIslandLayer::Ground : bRaised ? EIslandLayer::Pavement : EIslandLayer::Asphalt]);
+			const int32 Base = Top.Mesh.Vertices.Num();
+			for (int32 Index = 0; Index < Corners.Num(); ++Index)
+			{
+				Top.Vertex(FVector(Corners[Index]), Normals[Index].GetSafeNormal(), GroundUV(FVector(Corners[Index]), Middle), Color);
 			}
 			for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
 			{
@@ -485,7 +686,7 @@ namespace
 				const int32 Below = Plain.Mesh.Vertices.Num();
 				for (const FVector3f& Corner : Corners)
 				{
-					Plain.Vertex(FVector(Corner) - FVector(0, 0, 0.9), FVector(0, 0, -1), FVector2D(0, 0), Paint(ConcreteColor, 0.7f));
+					Plain.Vertex(FVector(Corner) - FVector(0, 0, DeckThickness + (bRaised ? 0.1 : 0.0)), FVector(0, 0, -1), FVector2D(0, 0), Paint(ConcreteColor, 0.7f));
 				}
 				for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
 				{
@@ -511,8 +712,12 @@ namespace
 					const FVector3f& B = Corners[Edge & 0xFFFF];
 					if (Algo::BinarySearch(Sorted, (Edge << 16) | (Edge >> 16)) == INDEX_NONE && !OnTileEdge(A, B))
 					{
-						const FVector Low(0, 0, -0.3);
-						Plain.Quad(FVector(A) + Low, FVector(B) + Low, FVector(B), FVector(A), Paint(PavementColor, 1.1f));
+						// A granite kerb stone: its face and a light edge on top
+						const FVector Low(0, 0, -0.3), High(0, 0, 0.012);
+						const FVector From(A), To(B);
+						const FVector Inside = FVector(From.Y - To.Y, To.X - From.X, 0.0).GetSafeNormal() * 0.16;
+						Plain.Quad(From + Low, To + Low, To + High, From + High, Paint(KerbColor, 0.9f));
+						Plain.Quad(From + High, To + High, To + High + Inside, From + High + Inside, Paint(KerbColor));
 					}
 				}
 			}
@@ -537,12 +742,30 @@ namespace
 
 		for (int32 Index = 0; Index + 3 < Surface.Railings.Num(); Index += 4)
 		{
+			// A low wall of concrete with a steel rail on top
 			const FVector A(Surface.Railings[Index]), B(Surface.Railings[Index + 1]), OuterB(Surface.Railings[Index + 2]), OuterA(Surface.Railings[Index + 3]);
-			const FVector Up(0, 0, 0.95), Down(0, 0, -0.9);
-			const FColor Color = Paint(ConcreteColor);
+			const FVector Up(0, 0, 0.5), Down(0, 0, -DeckThickness - 0.12);
+			const FColor Color = Paint(ConcreteColor, 1.05f), Steel = Paint(0x7F878B);
 			Plain.Quad(B, A, A + Up, B + Up, Color);
 			Plain.Quad(OuterA + Down, OuterB + Down, OuterB + Up, OuterA + Up, Color);
 			Plain.Quad(OuterA + Up, OuterB + Up, B + Up, A + Up, Color);
+			Plain.Quad(B + Down, A + Down, OuterA + Down, OuterB + Down, Paint(ConcreteColor, 0.7f));
+
+			const FVector InA = FMath::Lerp(A, OuterA, 0.3), InB = FMath::Lerp(B, OuterB, 0.3), OutA = FMath::Lerp(A, OuterA, 0.7), OutB = FMath::Lerp(B, OuterB, 0.7);
+			const FVector Low(0, 0, 0.93), High(0, 0, 1.03);
+			Plain.Quad(InB + Low, InA + Low, InA + High, InB + High, Steel);
+			Plain.Quad(OutA + Low, OutB + Low, OutB + High, OutA + High, Steel);
+			Plain.Quad(OutA + High, OutB + High, InB + High, InA + High, Steel);
+			Plain.Quad(InA + Low, InB + Low, OutB + Low, OutA + Low, Steel);
+			const double Size = FVector::Dist2D(A, B);
+			const FVector Along = (B - A) / FMath::Max(Size, 0.01);
+			const FTurnedBox Post{ FVector::ZeroVector, FVector(Along.X, Along.Y, 0.0), FVector(-Along.Y, Along.X, 0.0) };
+			const int32 Posts = FMath::RoundToInt32(Size / 2.0);
+			for (int32 Number = 0; Number < Posts; ++Number)
+			{
+				const FVector Foot = FMath::Lerp((A + OuterA) / 2, (B + OuterB) / 2, (Number + 0.5) / Posts);
+				AddBox(Plain, FTurnedBox{ Foot, Post.Side, Post.Back }, 0.03, 0.03, 0.48, 0.94, Steel, false);
+			}
 		}
 	}
 
@@ -936,6 +1159,10 @@ void IslandMesher::BuildTile(const FIslandData& Data, int32 TileX, int32 TileY, 
 	{
 		AddTree(Data, Data.Trees[Index], Index, true, 1.0, Out);
 	}
+	for (const int32 Index : Tile.Blocks)
+	{
+		AddBlock(Data, Data.Blocks[Index], Out[EIslandLayer::Plain]);
+	}
 }
 
 void IslandMesher::BuildBlock(const FIslandData& Data, int32 BlockX, int32 BlockY, FIslandMeshSet& Out)
@@ -958,6 +1185,13 @@ void IslandMesher::BuildBlock(const FIslandData& Data, int32 BlockX, int32 Block
 				{
 					// A bit higher than up close, because the coarse ground would cover it
 					FRoadLine(Road).Strip(Asphalt, Piece.First, Piece.Last, -Road.Width / 2, Road.Width / 2, 0.9, Paint(AsphaltColor, 1.15f));
+				}
+			}
+			for (const int32 Index : Tile.Blocks)
+			{
+				if (Data.Blocks[Index].High - Data.Blocks[Index].Low > 5.f)
+				{
+					AddBlock(Data, Data.Blocks[Index], Out[EIslandLayer::Plain]);
 				}
 			}
 			for (const int32 Index : Tile.Buildings)
@@ -1086,6 +1320,35 @@ void IslandMesher::AddThing(const FIslandData& Data, const FIslandThing& Thing, 
 		Line(-3.0, 3.0, -1.02, -0.94);
 		Line(-3.0, -2.92, -0.94, 0.94);
 		Line(2.92, 3.0, -0.94, 0.94);
+		break;
+	}
+	case EIslandThing::Barrier:
+	{
+		// At a level crossing: the bar stands open beside its post, with lights and a St Andrew's cross
+		const FColor Red = Paint(0xC2221D), White = Paint(0xF0EFEA);
+		const double Size = Thing.Variant / 10.0;
+		AddPole(Builder, F, 0.0, 0.0, -0.4, 3.0, 0.06, 0.06, Steel);
+		Box(0.0, 0.32, 0.2, 0.16, 0.0, 1.05, Paint(0xB9BDBF));
+		const int32 Stripes = FMath::Max(4, FMath::RoundToInt32(Size / 0.6));
+		for (int32 Stripe = 0; Stripe < Stripes; ++Stripe)
+		{
+			const double From = 1.0 + Size * Stripe / Stripes, To = 1.0 + Size * (Stripe + 1) / Stripes;
+			Box(0.0, 0.32, 0.05, 0.035, From, To, Stripe % 2 ? White : Red);
+		}
+		Box(0.0, -0.09, 0.36, 0.03, 1.85, 2.2, Dark);
+		for (const double U : { -0.18, 0.18 })
+		{
+			AddPlate(Builder, FTurnedBox{ F.At(U, 0.0, 0.0), F.Side, F.Back }, 2.03, -0.125, 0.11, 10, 0.0, Red);
+		}
+		for (const double Turn : { -1.0, 1.0 })
+		{
+			const FVector Way = F.Side * 0.55 + FVector(0, 0, 0.3 * Turn), Thick = FVector(0, 0, 0.09);
+			const FVector Place = F.At(0.0, -0.1 - 0.01 * Turn, 2.65);
+			Builder.Quad(Place - Way - Thick, Place + Way - Thick, Place + Way + Thick, Place - Way + Thick, White);
+			Builder.Quad(Place + Way - Thick, Place - Way - Thick, Place - Way + Thick, Place + Way + Thick, White);
+			Builder.Quad(Place - Way - Thick - F.Back * 0.004, Place - Way * 0.6 - Thick - F.Back * 0.004, Place - Way * 0.6 + Thick - F.Back * 0.004, Place - Way + Thick - F.Back * 0.004, Red);
+			Builder.Quad(Place + Way * 0.6 - Thick - F.Back * 0.004, Place + Way - Thick - F.Back * 0.004, Place + Way + Thick - F.Back * 0.004, Place + Way * 0.6 + Thick - F.Back * 0.004, Red);
+		}
 		break;
 	}
 	case EIslandThing::ParkedCar:
