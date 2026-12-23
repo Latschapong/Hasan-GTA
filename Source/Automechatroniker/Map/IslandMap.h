@@ -39,6 +39,8 @@ public:
 
 	// ---- For the minimap and the big map ----
 	bool IsLoaded() const { return Data.IsValid(); }
+	/** Only once it is loaded. */
+	const FIslandData& GetData() const { return *Data; }
 	/** Unreal position to map metres (x east, y north). */
 	FVector MapPosition(const FVector& World) const;
 	const TArray<FIslandPlace>& GetPlaces() const { return Data->Places; }
