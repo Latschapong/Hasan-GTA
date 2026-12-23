@@ -307,7 +307,7 @@ namespace
 					const double T = (S - A) / (B - A);
 					return FMath::Lerp(Point(Index) + Left(Index) * Side, Point(Index + 1) + Left(Index + 1) * Side, T) + FVector(0, 0, 0.055);
 				};
-				Builder.Quad(At(Start, Right), At(Start, LeftSide), At(Stop, LeftSide), At(Stop, Right), Color);
+				Builder.Quad(At(Start, Right), At(Stop, Right), At(Stop, LeftSide), At(Start, LeftSide), Color);
 			}
 		}
 
@@ -397,7 +397,7 @@ namespace
 				};
 				const auto Flat = [&](FIslandBuilder& Builder, double S0, double S1, double Right, double Left, double Up, FColor Color)
 				{
-					Builder.Quad(At(S0, Right, Up), At(S0, Left, Up), At(S1, Left, Up), At(S1, Right, Up), Color, FVector2D(Right / 5.0, S0 / 5.0), FVector2D(Left / 5.0, S1 / 5.0));
+					Builder.Quad(At(S0, Right, Up), At(S1, Right, Up), At(S1, Left, Up), At(S0, Left, Up), Color, FVector2D(S0 / 5.0, Right / 5.0), FVector2D(S1 / 5.0, Left / 5.0));
 				};
 				const auto Upright = [&](FIslandBuilder& Builder, double S0, double S1, double Across, double Low, double High, FColor Color, bool bFaceRight)
 				{
