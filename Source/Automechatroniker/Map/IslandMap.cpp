@@ -6,6 +6,7 @@
 #include "HasanCar.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
+#include "Traffic.h"
 #include "StreetPeople.h"
 #include "WalkingLines.h"
 
@@ -87,6 +88,10 @@ void AIslandMap::BeginPlay()
 	if (AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params))
 	{
 		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], Materials[static_cast<int32>(EIslandLayer::Leaves)], IslandMaterials::GetGrass(this));
+	}
+	if (ATraffic* Traffic = GetWorld()->SpawnActor<ATraffic>(ATraffic::StaticClass(), GetActorTransform(), Params))
+	{
+		Traffic->Setup(this, Data);
 	}
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
 	{

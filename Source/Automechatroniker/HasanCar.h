@@ -144,6 +144,17 @@ public:
 	bool HasDriver() const { return Driver != nullptr; }
 	bool IsDrivenBy(const AHasanCharacter* Somebody) const { return Driver == Somebody; }
 
+	// ---- Traffic: somebody else at the wheel, see ATraffic ----
+	/** The car drives as DriveTraffic says, until the driver is taken out again or Hasan gets in. */
+	void SetTrafficDriver(bool bThere);
+	bool HasTrafficDriver() const { return bTrafficDriver; }
+	/** Pedals 0..1, SteerDegrees: of the front wheels, positive = right. bHold: stands with the handbrake on. */
+	void DriveTraffic(float Gas, float Braking, float SteerDegrees, bool bHold);
+	/** Hasan wants this car while somebody sits in it. HasTrafficDriver is already false then. */
+	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
+	/** The hardest crash since the last question: speed lost in cm/s. */
+	float TakeKnock();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void NotifyControllerChanged() override;
@@ -469,6 +480,8 @@ private:
 	/** He sits and has shut the door: drives off, or first has to start it without a key */
 	void SitReady();
 	bool CanDrive() const { return Driver != nullptr && DoorAction == EDoorAction::None; }
+	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
+	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 
 	/** A parked car stands like a rock until somebody drives it, so nobody can shove it around. */
 	void UpdateParking(float DeltaSeconds);
@@ -493,6 +506,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;
+
+	bool bTrafficDriver = false;
+	float KnockToTell = 0.f;
 
 	bool bHasansCar = false;
 	/** He has started it once: the wires stay together */

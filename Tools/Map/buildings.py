@@ -155,7 +155,8 @@ LANDMARKS = [
 
 
 # The wooden bridge with a roof, past the Wasserturm. Its bend is where the tower stands
-KAPELLBRUECKE = [(1161.0, 1604.0), (1155.0, 1637.0), (1147.4, 1711.0)]
+# x, y, and the floor of the piece that ends there: the northern bank is higher, two steps lead up to it
+KAPELLBRUECKE = [(1161.0, 1604.0, 0), (1155.0, 1637.0, 36.05), (1148.94, 1696.0, 36.05), (1148.43, 1701.0, 36.3), (1147.91, 1706.0, 36.55)]
 
 
 def landmarks(town):
@@ -193,10 +194,10 @@ def landmarks(town):
         for u, v, pw, pd, h, style, roof, rise, wall, top, up in parts:
             town.put(x + u, y + v, 0.0, pw, pd, h, style, roof, rise, wall, top, force=True, base=AIRPORT_Z + up, hangs=up > 5)
         placed.append((name, x, y))
-    for (x, y), (x1, y1) in zip(KAPELLBRUECKE, KAPELLBRUECKE[1:]):
+    for (x, y, _), (x1, y1, floor) in zip(KAPELLBRUECKE, KAPELLBRUECKE[1:]):
         w = float(np.hypot(x1 - x, y1 - y)) + .5
-        town.put((x + x1) / 2, (y + y1) / 2, float(np.arctan2(y1 - y, x1 - x)), w, 3.6, 2.9, 8, 1, 1.3, 0x6B4A32, TILE, force=True, base=36.05)
-    placed.append(("Kapellbrücke", *KAPELLBRUECKE[1]))
+        town.put((x + x1) / 2, (y + y1) / 2, float(np.arctan2(y1 - y, x1 - x)), w, 3.6, 2.9, 8, 1, 1.3, 0x6B4A32, TILE, force=True, base=floor)
+    placed.append(("Kapellbrücke", *KAPELLBRUECKE[1][:2]))
     for x, y, w, d, floors, color, *_ in home_plan.BLOCKS:  # around Garage Bünzli
         town.put(PAD[0] + x / 100, PAD[1] + y / 100, 0.0, w / 100, d / 100, floors * 2.9 + .9, 2, wall=int(color[1:], 16), force=True, base=PAD[2])
     return placed
