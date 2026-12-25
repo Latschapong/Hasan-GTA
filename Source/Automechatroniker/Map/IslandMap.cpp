@@ -8,6 +8,7 @@
 #include "CarWash.h"
 #include "CashMachine.h"
 #include "DayTime.h"
+#include "Flat.h"
 #include "GameClock.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -777,6 +778,32 @@ void AIslandMap::PutPlots()
 	{
 		AKebabStand::Put(GetWorld(), Stand.TransformPosition(FVector(80.0, 0.0, 0.0)), static_cast<float>(Stand.Rotator().Yaw));
 	}
+
+	// Flats to buy, behind front doors that are in the picture of the house already. Doors and parking spaces found by Tools/Map/homes.py.
+	// The names are in saved games: never change them
+	struct FHome
+	{
+		const TCHAR* Name;
+		double Door[3];     // map metres
+		double Out[2];      // the way out of the house
+		double Bay[4];      // the parking space, and its angle on the map
+		int32 Level, Francs;
+	};
+	const FHome Homes[] = {
+		{ TEXT("Flat in Schlieren"), { 1391.23, 5271.17, 15.79 }, { 0.008, -1.000 }, { 1401.52, 5264.77, 16.16, 0.148 }, 0, 3800 },
+		{ TEXT("Flat in Altstetten"), { 2239.16, 4946.06, 23.21 }, { -0.388, -0.922 }, { 2232.10, 4941.33, 23.46, -0.391 }, 1, 9000 },
+		{ TEXT("Flat in Winterthur"), { 5820.00, 4895.09, 39.19 }, { -0.981, -0.196 }, { 5809.44, 4903.09, 38.72, 0.198 }, 1, 12000 },
+		{ TEXT("Flat in Luzern"), { 1257.71, 1939.33, 60.56 }, { 0.992, -0.125 }, { 1264.85, 1938.11, 60.83, -1.776 }, 1, 14000 },
+		{ TEXT("Flat in the Seefeld"), { 3924.09, 4066.34, 24.61 }, { 0.528, -0.849 }, { 3917.88, 4055.31, 24.87, 2.112 }, 2, 28000 },
+		{ TEXT("Lake view in K\u00fcsnacht"), { 4695.27, 2465.12, 25.81 }, { 0.860, 0.510 }, { 4702.41, 2466.90, 25.98, 2.119 }, 2, 65000 },
+	};
+	for (const FHome& Home : Homes)
+	{
+		const FVector Door = WorldPosition(FVector(Home.Door[0], Home.Door[1], Home.Door[2]));
+		const FVector Way = WorldPosition(FVector(Home.Door[0] + Home.Out[0], Home.Door[1] + Home.Out[1], Home.Door[2])) - Door;
+		AFlat::Put(GetWorld(), Home.Name, Door, static_cast<float>(Way.Rotation().Yaw), WorldPosition(FVector(Home.Bay[0], Home.Bay[1], Home.Bay[2])),
+			static_cast<float>(GetActorRotation().Yaw - FMath::RadiansToDegrees(Home.Bay[3])), Home.Level, Home.Francs, /*bPainted*/ true);
+	}
 }
 
 bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)
@@ -899,7 +926,7 @@ void AIslandMap::HoldPlayer(APawn* Player)
 	}
 
 	double Height = 0.0;
-	if (HoldTime > 0.1f && (FindSolidGround(MapPosition(Hold->GetLocation()), Height) || HoldTime > 20.f))
+	if (HoldTime > 0.1f && (AFlat::IsInside(GetWorld(), Hold->GetLocation()) || FindSolidGround(MapPosition(Hold->GetLocation()), Height) || HoldTime > 20.f))
 	{
 		Hold.Reset();
 	}
@@ -907,6 +934,10 @@ void AIslandMap::HoldPlayer(APawn* Player)
 
 void AIslandMap::RescuePlayer(APawn* Player)
 {
+	if (AFlat::IsInside(GetWorld(), Player->GetActorLocation()))
+	{
+		return;  // the rooms of the flats are below their doors
+	}
 	const FVector Place = MapPosition(Player->GetActorLocation());
 	const float Ground = Data->GroundHeight(Place.X, Place.Y);
 	const float Water = Data->WaterHeight(Place.X, Place.Y);

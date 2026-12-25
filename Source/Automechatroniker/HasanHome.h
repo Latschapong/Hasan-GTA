@@ -32,11 +32,17 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	static AHasanHome* Put(ATiefgarage* Garage);
+	/** The same in a flat: everything stands where it stands in the garage. Room: like the garage around it. Level: 0 cheap to 2 expensive */
+	static AHasanHome* Put(UWorld* World, const FTransform& NewRoom, int32 NewLevel);
+	/** The one in the garage */
 	static AHasanHome* Find(const UWorld* World);
 
 	/** Kevin sits on the sofa, or he is gone */
 	void Invite(bool bKevin);
 	bool HasGuest() const { return Kevin.IsValid(); }
+
+	/** He has slept here, and it is morning */
+	TFunction<void()> OnMorning;
 
 	/** When he would wake up if he lay down now, 0..24: in the evening at seven in the morning, otherwise after six hours */
 	static int32 GetWakingHour(double Now);
@@ -68,7 +74,11 @@ private:
 	void DrawWater(float DeltaSeconds);
 	void UpdateGuest(const AHasanCharacter& Hasan);
 
-	TWeakObjectPtr<ATiefgarage> Garage;
+	/** What the garage has as its transform */
+	FTransform Room;
+	bool bReady = false;
+	/** Below 0: the garage */
+	int32 Level = INDEX_NONE;
 	TWeakObjectPtr<AMissions> Missions;
 	TWeakObjectPtr<AMate> Kevin;
 	/** Whether he comes has been decided for this visit */

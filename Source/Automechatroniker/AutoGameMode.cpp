@@ -8,6 +8,7 @@
 #include "CarWash.h"
 #include "CashMachine.h"
 #include "DemoStreet.h"
+#include "Flat.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
@@ -286,6 +287,7 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
 		ACashMachine::Put(World, Ground + StreetYaw.RotateVector(FVector(2830.0, 900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 		AKebabStand::Put(World, Ground + StreetYaw.RotateVector(FVector(8850.0, 400.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
-		AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+		AFlat::Put(World, TEXT("Flat in the Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7650.0, -7350.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0),
+			Ground + StreetYaw.RotateVector(FVector(7650.0, -6900.0, 0.0)), static_cast<float>(StreetYaw.Yaw), 1, 9000, false);		AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	}
 }
