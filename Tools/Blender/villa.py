@@ -322,7 +322,10 @@ def door():
         m.box((s * 3.2, 78, 104), (1.2, 7, 26), GOLD)
         m.beam((s * 6, 78, 110), (s * 6, 66, 110), 2, 2, GOLD)
         m.beam((s * 2, 78, 110), (s * 6, 78, 110), 2, 2, GOLD)
-        m.loft([tube_ring((s * (3 + q), 78, 98), (s, 0, 0), r, r, 16) for q, r in ((0, 3.2), (1.6, 3.2), (1.7, 2.3))], STEEL, smooth=False)
+        m.loft([tube_ring((s * (3 + q), 78, 98), (s, 0, 0), r, r, 24, ref=(0, 1, 0)) for q, r in ((0, 3.6), (1.3, 3.6), (1.6, 3.3), (1.6, 2.4), (1.2, 2.3))], STEEL, smooth=False)
+        for z in (93.4, 114.6):
+            m.loft([tube_ring((s * (3.7 + q), 78, z), (s, 0, 0), .8, .8, 12, ref=(0, 1, 0)) for q in (0, .4)], STEEL, smooth=False)
+            m.box((s * 4.12, 78, z), (.1, 1.2, .25), DARK, yaw=0)
     return m
 
 
@@ -342,20 +345,24 @@ def blanket():
 def lock_core():
     """The round part of the lock that turns. Origin = its middle, +X = to whoever picks it"""
     m = Model("LockCore")
-    m.loft([tube_ring((q, 0, 0), (1, 0, 0), 2.2, 2.2, 20) for q in (0, .5)], "#8f9396", smooth=False)
-    m.box((.55, 0, .1), (.3, .55, 2.6), BLACK)
-    m.box((.55, .35, -.6), (.3, .5, .8), BLACK)
-    m.beam((.6, 0, -1.1), (4.6, 0, -1.3), .35, .5, STEEL)             # the second tool, which wants to turn it
-    m.beam((4.6, 0, -1.3), (5.0, 6.8, -1.8), .35, .5, STEEL)
+    ring = lambda x, r: tube_ring((x, 0, 0), (1, 0, 0), r, r, 28, ref=(0, 1, 0))
+    m.loft([ring(-.6, 2.25), ring(-.1, 2.25), ring(.05, 2.1)], "#c9a552", smooth=False)
+    m.loft([ring(.05, 1.75), ring(.1, 1.7), ring(.1, 1.6)], "#a88438", smooth=False, cap0=False, cap1=False)
+    m.box((.06, 0, .55), (.1, .5, 1.7), BLACK)                          # the keyhole, with a bend
+    m.box((.06, .2, -.5), (.1, .5, .8), BLACK)
+    m.box((.06, -.05, -1.05), (.1, .45, .6), BLACK)
+    m.rbeam((0, -.02, -1.0), (2.2, -.02, -1.25), .2, .32, STEEL, up=(0, 0, 1), n=8)      # the second tool, which wants to turn it
+    m.rbeam((2.1, -.1, -1.22), (2.7, 6.8, -2.0), .2, .32, STEEL, up=(0, 0, 1), n=8)
     return m
 
 
 def lock_pick():
     """Origin = the middle of the lock. It points up and is turned around +X"""
     m = Model("LockPick")
-    m.beam((.4, 0, .4), (4.5, 0, 1.2), .3, .3, "#c9ccc6")
-    m.beam((4.5, 0, 1.2), (6.5, 0, 9), .35, .35, "#c9ccc6")
-    m.beam((6.4, 0, 8.6), (8.2, 0, 16), 1.1, 1.1, RED)
+    m.rbeam((-.2, 0, .55), (2.6, 0, .9), .16, .16, "#d9dcdd", up=(0, 0, 1), n=8)
+    m.rbeam((2.5, 0, .85), (3.6, 0, 6.2), .18, .24, "#d9dcdd", up=(1, 0, 0), n=8)
+    m.rbeam((3.55, 0, 5.8), (5.0, 0, 13), .55, .75, RED, up=(1, 0, 0), n=12)
+    m.rbeam((3.5, 0, 5.6), (3.65, 0, 6.4), .62, .82, DARK, up=(1, 0, 0), n=12)
     return m
 
 
@@ -415,7 +422,7 @@ def jewels():
     for i in range(9):
         a = i * .7
         m.rbox((4 * math.cos(a), 7 * math.sin(a), 3.6), (2.4, 2.4, 2.4), (GOLD, WHITE, GOLD, "#7fc7e0")[i % 4], .8)
-    m.loft([tube_ring((2 + 4 * math.cos(t), 6 + 4 * math.sin(t), 3.2), (-math.sin(t), math.cos(t), 0), .5, .5, 6) for t in [i * math.pi / 8 for i in range(17)]], GOLD)
+    m.loft([tube_ring((2 + 4 * math.cos(t), 6 + 4 * math.sin(t), 3.2), (-math.sin(t), math.cos(t), 0), .5, .5, 6, ref=(0, 0, 1)) for t in [i * math.pi / 8 for i in range(17)]], GOLD)
     return m
 
 
