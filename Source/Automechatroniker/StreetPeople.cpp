@@ -23,6 +23,8 @@ namespace
 	constexpr double ForgetDistance = 9500.0;
 	/** The dead stay longer, as long as there is room for them */
 	constexpr double ForgetDead = 14000.0;
+	/** They belong to a patrol car, and the police take them away together */
+	constexpr double ForgetOfficer = 30000.0;
 	constexpr int32 MaxDead = 10;
 	constexpr double WaysRadius = 12000.0;
 	constexpr int32 MaxThings = 14;
@@ -169,7 +171,7 @@ void AStreetPeople::ForgetFarOnes()
 		Dead += bDead ? 1 : 0;
 		const bool bTooMany = bDead && Dead > MaxDead && !IsInView(Somebody->GetMiddle());
 		const bool bFellOut = Somebody->GetActorLocation().Z < HasanPlace.Z - 20000.0;
-		if (Far > (bDead ? ForgetDead : ForgetDistance) || bTooMany || bFellOut)
+		if (Far > (bDead ? ForgetDead : (Somebody->IsOfficer() ? ForgetOfficer : ForgetDistance)) || bTooMany || bFellOut)
 		{
 			Somebody->Destroy();
 			Citizens.RemoveAt(Index);

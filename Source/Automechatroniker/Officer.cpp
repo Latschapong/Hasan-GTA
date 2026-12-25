@@ -39,35 +39,54 @@ namespace
 	}
 }
 
-AOfficer* AOfficer::StepOut(AHasanCar* FromCar, int32 Seat, bool bSpecial)
+AOfficer* AOfficer::Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, bool bSpecial)
 {
-	UWorld* World = FromCar ? FromCar->GetWorld() : nullptr;
+	UWorld* World = ForCar ? ForCar->GetWorld() : nullptr;
 	AStreetPeople* Street = AStreetPeople::Get(World);
 	if (!Street)
 	{
 		return nullptr;
 	}
-	const float Side = Seat % 2 == 0 ? -1.f : 1.f;
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AOfficer* Officer = World->SpawnActor<AOfficer>(AOfficer::StaticClass(), FromCar->GetActorTransform().TransformPosition(FromCar->GetSeatPlace(Side)), FromCar->GetActorRotation(), Params);
+	AOfficer* Officer = World->SpawnActor<AOfficer>(AOfficer::StaticClass(), ForCar->GetActorTransform().TransformPosition(Place), FRotator(0.0, ForCar->GetActorRotation().Yaw, 0.0), Params);
 	if (!Officer)
 	{
 		return nullptr;
 	}
 	// The same bodies as UPoliceCarComponent::SetCrew
-	const int32 Kind = bSpecial ? PersonModels::Special : (FromCar->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
-	const int32 Look = (FromCar->GetUniqueID() / 2 + Seat) % PersonModels::Get(Kind).NumLooks;
+	const int32 Kind = bSpecial ? PersonModels::Special : (ForCar->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
+	const int32 Look = (ForCar->GetUniqueID() / 2 + Seat) % PersonModels::Get(Kind).NumLooks;
 	Officer->Setup(Street, Kind, Look, ETemper::Brave, bSpecial ? 4 : 1, FWalkway(), 0, 1);
 	Officer->Toughness = bSpecial ? 2.2f : 1.2f;
-	Officer->Car = FromCar;
-	Officer->DoorSide = Side;
+	Officer->Car = ForCar;
+	Officer->DoorSide = Seat % 2 == 0 ? -1.f : 1.f;
 	Officer->DoorBack = Seat > 1 ? 85.f : 0.f;
-	Officer->OutTime = 0.f;
 	Officer->ShoutPause = FMath::FRandRange(0.3f, 1.4f);
-	Officer->SitIn(FromCar, FromCar->GetSeatPlace(Side) - FVector(Officer->DoorBack, 0.0, 0.0));
-	FromCar->ThrowDoorOpen(Side < 0.f ? 0 : 1);
 	Street->Adopt(Officer);
+	return Officer;
+}
+
+AOfficer* AOfficer::StepOut(AHasanCar* FromCar, int32 Seat, bool bSpecial)
+{
+	const float Side = Seat % 2 == 0 ? -1.f : 1.f;
+	AOfficer* Officer = Make(FromCar, FromCar ? FromCar->GetSeatPlace(Side) : FVector::ZeroVector, Seat, bSpecial);
+	if (Officer)
+	{
+		Officer->OutTime = 0.f;
+		Officer->SitIn(FromCar, FromCar->GetSeatPlace(Side) - FVector(Officer->DoorBack, 0.0, 0.0));
+		FromCar->ThrowDoorOpen(Side < 0.f ? 0 : 1);
+	}
+	return Officer;
+}
+
+AOfficer* AOfficer::Post(AHasanCar* AtCar, const FVector& Place, bool bSpecial)
+{
+	AOfficer* Officer = Make(AtCar, Place, Place.Y < 0.0 ? 0 : 1, bSpecial);
+	if (Officer)
+	{
+		Officer->bPosted = true;
+	}
 	return Officer;
 }
 
@@ -317,7 +336,7 @@ bool AOfficer::Act(float DeltaSeconds)
 	// ---- He drives: the car is faster than two legs ----
 	const bool bDrives = People->IsHasanDriving();
 	const double HisSpeed = Police->GetHisSpeed().Size2D();
-	if (bDrives && (HisSpeed > 450.0 || Far > 2200.0) && (bGoesBack || SendBack()))
+	if (bDrives && (HisSpeed > 450.0 || Far > 2200.0) && !bPosted && (bGoesBack || SendBack()))
 	{
 		WalkBack();
 		return true;
@@ -325,6 +344,13 @@ bool AOfficer::Act(float DeltaSeconds)
 	if (bInView)
 	{
 		bGoesBack = false;
+		if (bPosted && Far > 2500.0)
+		{
+			bFacing = true;
+			FacePlace = Him;
+			return true;
+		}
+		bPosted = false;
 		SpotsSeen = 0;
 		SpotTime = 0.f;
 		Spot = Him;
@@ -334,6 +360,13 @@ bool AOfficer::Act(float DeltaSeconds)
 	if (bGoesBack)
 	{
 		WalkBack();
+		return true;
+	}
+	if (bPosted)
+	{
+		// Waits behind the car and looks where he should come from
+		bFacing = true;
+		FacePlace = Him;
 		return true;
 	}
 	Search(*Police, DeltaSeconds);

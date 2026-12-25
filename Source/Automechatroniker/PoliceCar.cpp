@@ -28,6 +28,8 @@ namespace
 	/** The colours of these parts in Tools/Blender/car.py */
 	constexpr uint32 FenderColor = 0x77797c;
 	constexpr uint32 RustColor = 0x7a4426;
+	/** The legs of the spoiler and the handle of the tailgate */
+	constexpr uint32 SpoilerLegColor = 0x24252a;
 	/** Two short flashes on one side, then two on the other one */
 	constexpr float BlinkRound = 0.8f;
 	/** Seats, measured from the middle of the car like AHasanCar::SeatOffset: driver, front passenger, and the back */
@@ -152,6 +154,16 @@ void UPoliceCarComponent::Dress()
 		else if (Model.Sections[Section].Color == RustColor)
 		{
 			Car->BodyMesh->SetMeshSectionVisible(Section, false);
+		}
+	}
+
+	// No spoiler: only its wing is painted on the tailgate
+	const FAutoModel& Hatch = AutoModels::CarHatch();
+	for (int32 Section = 0; Section < Hatch.NumSections; ++Section)
+	{
+		if (Section == Hatch.PaintSection || Hatch.Sections[Section].Color == SpoilerLegColor)
+		{
+			Car->HatchMesh->SetMeshSectionVisible(Section, false);
 		}
 	}
 

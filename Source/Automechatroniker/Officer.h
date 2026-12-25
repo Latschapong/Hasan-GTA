@@ -19,6 +19,9 @@ public:
 	/** Gets out of this car. Seat: 0 = behind the wheel, 1 = beside it, 2 and 3 in the back */
 	static AOfficer* StepOut(AHasanCar* FromCar, int32 Seat, bool bSpecial);
 
+	/** Stands beside this car, for a roadblock. Place: measured from its middle */
+	static AOfficer* Post(AHasanCar* AtCar, const FVector& Place, bool bSpecial);
+
 	virtual bool IsOfficer() const override { return true; }
 	/** On the feet and able to do something */
 	bool IsFit() const { return IsUpright() && GetState() != ECitizenState::Held; }
@@ -44,6 +47,7 @@ protected:
 	virtual FVector FindShotTarget(const FVector& Him) override;
 
 private:
+	static AOfficer* Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, bool bSpecial);
 	void ClimbOut(float DeltaSeconds);
 	void WalkBack();
 	void ComeCloser(APolice& Police, AHasanCharacter& Hasan, const FVector& Him, float DeltaSeconds);
@@ -65,4 +69,6 @@ private:
 	bool bInView = false;
 	bool bGoesBack = false;
 	bool bIsBack = false;
+	/** Belongs to a roadblock and stays there until he is near */
+	bool bPosted = false;
 };

@@ -10,6 +10,7 @@ class ACitizen;
 class AHasanCar;
 class AHasanCharacter;
 class AOfficer;
+class ASpikes;
 
 enum class ECrime : uint8
 {
@@ -70,6 +71,8 @@ struct FPatrol
 	float OutPause = 0.f;
 	bool bInView = false;
 	bool bDone = false;
+	/** Stands across the road */
+	bool bBlock = false;
 };
 
 /**
@@ -135,6 +138,10 @@ private:
 	void UpdateSearch(float DeltaSeconds);
 	void UpdatePatrols(float DeltaSeconds);
 	void SendPatrol();
+	/** Two cars and a strip of nails across the road, somewhere in front of him. False: found no place */
+	bool BuildRoadblock();
+	/** A patrol car on the road, ready to go. Null if that does not work. */
+	AHasanCar* MakePatrol(const FVector& Road, double Yaw, bool bCrew);
 	/** Returns false if this patrol is history. */
 	bool UpdatePatrol(FPatrol& Patrol, float DeltaSeconds);
 	void Drive(FPatrol& Patrol, AHasanCar& Car, float DeltaSeconds);
@@ -182,6 +189,8 @@ private:
 	TArray<FPatrol> Patrols;
 	int32 NumSent = 0;
 	float SendPause = 0.f;
+	float BlockPause = 6.f;
+	TArray<TWeakObjectPtr<ASpikes>> Strips;
 
 	FPoliceFindPlace FindPlace;
 	FPoliceFindRoute FindRoute;

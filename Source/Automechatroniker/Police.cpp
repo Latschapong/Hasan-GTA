@@ -10,6 +10,7 @@
 #include "HasanWeapons.h"
 #include "Officer.h"
 #include "PoliceCar.h"
+#include "Spikes.h"
 #include "StreetPeople.h"
 
 #include "Components/BoxComponent.h"
@@ -560,46 +561,123 @@ void APolice::SendPatrol()
 		{
 			continue;
 		}
-		const bool bSpecial = Stars >= SpecialFrom;
-		AHasanCar* Car = UPoliceCarComponent::Make(GetWorld(), Place.GetLocation() + FVector(0.0, 0.0, 3.0 - HasanCarShape::GroundHeight), FRotator(0.0, Place.Rotator().Yaw, 0.0), bSpecial);
-		if (!Car)
-		{
-			return;
-		}
-		FPatrol& Patrol = Patrols.AddDefaulted_GetRef();
-		Patrol.Car = Car;
+		MakePatrol(Place.GetLocation(), Place.Rotator().Yaw, true);
+		return;
+	}
+}
+
+AHasanCar* APolice::MakePatrol(const FVector& Road, double Yaw, bool bCrew)
+{
+	const bool bSpecial = Stars >= SpecialFrom;
+	AHasanCar* Car = UPoliceCarComponent::Make(GetWorld(), Road + FVector(0.0, 0.0, 3.0 - HasanCarShape::GroundHeight), FRotator(0.0, Yaw, 0.0), bSpecial);
+	if (!Car)
+	{
+		return nullptr;
+	}
+	FPatrol& Patrol = Patrols.AddDefaulted_GetRef();
+	Patrol.Car = Car;
+	Patrol.bBlock = !bCrew;
+	if (bCrew)
+	{
 		Patrol.Inside = bSpecial ? 4 : 2;
 		Patrol.Number = NumSent++;
 		UPoliceCarComponent::Of(Car)->SetCrew(Patrol.Inside);
 		Car->SetTrafficDriver(true);
-		// Hasan takes their car while they still sit in it: out with the one behind the wheel, and the others follow
-		Car->OnTrafficDriverOut = [this](AHasanCar& Taken, AHasanCharacter& By)
+	}
+	// Hasan takes their car while they still sit in it: out with the one behind the wheel, and the others follow
+	Car->OnTrafficDriverOut = [this](AHasanCar& Taken, AHasanCharacter& By)
+	{
+		for (FPatrol& Mine : Patrols)
 		{
-			for (FPatrol& Mine : Patrols)
+			if (Mine.Car.Get() == &Taken && Mine.Inside > 0)
 			{
-				if (Mine.Car.Get() == &Taken && Mine.Inside > 0)
+				for (int32 Seat = Mine.Inside - 1; Seat > 0; --Seat)
 				{
-					for (int32 Seat = Mine.Inside - 1; Seat > 0; --Seat)
+					Mine.OnFoot.Add(AOfficer::StepOut(&Taken, Seat, UPoliceCarComponent::Of(&Taken)->IsSpecial()));
+				}
+				if (AStreetPeople* Street = AStreetPeople::Get(GetWorld()))
+				{
+					AOfficer* AtTheWheel = AOfficer::StepOut(&Taken, 0, UPoliceCarComponent::Of(&Taken)->IsSpecial());
+					if (AtTheWheel)
 					{
-						Mine.OnFoot.Add(AOfficer::StepOut(&Taken, Seat, UPoliceCarComponent::Of(&Taken)->IsSpecial()));
+						AtTheWheel->StaySeated();
+						Taken.SeatDriver(AtTheWheel);
+						Mine.OnFoot.Add(AtTheWheel);
 					}
-					if (AStreetPeople* Street = AStreetPeople::Get(GetWorld()))
-					{
-						AOfficer* AtTheWheel = AOfficer::StepOut(&Taken, 0, UPoliceCarComponent::Of(&Taken)->IsSpecial());
-						if (AtTheWheel)
-						{
-							AtTheWheel->StaySeated();
-							Taken.SeatDriver(AtTheWheel);
-							Mine.OnFoot.Add(AtTheWheel);
-						}
-					}
-					Mine.Inside = 0;
-					UPoliceCarComponent::Of(&Taken)->SetCrew(0);
+				}
+				Mine.Inside = 0;
+				UPoliceCarComponent::Of(&Taken)->SetCrew(0);
+			}
+		}
+	};
+	return Car;
+}
+
+bool APolice::BuildRoadblock()
+{
+	const AStreetPeople* People = AStreetPeople::Find(GetWorld());
+	if (!FindPlace || !FindRoute || !People || !HisCar.IsValid())
+	{
+		return false;
+	}
+	// Along the road he is on, to somewhere ahead: the block stands on the way there
+	const FVector Way = HisSpeed.GetSafeNormal2D();
+	FTransform Ahead;
+	TArray<FVector> Points;
+	TArray<float> Paces;
+	if (!FindPlace(HisPlace + Way * 22000.0, 0.0, 130.0, Ahead) || !FindRoute(HisPlace, Way, Ahead.GetLocation(), Points, Paces))
+	{
+		return false;
+	}
+	double Along = 0.0;
+	for (int32 Index = 1; Index + 6 < Points.Num(); ++Index)
+	{
+		Along += (Points[Index] - Points[Index - 1]).Size2D();
+		if (Along < 9500.0)
+		{
+			continue;
+		}
+		if (Along > 24000.0)
+		{
+			return false;
+		}
+		// On a straight piece, and not where he can watch them build it
+		const FVector Road = (Points[Index + 1] - Points[Index - 1]).GetSafeNormal2D();
+		const FVector Later = (Points[Index + 6] - Points[Index + 5]).GetSafeNormal2D();
+		if (FVector::DotProduct(Road, Later) < 0.985 || (Points[Index] - HisPlace).Size2D() < 7000.0 || (People->IsInView(Points[Index] + FVector(0.0, 0.0, 120.0)) && Along < 16000.0))
+		{
+			continue;
+		}
+		const FVector Right(-Road.Y, Road.X, 0.0);
+		const double Yaw = Road.Rotation().Yaw;
+		// One in his lane, one in the other. Not quite across, and with a gap that a brave one can aim for
+		AHasanCar* First = MakePatrol(Points[Index] + Right * 60.0, Yaw + 68.0, false);
+		AHasanCar* Second = MakePatrol(Points[Index] - Right * 390.0 + Road * 130.0, Yaw - 74.0, false);
+		const bool bSpecial = Stars >= SpecialFrom;
+		for (FPatrol& Patrol : Patrols)
+		{
+			AHasanCar* Car = Patrol.Car.Get();
+			if (Car && (Car == First || Car == Second))
+			{
+				// Behind the car, seen from him
+				const FVector Behind = Car->GetActorTransform().InverseTransformVectorNoScale(Road);
+				for (const double Side : { -110.0, 110.0 })
+				{
+					Patrol.OnFoot.Add(AOfficer::Post(Car, Behind.GetSafeNormal2D() * 190.0 + FVector(Side, 0.0, HasanCarShape::GroundHeight + 92.0), bSpecial));
 				}
 			}
-		};
-		return;
+		}
+		const FVector Strip = Points[FMath::Max(0, Index - 1)] - Road * 1500.0 - Right * 160.0;
+		FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PoliceStrip), /*bTraceComplex*/ false);
+		FHitResult Floor;
+		if (GetWorld()->LineTraceSingleByObjectType(Floor, Strip + FVector(0.0, 0.0, 200.0), Strip - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams) && Floor.ImpactNormal.Z > 0.95)
+		{
+			Strips.Add(ASpikes::Lay(GetWorld(), Floor.ImpactPoint, static_cast<float>(Yaw)));
+		}
+		UE_LOG(LogAuto, Log, TEXT("Police: roadblock %.0f m ahead"), 0.01 * Along);
+		return true;
 	}
+	return false;
 }
 
 void APolice::Remove(FPatrol& Patrol)
@@ -629,7 +707,7 @@ void APolice::UpdatePatrols(float DeltaSeconds)
 			Patrols.RemoveAt(Index);
 			continue;
 		}
-		Working += Patrols[Index].bDone ? 0 : 1;
+		Working += Patrols[Index].bDone || Patrols[Index].bBlock ? 0 : 1;
 	}
 	SendPause -= DeltaSeconds;
 	if (Stars > 0 && SendPause <= 0.f && Working < PatrolsByStars[Stars])
@@ -637,6 +715,22 @@ void APolice::UpdatePatrols(float DeltaSeconds)
 		SendPause = FMath::Max(2.5f, 7.f - 0.8f * Stars);
 		SendPatrol();
 	}
+
+	// ---- Roadblocks: from three stars on, only for somebody who drives away ----
+	BlockPause -= DeltaSeconds;
+	if (Stars >= 3 && IsSeen() && HisCar.IsValid() && HisSpeed.Size2D() > 900.0 && BlockPause <= 0.f)
+	{
+		BlockPause = BuildRoadblock() ? FMath::FRandRange(26.f, 40.f) - 3.f * Stars : 1.5f;
+	}
+	Strips.RemoveAll([this](const TWeakObjectPtr<ASpikes>& Strip)
+	{
+		if (Strip.IsValid() && (Strip->GetActorLocation() - HisPlace).Size2D() > (Stars > 0 ? 26000.0 : 6000.0))
+		{
+			Strip->Destroy();
+			return true;
+		}
+		return !Strip.IsValid();
+	});
 }
 
 bool APolice::UpdatePatrol(FPatrol& Patrol, float DeltaSeconds)
@@ -662,6 +756,7 @@ bool APolice::UpdatePatrol(FPatrol& Patrol, float DeltaSeconds)
 			Officer->Destroy();
 			Patrol.OnFoot.RemoveAt(Index);
 			Kit->SetCrew(++Patrol.Inside);
+			Patrol.bBlock = false;
 			Patrol.StillTime = 0.f;
 			Patrol.OutPause = 1.f;
 		}
@@ -686,7 +781,7 @@ bool APolice::UpdatePatrol(FPatrol& Patrol, float DeltaSeconds)
 		Kit->SetAlarm(false, false);
 	}
 	Patrol.bDone = Patrol.bDone || (Patrol.Inside == 0 && Patrol.OnFoot.Num() == 0) || (Stars > 0 && Far > 45000.0);
-	if ((Patrol.bDone || Stars == 0) && ((Far > 9000.0 && !bVisible) || Far > 26000.0))
+	if ((Patrol.bDone || Stars == 0 || (Patrol.bBlock && Far > 24000.0)) && ((Far > 9000.0 && !bVisible) || Far > 26000.0))
 	{
 		Remove(Patrol);
 		return false;
