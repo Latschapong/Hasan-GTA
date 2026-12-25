@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "Mission.h"
+#include "Flat.h"
 #include "EdiDeals.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
@@ -425,6 +426,13 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 			OutMarkers.Add({ It->GetActorLocation(), TEXT("Nobody at home"), true });
 		}
 	}
+	for (TActorIterator<AFlat> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOwned())
+		{
+			OutMarkers.Add({ It->GetActorLocation(), It->GetFlatName(), true });
+		}
+	}
 	bool bJobs = false;
 	for (const TSharedRef<FMission>& Each : All)
 	{
@@ -446,6 +454,25 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 void AMissions::WhenBlack(TFunction<void()>&& What)
 {
 	InTheDark = MoveTemp(What);
+}
+
+bool AMissions::FadeThrough(TFunction<void()>&& What)
+{
+	AHasanCharacter* Hasan = GetHasan();
+	if (bInScene || InTheDark || !Hasan || Hasan->IsFrozen())
+	{
+		return false;
+	}
+	Hasan->Freeze(true);
+	WhenBlack([this, Then = MoveTemp(What)]()
+	{
+		Then();
+		if (AHasanCharacter* Somebody = GetHasan())
+		{
+			Somebody->Freeze(false);
+		}
+	});
+	return true;
 }
 
 void AMissions::PlayScene(FMissionScene&& NewScene)

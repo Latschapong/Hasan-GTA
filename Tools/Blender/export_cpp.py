@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|gunparts|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|towing|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|flats|gunparts|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|towing|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -14,6 +14,7 @@ from PIL import Image
 import bake
 import car
 import carwash
+import flats
 import hall
 import gunparts
 import hasan
@@ -147,7 +148,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "gunparts", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "stylists", "towing", "villa", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"car", "flats", "gunparts", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "stylists", "towing", "villa", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -177,6 +178,9 @@ def main():
     if "laedeli" in parts:
         for part in laedeli.build_all():
             export(part, 10 if part.name == "Laedeli" else 100)
+    if "flats" in parts:
+        for part in flats.build_all():
+            export(part, 10)
     if "kebab" in parts:
         for part in kebab.build_all():
             export(part, 100 if part.name.startswith("Food") else 10)

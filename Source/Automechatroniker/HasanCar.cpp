@@ -156,7 +156,8 @@ AHasanCar::AHasanCar()
 	{
 		USceneComponent* Hub = CreateDefaultSubobject<USceneComponent>(HubNames[WheelIndex]);
 		Hub->SetupAttachment(Chassis);
-		Hub->SetRelativeLocation(WheelMounts[WheelIndex] - FVector(0.f, 0.f, SuspensionRestLength));
+		// On the ground, for a car that is only put somewhere and has never moved
+		Hub->SetRelativeLocation(FVector(WheelMounts[WheelIndex].X, WheelMounts[WheelIndex].Y, HasanCarShape::GroundHeight + WheelRadius));
 		WheelHubs.Add(Hub);
 
 		UProceduralMeshComponent* Wheel = CreateDefaultSubobject<UProceduralMeshComponent>(WheelNames[WheelIndex]);

@@ -111,6 +111,33 @@ namespace
 			{ ESpeaker::Hasan, TEXT("New notes. Too new. Somebody has written these down.") },
 			{ ESpeaker::Hasan, TEXT("The apprentice's wage for half a year. In a sports bag. I should have learned this at school.") } } };
 
+	// ---- The same in the flats, from cheap to expensive ----
+	const FTalkLine FlatAloneLines[][2][1] = {
+		{ { { ESpeaker::Hasan, TEXT("One room, one tap, one neighbour who counts how often I flush. Mine. All of it mine.") } },
+			{ { ESpeaker::Hasan, TEXT("The damp spot on the ceiling looks like the canton of Aargau. It even smells like it.") } } },
+		{ { { ESpeaker::Hasan, TEXT("A floor made of wood. A window with a view. Mama is going to cry.") } },
+			{ { ESpeaker::Hasan, TEXT("Two and a half rooms. The half one is the shower.") } } },
+		{ { { ESpeaker::Hasan, TEXT("From here you can see people who have never been under a car.") } },
+			{ { ESpeaker::Hasan, TEXT("The picture was in the price. Luka could paint that. Luka DID paint that, I think.") } } } };
+
+	const FTalkLine FlatMorningLines[][2][1] = {
+		{ { { ESpeaker::Hasan, TEXT("Somebody has knocked on the wall all night. I was the one who snored.") } },
+			{ { ESpeaker::Hasan, TEXT("The radiator came on at four. In a way that one could hear in Dietikon.") } } },
+		{ { { ESpeaker::Hasan, TEXT("I slept like a normal person. Suspicious.") } },
+			{ { ESpeaker::Hasan, TEXT("No neon light, no puddle. What do I complain about now?") } } },
+		{ { { ESpeaker::Hasan, TEXT("The sun comes up over the lake, and the neighbours' lawyers wake up too.") } },
+			{ { ESpeaker::Hasan, TEXT("Silk. I'm sweating on silk. This is what the rich call a problem.") } } } };
+
+	const FTalkLine FlatFridgeLines[][1] = {
+		{ { ESpeaker::Hasan, TEXT("Half a pizza, three energy drinks. And cheese that was already here.") } },
+		{ { ESpeaker::Hasan, TEXT("There's a drawer for vegetables. I keep the energy drinks in it.") } },
+		{ { ESpeaker::Hasan, TEXT("The fridge asked me how I feel. It's the fridge. It should be cold, that's all.") } } };
+
+	const FTalkLine FlatShowerLines[][2] = {
+		{ { ESpeaker::Hasan, TEXT("Lukewarm! That's twice as warm as at home!") }, { ESpeaker::Hasan, TEXT("The clothes stay on. The laundry room is Frau Keller's until 2031.") } },
+		{ { ESpeaker::Hasan, TEXT("WARM water! Out of the WALL!") }, { ESpeaker::Hasan, TEXT("The clothes stay on. Two birds, one shower.") } },
+		{ { ESpeaker::Hasan, TEXT("It rains from the ceiling. They pay extra for rain. We have rain for nothing.") }, { ESpeaker::Hasan, TEXT("The clothes stay on. I don't trust that window.") } } };
+
 	const FTalkLine HomeFridgeLines[] = { { ESpeaker::Hasan, TEXT("Half a pizza, three energy drinks, and Kevin's \"special\" jar. Nobody opens the jar.") } };
 	const FTalkLine HomePizzaLines[] = { { ESpeaker::Hasan, TEXT("Cold pizza. The breakfast of people with two jobs and no contract.") } };
 	const FTalkLine HomeDrinkLines[] = { { ESpeaker::Hasan, TEXT("Tastes like battery acid with raspberry. I should know, I've had both.") } };
@@ -170,12 +197,19 @@ AHasanHome* AHasanHome::Put(ATiefgarage* InGarage)
 	{
 		return nullptr;
 	}
+	return Put(InGarage->GetWorld(), InGarage->GetActorTransform(), INDEX_NONE);
+}
+
+AHasanHome* AHasanHome::Put(UWorld* World, const FTransform& NewRoom, int32 NewLevel)
+{
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AHasanHome* Home = InGarage->GetWorld()->SpawnActor<AHasanHome>(AHasanHome::StaticClass(), InGarage->ToWorld(HomeHose), InGarage->GetActorRotation(), Params);
+	AHasanHome* Home = World ? World->SpawnActor<AHasanHome>(AHasanHome::StaticClass(), NewRoom.TransformPosition(HomeHose), NewRoom.Rotator(), Params) : nullptr;
 	if (Home)
 	{
-		Home->Garage = InGarage;
+		Home->Room = NewRoom;
+		Home->bReady = true;
+		Home->Level = FMath::Min(NewLevel, static_cast<int32>(UE_ARRAY_COUNT(FlatAloneLines)) - 1);
 	}
 	return Home;
 }
@@ -184,7 +218,10 @@ AHasanHome* AHasanHome::Find(const UWorld* World)
 {
 	for (TActorIterator<AHasanHome> It(World); It; ++It)
 	{
-		return *It;
+		if (It->Level < 0)
+		{
+			return *It;
+		}
 	}
 	return nullptr;
 }
@@ -254,7 +291,7 @@ void AHasanHome::BeginPlay()
 
 FVector AHasanHome::At(double X, double Y, double Z) const
 {
-	return Garage.IsValid() ? Garage->ToWorld(FVector(X, Y, Z)) : GetActorLocation();
+	return Room.TransformPosition(FVector(X, Y, Z));
 }
 
 float AHasanHome::GetYaw(float Local) const
@@ -264,16 +301,18 @@ float AHasanHome::GetYaw(float Local) const
 
 const FFurniture* AHasanHome::FindPiece(const AHasanCharacter& Hasan) const
 {
-	if (!Garage.IsValid() || !Missions.IsValid() || Missions->GetPhase() != EMissionPhase::Free || Missions->IsInScene() || Hasan.GetDownTime() >= 0.f)
+	if (!bReady || !Missions.IsValid() || Missions->GetPhase() != EMissionPhase::Free || Missions->IsInScene() || Hasan.GetDownTime() >= 0.f)
 	{
 		return nullptr;
 	}
-	const FVector Here = Garage->ToLocal(Hasan.GetActorLocation());
+	const FVector Here = Room.InverseTransformPosition(Hasan.GetActorLocation());
 	const FFurniture* Best = nullptr;
 	double Nearest = 1.0;
 	for (const FFurniture& Piece : FFurniture::Pieces)
 	{
-		const double Far = FVector2D::Distance(FVector2D(Here), Piece.Spot) / Piece.Reach;
+		// Only the clothes have another place in the flats: in the wardrobe
+		const bool bWardrobe = Level >= 0 && Piece.Use == &AHasanHome::ChangeClothes;
+		const double Far = FVector2D::Distance(FVector2D(Here), bWardrobe ? FVector2D(-365.0, 590.0) : Piece.Spot) / Piece.Reach;
 		if (Far < Nearest && Here.Z > 0.0 && Here.Z < 200.0)
 		{
 			Nearest = Far;
@@ -351,7 +390,14 @@ void AHasanHome::SitDown()
 	}
 	else
 	{
-		HomeSayOne(Sits, TEXT("HomeAlone"), HomeAloneLines, Topic++);
+		if (Level >= 0)
+		{
+			HomeSayOne(Sits, *FString::Printf(TEXT("Flat%dAlone"), Level), FlatAloneLines[Level], Topic++);
+		}
+		else
+		{
+			HomeSayOne(Sits, TEXT("HomeAlone"), HomeAloneLines, Topic++);
+		}
 	}
 	Sits.Options[0] = FString::Printf(TEXT("Sleep until %02d:00 (saves the game)"), GetWakingHour(GameClock::GetHour(GetWorld())));
 	Sits.Options[1] = bMoney ? TEXT("Count the money in the bag") : TEXT("Get up");
@@ -376,8 +422,19 @@ void AHasanHome::SitDown()
 		}
 		GameClock::SetHour(GetWorld(), GetWakingHour(GameClock::GetHour(GetWorld())));
 		Missions->GetHasan()->Health->Heal();
+		if (OnMorning)
+		{
+			OnMorning();
+		}
 		AutoSaves::Save(GetWorld(), /*bAuto*/ false);
-		HomeStartOne(Missions->Talk, TEXT("HomeMorning"), HomeMorningLines, Topic);
+		if (Level >= 0)
+		{
+			HomeStartOne(Missions->Talk, *FString::Printf(TEXT("Flat%dMorning"), Level), FlatMorningLines[Level], Topic);
+		}
+		else
+		{
+			HomeStartOne(Missions->Talk, TEXT("HomeMorning"), HomeMorningLines, Topic);
+		}
 	};
 	Play(MoveTemp(Scene));
 }
@@ -444,7 +501,14 @@ void AHasanHome::OpenFridge()
 	Looks.Look = Looks.LookTo = At(-815.0, 745.0, 128.0);
 	Looks.FieldOfView = 52.f;
 	Looks.Seconds = 1.f;
-	HomeSay(Looks, TEXT("HomeFridge"), HomeFridgeLines);
+	if (Level >= 0)
+	{
+		HomeSay(Looks, *FString::Printf(TEXT("Flat%dFridge"), Level), FlatFridgeLines[Level]);
+	}
+	else
+	{
+		HomeSay(Looks, TEXT("HomeFridge"), HomeFridgeLines);
+	}
 	Looks.Options[0] = TEXT("Cold pizza (health)");
 	Looks.Options[1] = TEXT("Energy drink (stamina)");
 	Looks.Chosen = [this](int32 Choice)
@@ -517,7 +581,14 @@ void AHasanHome::Shower()
 	Washes.Look = Washes.LookTo = At(-858.0, 556.0, 126.0);
 	Washes.FieldOfView = 56.f;
 	Washes.Seconds = 6.5f;
-	HomeSay(Washes, TEXT("HomeShower"), HomeShowerLines);
+	if (Level >= 0)
+	{
+		HomeSay(Washes, *FString::Printf(TEXT("Flat%dShower"), Level), FlatShowerLines[Level]);
+	}
+	else
+	{
+		HomeSay(Washes, TEXT("HomeShower"), HomeShowerLines);
+	}
 	Washes.Begin = [this]()
 	{
 		Missions->GetHasan()->ActOut(EPersonAct::Wash);
@@ -576,6 +647,11 @@ void AHasanHome::DrawWater(float DeltaSeconds)
 
 void AHasanHome::ChangeClothes()
 {
+	if (Level >= 0)
+	{
+		Missions->GetHasan()->Style->Open(EStyleRoom::Home, At(-478.0, 700.0, 0.0), GetYaw(0.f), 222.f, TEXT("Wardrobe"));
+		return;
+	}
 	// The mirror hangs on the pillar opposite, between the clothes line and the wall
 	Missions->GetHasan()->Style->Open(EStyleRoom::Home, At(-478.0, 690.0, 0.0), GetYaw(-113.f), 235.f, TEXT("Clothes line"));
 }
@@ -650,7 +726,7 @@ void AHasanHome::Tick(float DeltaSeconds)
 		}
 	}
 	const AHasanCharacter* Hasan = Missions->GetHasan();
-	if (!Hasan || !Garage.IsValid())
+	if (!Hasan || !bReady)
 	{
 		return;
 	}

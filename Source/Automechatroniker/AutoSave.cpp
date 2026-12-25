@@ -2,6 +2,7 @@
 
 #include "AutoSave.h"
 #include "Automechatroniker.h"
+#include "Flat.h"
 #include "HasanBalance.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -149,6 +150,12 @@ bool AutoSaves::Save(UWorld* World, bool bAuto)
 	{
 		Game->InTrunk.Add(Hasan->Weapons->GetPlace(Slot) == EWeaponPlace::InTrunk);
 		Game->Ammo.Add(Hasan->Weapons->GetAmmoOf(Slot));
+	}
+	if (const AFlat* Flat = AFlat::FindAround(World, Hasan->GetActorLocation()))
+	{
+		// The room is only there while he is in it. He will stand in front of the door
+		Game->HasanPlace = Flat->GetDoorstep() + FVector(0.0, 0.0, 94.0);
+		Game->HasanYaw = static_cast<float>(Flat->GetActorRotation().Yaw);
 	}
 	for (TActorIterator<AHasanCar> It(World); It; ++It)
 	{

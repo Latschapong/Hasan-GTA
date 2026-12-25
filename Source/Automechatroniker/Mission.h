@@ -128,6 +128,8 @@ public:
 	// ---- For the missions ----
 	FMissionTalk Talk;
 	void PlayScene(FMissionScene&& NewScene);
+	/** Black, this, and back. Hasan stands still meanwhile. False: something else is going on */
+	bool FadeThrough(TFunction<void()>&& What);
 	/** Only during a scene: after the shots that are still to come */
 	void AddShots(TArray<FSceneShot>&& NewShots);
 	bool IsInScene() const { return bInScene; }
