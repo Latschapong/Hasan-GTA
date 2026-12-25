@@ -24,7 +24,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Walk | W A S D | Left stick |
 | Look | Mouse | Right stick |
 | Sprint (hold) | Left Shift | A / Cross |
-| Jump | Space | X / Square |
+| Jump. In front of a wall, a fence or a car: over it or up on it (up to 2.3 m) | Space | X / Square |
 | Roll where the stick points (while aiming) | Space | X / Square |
 | Crouch and hide, up again | C | Left stick pressed |
 | Get into car | F | Y / Triangle |
@@ -63,6 +63,7 @@ There are people on the pavements. Everybody has a temper: some run, some stand 
 | Dodge (fists up). At the right moment the next blow hits twice as hard | Space | X |
 | Quiet takedown: from behind, before they notice | Left mouse button | RT |
 | Grab somebody from behind or with the hands up; again: push away. Attack button: neck. A pistol works at the same time | F | Y |
+| Shoulder a dead body, put it down. Behind his own car: into the trunk | F | Y |
 | Pick up a bottle, brick or cone, then throw it | F, left mouse button | Y, RT |
 
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
@@ -70,6 +71,9 @@ back by itself. Below a quarter he limps and holds his side. When it is empty he
 
 Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
 The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
+
+A bullet or a hard blow into the back of a car makes its tank leak. It leaves a trail of petrol; a shot into it or an explosion lights it, and the fire
+runs to the car (`AStreetFire`). Hasan and everybody else can burn too: a roll puts it out.
 
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).

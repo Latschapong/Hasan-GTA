@@ -49,6 +49,8 @@ enum class EGunSound : uint8
 	EngineCough,
 	/** Two wires */
 	Zap,
+	/** Petrol catches fire */
+	Ignite,
 	Num
 };
 

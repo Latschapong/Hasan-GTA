@@ -8,10 +8,13 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanClimb.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
+#include "PersonHit.h"
 #include "PersonModels.h"
+#include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
 
@@ -109,7 +112,8 @@ void APeopleShow::Note(const TCHAR* What) const
 				(Person->GetMiddle() - Home.GetLocation()).X, (Person->GetMiddle() - Home.GetLocation()).Y, (Person->GetMiddle() - Home.GetLocation()).Z);
 		}
 	}
-	UE_LOG(LogAuto, Log, TEXT("Show %s / %s: Hasan %.2f, picture %.1f ms (slowest %.1f)%s"), SceneName, What, Hasan->Health->GetPart(),
+	const FVector Place = Home.InverseTransformPosition(Hasan->GetActorLocation());
+	UE_LOG(LogAuto, Log, TEXT("Show %s / %s: Hasan %.2f at %.0f %.0f %.0f, picture %.1f ms (slowest %.1f)%s"), SceneName, What, Hasan->Health->GetPart(), Place.X, Place.Y, Place.Z,
 		1000.f * PicturesTime / FMath::Max(1, Pictures), 1000.f * SlowestPicture, *Line);
 }
 
@@ -170,6 +174,38 @@ void APeopleShow::PutCar(double Ahead, double Side, float Yaw)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Car = GetWorld()->SpawnActor<AHasanCar>(AHasanCar::StaticClass(), Home.TransformPosition(FVector(Ahead, Side, -29.0)), FRotator(0.0, Home.Rotator().Yaw + Yaw, 0.0), Params);
+}
+
+void APeopleShow::PutBlock(double Ahead, const FVector& HalfSize)
+{
+	if (Block.IsValid())
+	{
+		Block->Destroy();
+	}
+	// The cars only feel boxes
+	AActor* Wall = GetWorld()->SpawnActor<AActor>();
+	if (!Wall)
+	{
+		return;
+	}
+	UBoxComponent* Hard = NewObject<UBoxComponent>(Wall);
+	Wall->SetRootComponent(Hard);
+	Hard->SetBoxExtent(HalfSize);
+	Hard->SetCollisionProfileName(TEXT("BlockAll"));
+	Hard->RegisterComponent();
+	UStaticMeshComponent* Concrete = NewObject<UStaticMeshComponent>(Wall);
+	Concrete->SetupAttachment(Hard);
+	Concrete->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Concrete->SetRelativeScale3D(HalfSize / 50.0);
+	Concrete->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Concrete->RegisterComponent();
+	Wall->SetActorLocationAndRotation(Home.TransformPosition(FVector(Ahead, 0.0, HalfSize.Z - 92.0)), Home.Rotator());
+	Block = Wall;
+}
+
+void APeopleShow::StartClimbing()
+{
+	Note(Hasan->Climb->TryStart(Hasan->GetActorForwardVector(), 160.f, false) ? TEXT("climbs") : TEXT("does NOT climb"));
 }
 
 void APeopleShow::Plan()
@@ -244,6 +280,33 @@ void APeopleShow::Plan()
 	Picture(1.f, TEXT("shield"));
 	Then(3.f, [this]() { Note(TEXT("after three seconds under fire")); });
 
+	Scene(TEXT("body"), FVector(230.0, -300.0, 60.0), FVector(40.0, 0.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (ACitizen* Victim = Somebody(110.0, 0.0, 180.f, Office, 1))
+		{
+			FPersonHit Hit;
+			Hit.Kind = EHitKind::Bullet;
+			Hit.Point = Victim->GetActorLocation() + FVector(0.0, 0.0, 35.0);
+			Hit.Way = Hasan->GetActorForwardVector();
+			Hit.Damage = 400.f;
+			Hit.By = Hasan.Get();
+			Victim->TakeHit(Hit);
+		}
+	});
+	Then(3.f, [this]()
+	{
+		if (Folks.Num() > 0 && Folks[0].IsValid())
+		{
+			const FVector Lies = Folks[0]->GetMiddle();
+			Hasan->SetActorLocation(FVector(Lies.X, Lies.Y, Hasan->GetActorLocation().Z) - Hasan->GetActorForwardVector() * 75.0);
+		}
+	});
+	Then(0.3f, [this]() { Note(Hasan->Melee->UseHands() ? TEXT("picks it up") : TEXT("does NOT pick it up")); });
+	Picture(2.2f, TEXT("body"));
+	Then(0.2f, [this]() { Hasan->Melee->UseHands(); });
+	Then(1.5f, [this]() { Note(TEXT("put down")); });
+
 	Scene(TEXT("brick"), FVector(-160.0, -120.0, 70.0), FVector(500.0, 20.0, 0.0));
 	Then(0.1f, [this]() { AThrowable::Place(GetWorld(), EThrowable::Brick, Home.TransformPosition(FVector(50.0, 20.0, -92.0)), 0.f); Somebody(550.0, 0.0, 180.f, Senior, 1); });
 	Then(0.3f, [this]() { Note(Hasan->Melee->UseHands() ? TEXT("picks up") : TEXT("does NOT pick up")); });
@@ -274,9 +337,23 @@ void APeopleShow::Plan()
 	Picture(0.3f, TEXT("blast"));
 	Picture(3.5f, TEXT("blast-after"));
 
+	// ---- Over walls ----
+	const FVector BesideWall(-160.0, -430.0, 80.0);
+	Scene(TEXT("climb"), BesideWall, FVector(90.0, 0.0, 40.0));
+	Then(0.1f, [this]() { PutBlock(290.0, FVector(200.0, 150.0, 105.0)); });
+	Then(0.4f, [this]() { StartClimbing(); });
+	Picture(0.45f, TEXT("climb-hang"));
+	Picture(0.55f, TEXT("climb-up"));
+	Picture(1.4f, TEXT("climb-top"));
+	Scene(TEXT("vault"), BesideWall, FVector(90.0, 0.0, 0.0));
+	Then(0.1f, [this]() { PutBlock(110.0, FVector(12.0, 150.0, 47.0)); });
+	Then(0.4f, [this]() { StartClimbing(); });
+	Picture(0.55f, TEXT("vault"));
+	Then(1.2f, [this]() { Note(TEXT("after")); });
+
 	// ---- Cars ----
 	Scene(TEXT("lights"), FVector(620.0, -300.0, 60.0), FVector(250.0, 0.0, -20.0));
-	Then(0.1f, [this]() { PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
+	Then(0.1f, [this]() { if (Block.IsValid()) { Block->Destroy(); } PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
 	Then(0.5f, [this]()
 	{
 		if (Car.IsValid())
@@ -331,24 +408,7 @@ void APeopleShow::Plan()
 	Then(1.2f, [this]()
 	{
 		SceneName = TEXT("windscreen");
-		// The cars only feel boxes
-		AActor* Wall = GetWorld()->SpawnActor<AActor>();
-		if (Wall)
-		{
-			UBoxComponent* Hard = NewObject<UBoxComponent>(Wall);
-			Wall->SetRootComponent(Hard);
-			Hard->SetBoxExtent(FVector(40.0, 200.0, 45.0));
-			Hard->SetCollisionProfileName(TEXT("BlockAll"));
-			Hard->RegisterComponent();
-			UStaticMeshComponent* Concrete = NewObject<UStaticMeshComponent>(Wall);
-			Concrete->SetupAttachment(Hard);
-			Concrete->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-			Concrete->SetRelativeScale3D(FVector(0.8, 4.0, 0.9));
-			Concrete->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Concrete->RegisterComponent();
-			Wall->SetActorLocationAndRotation(Home.TransformPosition(FVector(1150.0, 0.0, -45.0)), Home.Rotator());
-			Block = Wall;
-		}
+		PutBlock(1150.0, FVector(40.0, 200.0, 45.0));
 		if (Camera)
 		{
 			const FVector Place = Home.TransformPosition(FVector(1050.0, -700.0, 90.0));
@@ -364,6 +424,92 @@ void APeopleShow::Plan()
 	Picture(0.1f, TEXT("windscreen"));
 	Then(0.4f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he is still INSIDE") : TEXT("he flew out")); });
 	Picture(2.5f, TEXT("windscreen-after"));
+
+	// ---- A trail of petrol, somebody who stands in it, and the car at its end ----
+	Scene(TEXT("petrol"), FVector(-150.0, -480.0, 130.0), FVector(330.0, 0.0, -60.0));
+	Then(0.1f, [this]()
+	{
+		if (Block.IsValid())
+		{
+			Block->Destroy();
+		}
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		PutCar(800.0, 0.0, 0.f);
+		Somebody(330.0, 0.0, 90.f, Casual, 1);
+		AStreetFire* Fire = AStreetFire::Get(GetWorld());
+		for (double Ahead = 60.0; Ahead < 680.0; Ahead += 25.0)
+		{
+			Fire->Pour(Home.TransformPosition(FVector(Ahead, 14.0 * FMath::Sin(Ahead * 0.02), -80.0)), 17.f);
+		}
+		if (Car.IsValid())
+		{
+			Fire->AddLeak(Car.Get(), FVector(-130.0, 0.0, -25.0));
+		}
+	});
+	Picture(1.f, TEXT("petrol"));
+	Then(0.2f, [this]() { Note(AStreetFire::Get(GetWorld())->Ignite(Home.TransformPosition(FVector(60.0, 0.0, -90.0)), 60.f, Hasan.Get()) ? TEXT("burns") : TEXT("does NOT burn")); });
+	Picture(0.9f, TEXT("petrol-trail"));
+	Picture(0.8f, TEXT("petrol-person"));
+	Picture(1.3f, TEXT("petrol-car"));
+	Picture(3.f, TEXT("petrol-after"));
+
+	// ---- Somebody else's car, with somebody in it ----
+	Scene(TEXT("carjack"), FVector(-70.0, -420.0, 80.0), FVector(160.0, -60.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		PutCar(200.0, 40.0, 0.f);
+		if (Car.IsValid())
+		{
+			Car->SetTrafficDriver(true);
+			Car->OnTrafficDriverOut = [this](AHasanCar& Taken, AHasanCharacter&)
+			{
+				Taken.SeatDriver(Somebody(-600.0, 0.0, 0.f, Worker, 1));
+			};
+			Car->Electrics->SetHeadlights(EHeadlights::Dipped);
+			Car->Electrics->SetIndicator(-1);
+			Hasan->SetActorLocation(Home.TransformPosition(FVector(120.0, -160.0, 0.0)));
+		}
+	});
+	Then(0.6f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->EnterCar(Hasan.Get());
+		}
+	});
+	Then(0.1f, [this]() { ShowFromHere(); });
+	Picture(1.35f, TEXT("carjack-grab"));
+	Picture(0.35f, TEXT("carjack-out"));
+	Then(0.3f, [this]() { ShowFromHere(); });
+	Picture(0.5f, TEXT("carjack-road"));
+	Then(3.f, [this]()
+	{
+		Note(Car.IsValid() && Car->IsDriven() ? TEXT("he drives") : TEXT("he does NOT drive"));
+		if (Car.IsValid() && Car->HasDriver())
+		{
+			Car->ExitCar();
+		}
+	});
+	Then(2.5f, [this]() { Note(TEXT("after")); });
+
+	// ---- And somebody who wants to talk about the scratch in his door ----
+	Scene(TEXT("angry"), FVector(120.0, -330.0, 60.0), FVector(90.0, 0.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (ACitizen* Angry = Somebody(420.0, 0.0, 180.f, Manager, 3))
+		{
+			Angry->GetAngryAt(Hasan.Get());
+		}
+	});
+	Picture(2.2f, TEXT("angry"));
+	Picture(3.6f, TEXT("angry-fight"));
 
 	Then(1.f, [this]()
 	{

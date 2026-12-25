@@ -48,6 +48,9 @@ private:
 	/** Hasan's place is the middle of the show, Ahead is in front of it. */
 	void ShowFromHere() const;
 	void PutCar(double Ahead, double Side, float Yaw);
+	/** A block of concrete on the ground in front of him */
+	void PutBlock(double Ahead, const FVector& HalfSize);
+	void StartClimbing();
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;

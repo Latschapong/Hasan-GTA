@@ -28,10 +28,12 @@ namespace
 	const FLampPlace LampPlaces[] = {
 		{ 0, 208.0, -60.0, -5.0, 11.0 }, { 0, 208.0, 60.0, -5.0, 11.0 },
 		{ 1, -205.0, -60.0, 2.5, 11.0 }, { 1, -205.0, 60.0, 2.5, 11.0 },
-		{ 2, 203.0, -73.0, -5.0, 8.0 }, { 2, 203.0, 73.0, -5.0, 8.0 },
-		{ 2, -205.5, -69.0, 7.0, 7.0 }, { 2, -205.5, 69.0, 7.0, 7.0 }
+		{ 2, 203.0, -73.0, -5.0, 8.0 }, { 3, 203.0, 73.0, -5.0, 8.0 },
+		{ 2, -205.5, -69.0, 7.0, 7.0 }, { 3, -205.5, 69.0, 7.0, 7.0 }
 	};
-	const FLinearColor LampColors[] = { FLinearColor(9.f, 8.2f, 6.4f), FLinearColor(9.f, 0.25f, 0.12f), FLinearColor(9.f, 3.6f, 0.15f) };
+	const FLinearColor LampColors[] = { FLinearColor(9.f, 8.2f, 6.4f), FLinearColor(9.f, 0.25f, 0.12f), FLinearColor(9.f, 3.6f, 0.15f), FLinearColor(9.f, 3.6f, 0.15f) };
+	/** Seconds from one blink to the next */
+	constexpr float IndicatorPace = 0.72f;
 }
 
 void UCarElectricsComponent::SetHorn(bool bPressed)
@@ -65,6 +67,7 @@ void UCarElectricsComponent::Kill()
 {
 	bDead = true;
 	bHorn = false;
+	Indicator = 0;
 	AlarmTime = 0.f;
 	Headlights = EHeadlights::Off;
 }
@@ -110,6 +113,8 @@ void UCarElectricsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// It always starts with the light on
+	IndicatorTime = Indicator != 0 ? IndicatorTime + DeltaTime : 0.f;
 	NextWarning -= DeltaTime;
 	if (bHorn && NextWarning <= 0.f)
 	{
@@ -166,8 +171,10 @@ void UCarElectricsComponent::MakeLamps()
 void UCarElectricsComponent::ShowLamps()
 {
 	const bool bFlash = AlarmTime > 0.f && FMath::Fmod(AlarmTime * AlarmPace, 1.f) < 0.5f;
+	const bool bBlink = Indicator != 0 && FMath::Fmod(IndicatorTime, IndicatorPace) < 0.55f * IndicatorPace;
 	const float Beam = Headlights == EHeadlights::Full || bFlash ? 1.f : Headlights == EHeadlights::Dipped ? 0.6f : 0.f;
-	const float Wanted[NumGroups] = { Beam, bDead ? 0.f : bBraking ? 1.f : Headlights != EHeadlights::Off ? 0.35f : 0.f, bFlash ? 1.f : 0.f };
+	const float Wanted[NumGroups] = { Beam, bDead ? 0.f : bBraking ? 1.f : Headlights != EHeadlights::Off ? 0.35f : 0.f,
+		bFlash || (bBlink && Indicator < 0) ? 1.f : 0.f, bFlash || (bBlink && Indicator > 0) ? 1.f : 0.f };
 	bool bChanged = false;
 	bool bAnything = false;
 	for (int32 Group = 0; Group < NumGroups; ++Group)

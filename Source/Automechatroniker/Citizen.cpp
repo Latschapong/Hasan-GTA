@@ -59,6 +59,10 @@ namespace
 		TEXT("Hilfe!"), TEXT("Er het e Waffe!"), TEXT("Polizei!"), TEXT("Weg da!"), TEXT("Aaaah!") };
 	const TCHAR* const AngryLines[] = {
 		TEXT("Jetzt chunsch dra!"), TEXT("Spinnsch eigentlich?!"), TEXT("Chum, chum, chum!"), TEXT("Das git Schmerzensgeld!") };
+	const TCHAR* const PulledOutLines[] = {
+		TEXT("Hey! Das isch es Firmenauto!"), TEXT("De Leasingvertrag lauft no drü Jahr!"), TEXT("Nei! Mis Halbtax lit no im Handschuehfach!"), TEXT("Ich ha en Chindersitz hine, du Sauhund!") };
+	const TCHAR* const RuinedLines[] = {
+		TEXT("Hesch du dini Prüefig im Lotto gwunne?!"), TEXT("Uusstiige! Mir fülled jetzt es Unfallprotokoll us!"), TEXT("Das isch früsch poliert gsi!"), TEXT("Min Aawalt frisst dich zum Znüni!") };
 	const TCHAR* const GunmanLines[] = {
 		TEXT("Ich han 21 Wiederholigskürs gmacht!"), TEXT("Das isch s Sturmgwehr vom Vatter Staat!"), TEXT("Im Wald triff ich besser, aber guet!"), TEXT("Waffeschii isch gültig!") };
 	const TCHAR* const BegLines[] = {
@@ -183,6 +187,7 @@ void ACitizen::Enter(ECitizenState NewState)
 	State = NewState;
 	StateTime = 0.f;
 	bFacing = false;
+	bComesCloser = false;
 	bStriking = false;
 	WantedWay = FVector::ZeroVector;
 	WantedSpeed = 0.f;
@@ -285,29 +290,7 @@ void ACitizen::Tick(float DeltaSeconds)
 		break;
 
 	case ECitizenState::Confront:
-		bFacing = true;
-		FacePlace = Him;
-		Body->LookAt(Him);
-		if (StateTime > Patience)
-		{
-			const double Far = (GetActorLocation() - Him).Size2D();
-			FollowTime = 0.f;
-			FollowStep = 0;
-			if (Far < 260.0 && Temper == ETemper::Aggressive && People.IsValid() && !People->IsHasanDriving())
-			{
-				Enemy = GetHasan();
-				Say(AnyOf(AngryLines));
-				Enter(ECitizenState::Fight);
-			}
-			else if (Far < 500.0 && Temper != ETemper::Aggressive && Temper != ETemper::Brave)
-			{
-				FleeFrom(Him, 6.f);
-			}
-			else
-			{
-				Enter(ECitizenState::Stroll);
-			}
-		}
+		Confront(DeltaSeconds);
 		break;
 
 	case ECitizenState::HandsUp:
@@ -363,6 +346,15 @@ void ACitizen::Tick(float DeltaSeconds)
 		break;
 
 	case ECitizenState::Held:
+		if (bInSeat)
+		{
+			// The car is gone
+			if (!GetAttachParentActor())
+			{
+				ThrowOut(FVector(0.0, 0.0, 100.0), nullptr);
+			}
+			break;
+		}
 		// The brave ones wriggle, the others hope that it is over soon
 		Struggle += DeltaSeconds * (Temper == ETemper::Aggressive ? 0.13f : Temper == ETemper::Brave ? 0.11f : 0.055f) * Toughness;
 		if (!Holder.IsValid())
@@ -480,6 +472,71 @@ void ACitizen::Walk(float DeltaSeconds)
 		const double Now = GetActorRotation().Yaw;
 		const double Turn = FRotator::NormalizeAxis(Look.Rotation().Yaw - Now);
 		SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-(bFacing ? 7.0 : 9.0) * DeltaSeconds)), 0.0));
+	}
+}
+
+void ACitizen::GetAngryAt(AActor* By, const TCHAR* Text)
+{
+	if (!By || !IsUpright() || State == ECitizenState::Held || Body->IsLimp())
+	{
+		return;
+	}
+	Enemy = By;
+	Enter(ECitizenState::Confront);
+	bComesCloser = true;
+	Patience = FMath::FRandRange(6.f, 9.f);
+	Say(Text ? Text : AnyOf(RuinedLines), 3.4f);
+}
+
+void ACitizen::Confront(float DeltaSeconds)
+{
+	const FVector Him = People.IsValid() ? People->GetHasanPlace() : GetActorLocation() + GetActorForwardVector() * 1000.0;
+	const FVector ToHim = Him - GetActorLocation();
+	const double Far = ToHim.Size2D();
+	const bool bDriving = People.IsValid() && People->IsHasanDriving();
+	bFacing = true;
+	FacePlace = Him;
+	Body->LookAt(Him);
+	if (bComesCloser)
+	{
+		// Right up to his face, or to his window. But not after a car that drives away
+		const double Wanted = bDriving ? 210.0 : 130.0;
+		if (Far > Wanted && Far < 1500.0)
+		{
+			WantedWay = ToHim.GetSafeNormal2D();
+			WantedSpeed = Far > 450.0 && !bDriving ? 330.f : 190.f;
+		}
+		else if (!bDriving && Far < 200.0)
+		{
+			Patience = FMath::Min(Patience, StateTime + 2.2f); // has said enough soon
+		}
+		const AHasanCharacter* Hasan = GetHasan();
+		if (Hasan && Hasan->GetDownTime() < 0.f && Hasan->Weapons->HasFirearm() && Temper != ETemper::Aggressive && !bDriving)
+		{
+			FleeFrom(Him, FMath::FRandRange(6.f, 10.f));
+			return;
+		}
+	}
+	if (StateTime <= Patience)
+	{
+		return;
+	}
+	FollowTime = 0.f;
+	FollowStep = 0;
+	const bool bWantsMore = Temper == ETemper::Aggressive || (bComesCloser && Temper == ETemper::Brave);
+	if (Far < 260.0 && bWantsMore && People.IsValid() && !bDriving)
+	{
+		Enemy = GetHasan();
+		Say(AnyOf(AngryLines));
+		Enter(ECitizenState::Fight);
+	}
+	else if (Far < 500.0 && Temper != ETemper::Aggressive && Temper != ETemper::Brave && !bComesCloser)
+	{
+		FleeFrom(Him, 6.f);
+	}
+	else
+	{
+		Enter(ECitizenState::Stroll);
 	}
 }
 
@@ -1501,6 +1558,58 @@ void ACitizen::LosePart(PersonParts::EPart Part, const FVector& Way, float Stren
 	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Splat, Piece.Middle, 1.f);
 }
 
+void ACitizen::BurnOn(float DeltaSeconds, AActor* By)
+{
+	const float Before = Burnt;
+	Burnt += DeltaSeconds;
+	if (FMath::FloorToInt32(Burnt * 3.f) != FMath::FloorToInt32(Before * 3.f))
+	{
+		Body->Burn(FMath::Min(0.85f, 0.12f * Burnt));
+	}
+	if (IsDead())
+	{
+		return;
+	}
+	Health -= 10.f * DeltaSeconds / Toughness;
+	SinceHurt = 0.f;
+	if (By)
+	{
+		Enemy = By;
+	}
+	if (ScreamPause <= 0.f)
+	{
+		ScreamPause = FMath::FRandRange(1.3f, 2.4f);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), Body->GetPerson().bFemale ? EGunSound::ScreamFemale : EGunSound::ScreamMale, GetMiddle(), 0.95f);
+		AStreetPeople::Report(GetWorld(), EStreetNoise::Scream, GetMiddle(), By);
+	}
+	if (Health <= 0.f)
+	{
+		if (!Body->IsLimp())
+		{
+			Collapse(GetVelocity() * 0.7);
+		}
+		Die(By);
+		return;
+	}
+	if (!IsUpright() || State == ECitizenState::Held)
+	{
+		return;
+	}
+	if (Health < WoundedHealth * 0.5f)
+	{
+		Collapse(GetVelocity() * 0.8);
+		return;
+	}
+	// Away from it, but it always comes along: another direction every second
+	PanicTurn -= DeltaSeconds;
+	if (PanicTurn <= 0.f || State != ECitizenState::Flee)
+	{
+		PanicTurn = FMath::FRandRange(0.5f, 1.2f);
+		const FVector Way = FRotator(0.0, GetActorRotation().Yaw + FMath::FRandRange(-75.f, 75.f), 0.0).Vector();
+		FleeFrom(GetActorLocation() - Way * 500.0, 6.f);
+	}
+}
+
 void ACitizen::TakeBlast(const FVector& Location, float Power, double Radius)
 {
 	const FVector Middle = GetMiddle();
@@ -1582,6 +1691,12 @@ void ACitizen::Collapse(const FVector& Velocity)
 	if (State == ECitizenState::Held)
 	{
 		Holder = nullptr;
+	}
+	if (bInSeat)
+	{
+		bInSeat = false;
+		DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		SetActorRotation(FRotator(0.0, GetActorRotation().Yaw, 0.0));
 	}
 	Body->Acting.StopMove();
 	Body->Collapse(Velocity);
@@ -2075,4 +2190,49 @@ void ACitizen::Release(const FVector& Velocity)
 		return;
 	}
 	React(Enemy.Get(), Temper == ETemper::Scared);
+}
+
+// ---------------------------------------------------------------------------------------------
+// In a car
+// ---------------------------------------------------------------------------------------------
+
+void ACitizen::SitIn(AActor* Car, const FVector& Place)
+{
+	Enter(ECitizenState::Held);
+	bInSeat = true;
+	Body->Acting.SetAct(EPersonAct::Sit);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	AttachToActor(Car, FAttachmentTransformRules::KeepWorldTransform);
+	SetActorRelativeLocation(Place);
+	SetActorRelativeRotation(FRotator::ZeroRotator);
+}
+
+void ACitizen::DragOut(const FVector& Place, float Yaw, bool bOnFeet)
+{
+	if (!bInSeat)
+	{
+		return;
+	}
+	if (bOnFeet && Body->Acting.GetAct() != EPersonAct::Held)
+	{
+		Body->Acting.SetAct(EPersonAct::Held);
+		Say(AnyOf(PulledOutLines), 3.f);
+	}
+	SetActorRelativeLocation(Place);
+	SetActorRelativeRotation(FRotator(0.f, Yaw, 0.f));
+}
+
+void ACitizen::ThrowOut(const FVector& Velocity, AActor* By)
+{
+	if (bInSeat)
+	{
+		Enemy = By;
+		if (By && LineTime <= 0.f)
+		{
+			Say(AnyOf(PulledOutLines), 3.f);
+		}
+		Collapse(Velocity);
+	}
 }

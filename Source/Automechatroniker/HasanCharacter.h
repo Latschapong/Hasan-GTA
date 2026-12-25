@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
+class UHasanClimbComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanMeleeComponent;
@@ -61,8 +62,13 @@ public:
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
 	/** The weapon that is marked in the menu of the trunk (slot) */
 	int32 GetTrunkSlot() const { return TrunkSlot; }
+	/** His own car, if he stands behind it */
+	AHasanCar* FindTrunk() const;
 	/** He stands behind his own car and could open its trunk. */
 	bool IsAtTrunk() const { return bAtTrunk; }
+
+	/** Over a wall or up on something */
+	bool IsClimbing() const;
 
 	/** The quick roll while he aims */
 	bool IsRolling() const { return RollTime >= 0.f; }
@@ -102,6 +108,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
+
+	/** Walls, fences, cars: up and over */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanClimbComponent> Climb;
 
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -255,12 +265,13 @@ private:
 	/** From the trunk to Hasan, or back */
 	void SwapInTrunk();
 	void UpdateTrunk(float DeltaSeconds);
-	AHasanCar* FindTrunk() const;
 
 	void UpdateHealth(float DeltaSeconds);
 
 	/** Aiming and the jump button: he rolls where the stick points, like in San Andreas. */
 	void StartRoll();
+	/** Where he wants to go: the stick, or straight ahead */
+	FVector FindWay() const;
 	void UpdateRoll(float DeltaSeconds);
 	void EndRoll();
 

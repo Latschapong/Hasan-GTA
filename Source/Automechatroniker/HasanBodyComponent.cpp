@@ -438,6 +438,44 @@ FHasanPose FHasanPose::Jump(float Rising, float RunAlpha)
 	return Pose;
 }
 
+FHasanPose FHasanPose::Climb(int32 Stage, float Time)
+{
+	// He is heavy: hanging and pulling himself up his legs look for something to stand on
+	const float Kick = FMath::Sin(Time * 13.f);
+	switch (Stage)
+	{
+	case 1:
+		return MakeAirPose({ -3.f, -5.f, -20.f, 20.f + 16.f * Kick, 34.f - 12.f * Kick, -34.f, 16.f - 16.f * Kick, 32.f + 12.f * Kick, -34.f, 168.f, 8.f, 168.f, 8.f, 8.f });
+	case 2:
+		return MakeAirPose({ 16.f, 26.f, -34.f, 24.f + 13.f * Kick, 40.f, -30.f, 20.f - 13.f * Kick, 38.f, -34.f, 42.f, 40.f, 42.f, 40.f, 24.f });
+	case 3:
+		return MakeAirPose({ 42.f, 22.f, -44.f, 34.f, 26.f, -40.f, 128.f, 118.f, -30.f, 62.f, 20.f, 62.f, 20.f, 16.f });
+	case 4:
+	{
+		FHasanPose Pose = Crouch();
+		Pose[EHasanBone::Chest] = Lean(27.f);
+		Pose[EHasanBone::UpperArmL] = Spread(16.f, -1.f) * Swing(48.f);
+		Pose[EHasanBone::UpperArmR] = Spread(20.f, 1.f) * Swing(42.f);
+		return Pose;
+	}
+	case 5:
+		return MakeAirPose({ 16.f, 16.f, -16.f, -16.f, 22.f, -40.f, 62.f, 70.f, -8.f, 52.f, 16.f, -22.f, 40.f, 14.f });
+	case 6:
+	{
+		// Weight on the left hand, both legs pass on the right
+		FHasanPose Pose = MakeAirPose({ 14.f, 10.f, -14.f, 86.f, 56.f, -16.f, 98.f, 44.f, -12.f, 20.f, 8.f, 30.f, 40.f, 34.f });
+		Pose[EHasanBone::Pelvis] = Turn(-14.f) * Tip(-40.f) * Pose[EHasanBone::Pelvis];
+		Pose[EHasanBone::Chest] = Tip(14.f) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Tip(18.f) * Pose[EHasanBone::Head];
+		return Pose;
+	}
+	case 7:
+		return MakeAirPose({ 9.f, 14.f, -4.f, 44.f, 30.f, 2.f, 14.f, 46.f, -20.f, 24.f, 46.f, 16.f, 50.f, 32.f });
+	default:
+		return Idle(Time);
+	}
+}
+
 FHasanPose FHasanPose::Drive(float Steer)
 {
 	FHasanPose Pose;
@@ -536,6 +574,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	Acting->Update(DeltaTime);
 	SneakAlpha = FMath::FInterpTo(SneakAlpha, bSneaking ? 1.f : 0.f, DeltaTime, 8.f);
+	ClimbAlpha = WantedClimb > ClimbAlpha ? FMath::Min(WantedClimb, ClimbAlpha + DeltaTime * 9.f) : FMath::Max(WantedClimb, ClimbAlpha - DeltaTime * 4.5f);
 	LimpAlpha = FMath::FInterpTo(LimpAlpha, WantedLimp, DeltaTime, 2.5f);
 	StrafeAlpha = FMath::FInterpTo(StrafeAlpha, bStrafing ? 1.f : 0.f, DeltaTime, 9.f);
 	bPaintNeeded |= Wounds.Update(DeltaTime);
@@ -767,6 +806,13 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	{
 		Acting->Apply(Pose, MoveAlpha, StepPhase);
 	}
+	if (Load > 0.f)
+	{
+		// Bent under the weight, the loaded shoulder up, the head out of the way
+		Pose[EHasanBone::Chest] = Tip(-7.f * Load) * Lean(9.f * Load) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Tip(-13.f * Load) * Lean(-7.f * Load) * Pose[EHasanBone::Head];
+		Pose[EHasanBone::UpperArmL] = Spread(12.f * Load, -1.f) * Pose[EHasanBone::UpperArmL];
+	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
 	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
 	if (AirAlpha > 0.f)
@@ -913,7 +959,15 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	// The body moves over the leg that carries him
 	const float Onto = -FMath::Cos(StepPhase - UE_TWO_PI * FMath::Lerp(0.28f, 0.13f, RunAlpha)) * FMath::Lerp(2.4f, 1.4f, RunAlpha) * MoveAlpha;
-	const float OnFeet = (1.f - AirAlpha) * (1.f - FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
+	float OnFeet = (1.f - AirAlpha) * (1.f - FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
+	if (ClimbAlpha > 0.f)
+	{
+		FHasanPose Now = FHasanPose::Climb(FMath::RoundToInt(ClimbPose.StageA), ClimbPose.Seconds);
+		Now.Blend(FHasanPose::Climb(FMath::RoundToInt(ClimbPose.StageB), ClimbPose.Seconds), ClimbPose.Part);
+		const float Amount = SmoothRamp(ClimbAlpha);
+		Pose.Blend(Now, Amount);
+		OnFeet = FMath::Lerp(OnFeet, ClimbPose.Floor, Amount);
+	}
 	ApplyPose(Pose, OnFeet, FVector(Acting->GetLunge(), Onto, 0.f) * OnFeet);
 }
 
@@ -1406,6 +1460,27 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	if (LeftCarry > 0.f)
 	{
 		CarryOnTheLeft(BoneRotation, BonePosition);
+	}
+	if (Load > 0.01f)
+	{
+		// The right hand on the legs that hang down in front of him
+		const FQuat& ChestTurn = BoneRotation[static_cast<int32>(EHasanBone::Chest)];
+		const FVector Place = BonePosition[static_cast<int32>(EHasanBone::UpperArmR)] + ChestTurn.RotateVector(FVector(33.0, -4.0, -17.0));
+		const FQuat Turned = ChestTurn * FRotationMatrix::MakeFromXZ(FVector(0.35, -0.9, 0.1), FVector(0.0, 0.1, 1.0)).ToQuat();
+		PlaceHand(BoneRotation, BonePosition, true, Place, Turned, Load);
+		Fist[1] = 0.4f * Load;
+	}
+	for (int32 Hand = 0; Hand < 2 && WantedClimb > 0.f; ++Hand)
+	{
+		if (ClimbPose.Hands[Hand] > 0.01f)
+		{
+			// Fingers over the edge, palm down
+			const bool bRight = Hand == 1;
+			const FQuat Turned = FRotationMatrix::MakeFromXZ(FVector(0.97, 0.0, -0.24), FVector(0.0, bRight ? -1.0 : 1.0, 0.0)).ToQuat();
+			const FVector Palm = GetComponentTransform().InverseTransformPosition(ClimbPose.Places[Hand]);
+			PlaceHand(BoneRotation, BonePosition, bRight, Palm - Turned.RotateVector(FVector(PalmAlong, 0.0, 0.0)), Turned, ClimbPose.Hands[Hand]);
+			Fist[Hand] = 0.35f * ClimbPose.Hands[Hand];
+		}
 	}
 	const int32 ChestBone = static_cast<int32>(EHasanBone::Chest);
 	ChestMove = FTransform(BoneRotation[ChestBone], BonePosition[ChestBone] - BoneRotation[ChestBone].RotateVector(FVector(AutoData_Hasan::Joints[ChestBone])));

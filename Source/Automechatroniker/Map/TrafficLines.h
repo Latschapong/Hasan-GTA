@@ -19,6 +19,8 @@ struct FTrafficCrossing
 	/** 1 = right, -1 = left, 0 = straight on */
 	int32 Turn = 0;
 	bool bGranted = false;
+	/** On the motorway: does not ask, the others wait */
+	bool bAlways = false;
 };
 
 struct FTrafficPoint
@@ -56,6 +58,11 @@ public:
 	/** Adds roads until the way is known up to here, and forgets what lies far behind. */
 	void Extend(FTrafficWay& Way, float Along, float Ahead, FRandomStream& Dice) const;
 
+	/** The lane next to a place. Facing: prefers the one that goes this way. False if there is no road within Reach metres. */
+	bool FindLane(const FVector& Place, const FVector2D& Facing, double Reach, int32& OutRoad, bool& bOutForward, float& OutAlong) const;
+	/** The quickest way along the lanes, also over the motorway. Ends at the place next to the goal. */
+	bool FindRoute(const FVector& From, const FVector2D& Facing, const FVector& To, FTrafficWay& Out) const;
+
 	/** A random place on a road, the busy ones more often. False if there is none. */
 	bool FindPlace(const FVector& Near, double Nearest, double Furthest, FRandomStream& Dice, int32& OutRoad, float& OutAlong, FVector& OutPlace) const;
 
@@ -74,6 +81,7 @@ private:
 		bool bAtStart;
 	};
 
+	void ConnectSlipRoads();
 	bool IsRing(int32 Road) const { return Ring[Road] != 0; }
 	bool MayDrive(int32 Road, bool bForward) const;
 	/** In the direction of the car. */
@@ -84,6 +92,8 @@ private:
 	float RoadPace(int32 Road, bool bFast) const;
 	/** Which road comes next: INDEX_NONE at a dead end. */
 	int32 ChooseNext(const FTrafficWay& Way, int32 Node, FRandomStream& Dice, bool& bOutForward) const;
+	/** The rest of the last road, and through the junction to the next one. */
+	void AddNext(FTrafficWay& Way, int32 Node, int32 Next, bool bNextForward) const;
 	void AddPoint(FTrafficWay& Way, const FVector& Place, float Pace) const;
 	void AddLane(FTrafficWay& Way, double Until) const;
 	static void LimitPace(FTrafficWay& Way);
@@ -93,6 +103,8 @@ private:
 	TArray<int32> StartNode;
 	TArray<int32> EndNode;
 	TArray<uint8> Ring;   // 0 = no, 1 = counterclockwise as drawn, 2 = drawn the other way
+	TArray<uint8> Slip;   // slip roads: 1 = driven as drawn, 2 = the other way, 0 = all other roads
+	TArray<float> SlipJoin;   // and this far from the motorway's end they lie on its right lane
 	TArray<TArray<FParkedRow>> Parked;
 };
 

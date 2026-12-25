@@ -12,6 +12,7 @@ namespace
 	constexpr float GentleBraking = 2.4f;
 	/** From the middle of the road to the middle of the car */
 	constexpr double BesideParkedCars = 0.48;
+	constexpr double MotorwaySlowLane = 6.22;
 	constexpr double ParkedOpposite = 2.7;
 
 	double CrossOf(const FVector2D& A, const FVector2D& B)
@@ -112,6 +113,8 @@ void FTrafficLanes::Connect(const FIslandData& InData)
 		}
 	}
 
+	ConnectSlipRoads();
+
 	// Where cars are parked the lane is narrower
 	for (const FIslandThing& Thing : Data->Things)
 	{
@@ -162,10 +165,56 @@ void FTrafficLanes::Connect(const FIslandData& InData)
 	}
 }
 
+void FTrafficLanes::ConnectSlipRoads()
+{
+	Slip.Init(0, Data->Roads.Num());
+	SlipJoin.Init(0.f, Data->Roads.Num());
+	for (const TArray<FEnd>& Ends : Nodes)
+	{
+		const FEnd* Fast = nullptr;
+		for (const FEnd& End : Ends)
+		{
+			Fast = Data->Roads[End.Road].Kind == EIslandRoad::Motorway ? &End : Fast;
+		}
+		if (!Fast)
+		{
+			continue;
+		}
+		FVector2D Main;
+		const FVector Middle = PlaceOnRoad(Fast->Road, Fast->bAtStart, 0.0, &Main);
+		for (const FEnd& End : Ends)
+		{
+			const FIslandRoad& Road = Data->Roads[End.Road];
+			if (Road.Kind != EIslandRoad::Link)
+			{
+				continue;
+			}
+			// The slip road begins in the middle of the motorway and moves over to the lane beside it
+			double Along = 0.0, Aside = 0.0, Ahead = 0.0;
+			while (FMath::Abs(Aside) < MotorwaySlowLane && Along < Road.Along.Last() * 0.6)
+			{
+				Along += 1.0;
+				const FVector Place = PlaceOnRoad(End.Road, End.bAtStart, Along);
+				const FVector2D There(Place.X - Middle.X, Place.Y - Middle.Y);
+				Aside = CrossOf(Main, There);
+				Ahead = DotOf(Main, There);
+			}
+			// On the right the cars go with Main, on the left against it. Away from here is an exit, towards here an entry
+			const bool bAway = (Aside < 0.0) == (Ahead > 0.0);
+			Slip[End.Road] = bAway == End.bAtStart ? 1 : 2;
+			SlipJoin[End.Road] = static_cast<float>(Along);
+		}
+	}
+}
+
 bool FTrafficLanes::MayDrive(int32 Road, bool bForward) const
 {
 	const EIslandRoad Kind = Data->Roads[Road].Kind;
-	return Kind != EIslandRoad::Rail && Kind != EIslandRoad::Link && (Ring[Road] == 0 || (Ring[Road] == 1) == bForward);
+	if (Kind == EIslandRoad::Link)
+	{
+		return Slip[Road] == (bForward ? 1 : 2);
+	}
+	return Kind != EIslandRoad::Rail && (Ring[Road] == 0 || (Ring[Road] == 1) == bForward);
 }
 
 FVector FTrafficLanes::PlaceOnRoad(int32 RoadIndex, bool bForward, double Along, FVector2D* OutWay) const
@@ -193,9 +242,9 @@ double FTrafficLanes::LaneOffset(int32 RoadIndex, bool bForward, bool bFast, dou
 	const FIslandRoad& Road = Data->Roads[RoadIndex];
 	if (Road.Kind == EIslandRoad::Motorway)
 	{
-		return bFast ? 2.68 : 6.22;
+		return bFast ? 2.68 : MotorwaySlowLane;
 	}
-	if (IsRing(RoadIndex))
+	if (IsRing(RoadIndex) || Road.Kind == EIslandRoad::Link)
 	{
 		return 0.0;
 	}
@@ -239,6 +288,7 @@ float FTrafficLanes::RoadPace(int32 RoadIndex, bool bFast) const
 	switch (Road.Kind)
 	{
 	case EIslandRoad::Motorway: return bFast ? 35.f : 29.f;
+	case EIslandRoad::Link: return 15.f;
 	case EIslandRoad::Trunk:
 	case EIslandRoad::Primary:
 	case EIslandRoad::Secondary: return Road.bUrban ? 13.9f : 21.5f;
@@ -302,6 +352,11 @@ int32 FTrafficLanes::ChooseNext(const FTrafficWay& Way, int32 Node, FRandomStrea
 		{
 			Weight *= 0.4; // the big roads carry most of the traffic
 		}
+		if (Data->Roads[End.Road].Kind == EIslandRoad::Link)
+		{
+			// Only from the right lane
+			Weight = Old.Kind != EIslandRoad::Motorway ? 0.8 : Way.bFastLane ? 0.0 : 0.7;
+		}
 		if (IsRing(Way.Road) && !IsRing(End.Road))
 		{
 			Weight = 0.9;
@@ -336,8 +391,7 @@ void FTrafficLanes::Extend(FTrafficWay& Way, float Along, float Ahead, FRandomSt
 	const int32 NumBefore = Way.Points.Num();
 	while (!Way.bFinished && (Way.Points.Num() == 0 || Way.Points.Last().Along < Along + Ahead))
 	{
-		const FIslandRoad& Old = Data->Roads[Way.Road];
-		const double Length = Old.Along.Last();
+		const double Length = Data->Roads[Way.Road].Along.Last();
 		const int32 Node = Way.bForward ? EndNode[Way.Road] : StartNode[Way.Road];
 		bool bNextForward = true;
 		const int32 Next = ChooseNext(Way, Node, Dice, bNextForward);
@@ -348,64 +402,7 @@ void FTrafficLanes::Extend(FTrafficWay& Way, float Along, float Ahead, FRandomSt
 			break;
 		}
 
-		// ---- How much room does the turn need? ----
-		const FIslandRoad& New = Data->Roads[Next];
-		FVector2D Coming, Going;
-		PlaceOnRoad(Way.Road, Way.bForward, Length - 6.0, &Coming);
-		PlaceOnRoad(Next, bNextForward, 6.0, &Going);
-		const double Turn = TurnBetween(Coming, Going);
-		const auto Room = [&](int32 Road, float Trim, double Widest)
-		{
-			const double Whole = Data->Roads[Road].Along.Last();
-			if (IsRing(Road))
-			{
-				return FMath::Min(5.0, Whole * 0.35);
-			}
-			return FMath::Min(FMath::Max<double>(Trim, 2.0 + (Widest / 2 + 3.5) * FMath::Clamp((FMath::Abs(Turn) - 10.0) / 60.0, 0.0, 1.0)), Whole * 0.45);
-		};
-		const bool bRingAhead = IsRing(Next) != IsRing(Way.Road);
-		double Before = Room(Way.Road, Way.bForward ? Old.TrimEnd : Old.TrimStart, New.Width);
-		double After = Room(Next, bNextForward ? New.TrimStart : New.TrimEnd, Old.Width);
-		if (bRingAhead)
-		{
-			(IsRing(Next) ? Before : After) = FMath::Max(IsRing(Next) ? Before : After, FMath::Min(9.0, (IsRing(Next) ? Length : static_cast<double>(New.Along.Last())) * 0.45));
-		}
-
-		// ---- The rest of this road, then through the junction in a curve ----
-		AddLane(Way, FMath::Max<double>(Way.RoadDone, Length - Before));
-		FVector2D From2, To2;
-		const FVector A = PlaceOnLane(Way.Road, Way.bForward, Way.bFastLane, Way.RoadDone, &From2);
-		const FVector B = PlaceOnLane(Next, bNextForward, Way.bFastLane, After, &To2);
-		const double Distance = FlatDistance(A, B);
-		const FVector HandleA = A + FVector(From2.X, From2.Y, 0.0) * (Distance * 0.38), HandleB = B - FVector(To2.X, To2.Y, 0.0) * (Distance * 0.38);
-
-		FTrafficCrossing Crossing;
-		Crossing.Node = Node;
-		Crossing.FromLane = Way.Road * 2 + (Way.bForward ? 1 : 0);
-		Crossing.From = Way.Points.Num() > 0 ? Way.Points.Last().Along : 0.f;
-		const float Pace = FMath::Min(RoadPace(Way.Road, Way.bFastLane), RoadPace(Next, Way.bFastLane));
-		const int32 Steps = FMath::Max(2, static_cast<int32>(FMath::CeilToDouble(Distance / 1.5)));
-		for (int32 Step = 1; Step <= Steps; ++Step)
-		{
-			const double T = static_cast<double>(Step) / Steps, S = 1.0 - T;
-			FVector Place = A * (S * S * S) + HandleA * (3 * S * S * T) + HandleB * (3 * S * T * T) + B * (T * T * T);
-			Place.Z = A.Z + (B.Z - A.Z) * T;
-			AddPoint(Way, Place, Pace);
-		}
-		Crossing.To = Way.Points.Last().Along;
-		const double Whole = TurnBetween(From2, To2);
-		Crossing.Turn = IsRing(Next) ? 0 : IsRing(Way.Road) ? 1 : Whole > 35.0 ? -1 : Whole < -35.0 ? 1 : 0;
-		const uint8 GiveWay = static_cast<uint8>(Way.bForward ? EIslandEnd::GiveWayAtEnd : EIslandEnd::GiveWayAtStart);
-		const bool bGivesWay = (Old.Ends & GiveWay) != 0 || (IsRing(Next) && !IsRing(Way.Road));
-		Crossing.Rank = IsRing(Way.Road) ? 0 : (bGivesWay ? 2 : 0) + (Crossing.Turn < 0 ? 1 : 0);
-		if (Nodes[Node].Num() > 2 && Old.Kind != EIslandRoad::Motorway)
-		{
-			Way.Crossings.Add(Crossing);
-		}
-
-		Way.Road = Next;
-		Way.bForward = bNextForward;
-		Way.RoadDone = static_cast<float>(After);
+		AddNext(Way, Node, Next, bNextForward);
 	}
 
 	// What lies behind is not needed any more
@@ -426,6 +423,226 @@ void FTrafficLanes::Extend(FTrafficWay& Way, float Along, float Ahead, FRandomSt
 	{
 		LimitPace(Way);
 	}
+}
+
+void FTrafficLanes::AddNext(FTrafficWay& Way, int32 Node, int32 Next, bool bNextForward) const
+{
+	const FIslandRoad& Old = Data->Roads[Way.Road];
+	const double Length = Old.Along.Last();
+
+	// ---- How much room does the turn need? ----
+	const FIslandRoad& New = Data->Roads[Next];
+	FVector2D Coming, Going;
+	PlaceOnRoad(Way.Road, Way.bForward, Length - 6.0, &Coming);
+	PlaceOnRoad(Next, bNextForward, 6.0, &Going);
+	const double Turn = TurnBetween(Coming, Going);
+	const auto Room = [&](int32 Road, float Trim, double Widest)
+	{
+		const double Whole = Data->Roads[Road].Along.Last();
+		if (IsRing(Road))
+		{
+			return FMath::Min(5.0, Whole * 0.35);
+		}
+		return FMath::Min(FMath::Max<double>(Trim, 2.0 + (Widest / 2 + 3.5) * FMath::Clamp((FMath::Abs(Turn) - 10.0) / 60.0, 0.0, 1.0)), Whole * 0.45);
+	};
+	// Slip roads leave the motorway slowly
+	const bool bExit = Old.Kind == EIslandRoad::Motorway && New.Kind == EIslandRoad::Link;
+	const bool bEntry = Old.Kind == EIslandRoad::Link && New.Kind == EIslandRoad::Motorway;
+	if (bEntry)
+	{
+		Way.bFastLane = false;
+	}
+	const bool bRingAhead = IsRing(Next) != IsRing(Way.Road);
+	double Before = Room(Way.Road, Way.bForward ? Old.TrimEnd : Old.TrimStart, New.Width);
+	double After = Room(Next, bNextForward ? New.TrimStart : New.TrimEnd, Old.Width);
+	if (bRingAhead)
+	{
+		(IsRing(Next) ? Before : After) = FMath::Max(IsRing(Next) ? Before : After, FMath::Min(9.0, (IsRing(Next) ? Length : static_cast<double>(New.Along.Last())) * 0.45));
+	}
+
+	if (bExit || bEntry)
+	{
+		(bExit ? Before : After) = 2.0;
+		(bExit ? After : Before) = SlipJoin[bExit ? Next : Way.Road] + 4.0;
+	}
+
+	// ---- The rest of this road, then through the junction in a curve ----
+	AddLane(Way, FMath::Max<double>(Way.RoadDone, Length - Before));
+	FVector2D From2, To2;
+	const FVector A = PlaceOnLane(Way.Road, Way.bForward, Way.bFastLane, Way.RoadDone, &From2);
+	const FVector B = PlaceOnLane(Next, bNextForward, Way.bFastLane, After, &To2);
+	const double Distance = FlatDistance(A, B);
+	const FVector HandleA = A + FVector(From2.X, From2.Y, 0.0) * (Distance * 0.38), HandleB = B - FVector(To2.X, To2.Y, 0.0) * (Distance * 0.38);
+
+	FTrafficCrossing Crossing;
+	Crossing.Node = Node;
+	Crossing.FromLane = Way.Road * 2 + (Way.bForward ? 1 : 0);
+	Crossing.From = Way.Points.Num() > 0 ? Way.Points.Last().Along : 0.f;
+	const float Pace = FMath::Min(RoadPace(Way.Road, Way.bFastLane), RoadPace(Next, Way.bFastLane));
+	const int32 Steps = FMath::Max(2, static_cast<int32>(FMath::CeilToDouble(Distance / 1.5)));
+	for (int32 Step = 1; Step <= Steps; ++Step)
+	{
+		const double T = static_cast<double>(Step) / Steps, S = 1.0 - T;
+		FVector Place = A * (S * S * S) + HandleA * (3 * S * S * T) + HandleB * (3 * S * T * T) + B * (T * T * T);
+		Place.Z = A.Z + (B.Z - A.Z) * T;
+		AddPoint(Way, Place, Pace);
+	}
+	Crossing.To = Way.Points.Last().Along;
+	const double Whole = TurnBetween(From2, To2);
+	Crossing.Turn = IsRing(Next) ? 0 : IsRing(Way.Road) ? 1 : Whole > 35.0 ? -1 : Whole < -35.0 ? 1 : 0;
+	const uint8 GiveWay = static_cast<uint8>(Way.bForward ? EIslandEnd::GiveWayAtEnd : EIslandEnd::GiveWayAtStart);
+	const bool bGivesWay = (Old.Ends & GiveWay) != 0 || (IsRing(Next) && !IsRing(Way.Road));
+	Crossing.Rank = IsRing(Way.Road) ? 0 : (bGivesWay ? 2 : 0) + (Crossing.Turn < 0 ? 1 : 0);
+	Crossing.bAlways = Old.Kind == EIslandRoad::Motorway;
+	Crossing.bGranted = Crossing.bAlways;
+	if (bEntry)
+	{
+		Crossing.Rank = 2;
+		Crossing.Turn = -1;
+	}
+	if (bExit)
+	{
+		Crossing.Turn = 1;
+	}
+	if (Nodes[Node].Num() > 2)
+	{
+		Way.Crossings.Add(Crossing);
+	}
+
+	Way.Road = Next;
+	Way.bForward = bNextForward;
+	Way.RoadDone = static_cast<float>(After);
+}
+
+bool FTrafficLanes::FindLane(const FVector& Place, const FVector2D& Facing, double Reach, int32& OutRoad, bool& bOutForward, float& OutAlong) const
+{
+	double Best = Reach;
+	OutRoad = INDEX_NONE;
+	for (int32 TileY = Data->TileOf(Place.Y - Reach); TileY <= Data->TileOf(Place.Y + Reach); ++TileY)
+	{
+		for (int32 TileX = Data->TileOf(Place.X - Reach); TileX <= Data->TileOf(Place.X + Reach); ++TileX)
+		{
+			for (const FIslandRoadPiece& Piece : Data->Tile(TileX, TileY).Roads)
+			{
+				if (!MayDrive(Piece.Road, true) && !MayDrive(Piece.Road, false))
+				{
+					continue;
+				}
+				const FIslandRoad& Road = Data->Roads[Piece.Road];
+				for (int32 Point = Piece.First; Point < Piece.Last; ++Point)
+				{
+					const FVector A(Road.Points[Point]), B(Road.Points[Point + 1]);
+					const FVector2D Step(B.X - A.X, B.Y - A.Y), There(Place.X - A.X, Place.Y - A.Y);
+					const double Share = FMath::Clamp(DotOf(There, Step) / FMath::Max(DotOf(Step, Step), 1.e-6), 0.0, 1.0);
+					// A bridge above or below is another road
+					const double Distance = FlatDistance(A + (B - A) * Share, Place) + 3.0 * FMath::Max(0.0, FMath::Abs(A.Z + (B.Z - A.Z) * Share - Place.Z) - 2.0);
+					if (Distance < Best)
+					{
+						Best = Distance;
+						OutRoad = Piece.Road;
+						OutAlong = Road.Along[Point] + static_cast<float>(Share) * (Road.Along[Point + 1] - Road.Along[Point]);
+						bOutForward = MayDrive(Piece.Road, true) && (!MayDrive(Piece.Road, false) || DotOf(Step, Facing) >= 0.0);
+					}
+				}
+			}
+		}
+	}
+	return OutRoad != INDEX_NONE;
+}
+
+bool FTrafficLanes::FindRoute(const FVector& From, const FVector2D& Facing, const FVector& To, FTrafficWay& Out) const
+{
+	int32 FirstRoad = INDEX_NONE, LastRoad = INDEX_NONE;
+	bool bFirstForward = true, bLastForward = true;
+	float FirstAlong = 0.f, LastAlong = 0.f;
+	if (!FindLane(From, Facing, 60.0, FirstRoad, bFirstForward, FirstAlong) || !FindLane(To, Facing, 120.0, LastRoad, bLastForward, LastAlong))
+	{
+		return false;
+	}
+	Out = FTrafficWay();
+	Out.Road = FirstRoad;
+	Out.bForward = bFirstForward;
+	Out.RoadDone = bFirstForward ? FirstAlong : Data->Roads[FirstRoad].Along.Last() - FirstAlong;
+
+	// ---- A lane is a road and a direction: Road * 2 + (forward ? 1 : 0). How long until its end? ----
+	const auto Finish = [&](float Until)
+	{
+		const double Length = Data->Roads[Out.Road].Along.Last();
+		AddLane(Out, FMath::Clamp<double>(Out.bForward ? Until : Length - Until, Out.RoadDone, Length));
+		Out.bFinished = true;
+		LimitPace(Out);
+		return Out.Points.Num() > 1;
+	};
+	if (FirstRoad == LastRoad && (LastAlong > FirstAlong) == bFirstForward)
+	{
+		return Finish(LastAlong);
+	}
+	const int32 NumLanes = Data->Roads.Num() * 2;
+	TArray<float> Cost;
+	TArray<int32> Before;
+	TArray<uint8> Done;
+	Cost.Init(1.e9f, NumLanes);
+	Before.Init(INDEX_NONE, NumLanes);
+	Done.Init(0, NumLanes);
+	const int32 FirstLane = FirstRoad * 2 + (bFirstForward ? 1 : 0);
+	Cost[FirstLane] = 0.f;
+	TArray<int32> Open;
+	Open.Add(FirstLane);
+	int32 Goal = INDEX_NONE;
+	while (Open.Num() > 0 && Goal == INDEX_NONE)
+	{
+		// Only a few dozen are open at the same time
+		int32 Nearest = 0;
+		for (int32 Index = 1; Index < Open.Num(); ++Index)
+		{
+			Nearest = Cost[Open[Index]] < Cost[Open[Nearest]] ? Index : Nearest;
+		}
+		const int32 Lane = Open[Nearest];
+		Open[Nearest] = Open.Last();
+		Open.RemoveAt(Open.Num() - 1, 1);
+		if (Done[Lane])
+		{
+			continue;
+		}
+		Done[Lane] = 1;
+		const int32 Road = Lane / 2;
+		const bool bForward = (Lane & 1) != 0;
+		for (const FEnd& End : Nodes[bForward ? EndNode[Road] : StartNode[Road]])
+		{
+			const int32 Next = End.Road * 2 + (End.bAtStart ? 1 : 0);
+			if (Done[Next] || (End.Road == Road && End.bAtStart != bForward) || !MayDrive(End.Road, End.bAtStart))
+			{
+				continue;
+			}
+			const float NextCost = Cost[Lane] + Data->Roads[End.Road].Along.Last() / RoadPace(End.Road, true) + 1.f;
+			if (NextCost < Cost[Next])
+			{
+				Cost[Next] = NextCost;
+				Before[Next] = Lane;
+				Open.Add(Next);
+			}
+			if (End.Road == LastRoad)
+			{
+				Before[Next] = Lane;
+				Goal = Next;
+				break;
+			}
+		}
+	}
+	if (Goal == INDEX_NONE)
+	{
+		return false;
+	}
+	TArray<int32> Lanes;
+	for (int32 Lane = Goal; Lane != FirstLane || Lanes.Num() == 0; Lane = Before[Lane])
+	{
+		Lanes.Add(Lane);
+	}
+	for (int32 Index = Lanes.Num() - 1; Index >= 0; --Index)
+	{
+		AddNext(Out, Out.bForward ? EndNode[Out.Road] : StartNode[Out.Road], Lanes[Index] / 2, (Lanes[Index] & 1) != 0);
+	}
+	return Finish(LastAlong);
 }
 
 void FTrafficLanes::LimitPace(FTrafficWay& Way)
@@ -593,7 +810,7 @@ void FTrafficDrivers::AskForWay(int32 Index, const TArray<FTrafficThing>& Things
 		FTrafficCrossing& Mine = Me.Way.Crossings[Number];
 		const float Far = Mine.From - Me.Along;
 		// As long as there is time to stop, the answer can still change
-		if (Mine.To < Me.Along || (Mine.bGranted && Far < Me.Speed * Me.Speed / (2.f * 3.2f) + 2.f))
+		if (Mine.bAlways || Mine.To < Me.Along || (Mine.bGranted && Far < Me.Speed * Me.Speed / (2.f * 3.2f) + 2.f))
 		{
 			continue;
 		}

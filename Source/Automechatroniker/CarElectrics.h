@@ -32,6 +32,9 @@ public:
 	EHeadlights NextHeadlights();
 	void SetHeadlights(EHeadlights New) { Headlights = New; }
 	void SetBraking(bool bNewBraking) { bBraking = bNewBraking; }
+	/** -1 = left, 1 = right, 0 = off. Blinks until it is called again. */
+	void SetIndicator(int32 Side) { Indicator = FMath::Clamp(Side, -1, 1); }
+	int32 GetIndicator() const { return Indicator; }
 
 	/** Honks and flashes for a while. Some cars are too old to have one. */
 	void StartAlarm();
@@ -45,7 +48,7 @@ protected:
 	virtual void MakeSound(TArray<uint8>& Bytes, int32 NumSamples, float Volume) override;
 
 private:
-	enum ELampGroup { Front, Tail, Signals, NumGroups };
+	enum ELampGroup { Front, Tail, SignalsLeft, SignalsRight, NumGroups };
 
 	void MakeLamps();
 	void ShowLamps();
@@ -70,9 +73,11 @@ private:
 	float NextWarning = 0.f;
 	float NextComplaint = 0.f;
 	EHeadlights Headlights = EHeadlights::Off;
+	int32 Indicator = 0;
+	float IndicatorTime = 0.f;
 	bool bHorn = false;
 	bool bBraking = false;
 	bool bDead = false;
 	/** What the lamps show right now, so that nothing is changed for no reason */
-	float Shown[NumGroups] = { -1.f, -1.f, -1.f };
+	float Shown[NumGroups] = { -1.f, -1.f, -1.f, -1.f };
 };
