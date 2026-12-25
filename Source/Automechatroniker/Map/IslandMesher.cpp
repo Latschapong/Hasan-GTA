@@ -848,7 +848,16 @@ namespace
 		const double HalfW = House.Width / 2, HalfD = House.Depth / 2, Eaves = House.Height, Top = House.Height + House.RoofHeight;
 		const FColor Beam = Paint(House.WallColor), Board = Paint(House.WallColor, 1.25f), Dark = Paint(House.WallColor, 0.55f), Tiles = Paint(House.RoofColor);
 
-		AddBox(Wood, F, HalfW, HalfD, -0.35, 0.0, Board);
+		AddBox(Wood, F, HalfW, HalfD, -0.35, 0.0, Board, !bDetails);
+		const uint32 Seed = static_cast<uint32>(FMath::RoundToInt32(House.X * 10.f + House.Y));
+		const int32 Planks = bDetails ? FMath::Max(1, FMath::RoundToInt32(House.Width / 0.3)) : 0;
+		const auto PlankEdge = [&](int32 Plank) { return -HalfW + House.Width * Plank / Planks; };
+		for (int32 Plank = 0; Plank < Planks; ++Plank)
+		{
+			const double U0 = PlankEdge(Plank), U1 = PlankEdge(Plank + 1) - 0.02;
+			Wood.Quad(F.At(U0, -HalfD, 0.0), F.At(U1, -HalfD, 0.0), F.At(U1, HalfD, 0.0), F.At(U0, HalfD, 0.0), Paint(House.WallColor, 0.95f + 0.3f * Chance(Seed + Plank, 1)));
+			Wood.Quad(F.At(U1, -HalfD, 0.0), F.At(U1 + 0.02, -HalfD, 0.0), F.At(U1 + 0.02, HalfD, 0.0), F.At(U1, HalfD, 0.0), Paint(House.WallColor, 0.4f));
+		}
 		Wood.Quad(F.At(-HalfW, HalfD, -0.35), F.At(HalfW, HalfD, -0.35), F.At(HalfW, -HalfD, -0.35), F.At(-HalfW, -HalfD, -0.35), Dark);
 
 		const double Wide = HalfD + 0.8, Low = Eaves - 0.8 * House.RoofHeight / HalfD;
@@ -866,25 +875,134 @@ namespace
 			AddBox(Wood, Wall, HalfW, 0.08, 0.0, 1.05, Beam);
 			FTurnedBox Flowers = F;
 			Flowers.Middle = F.At(0.0, Side * (HalfD + 0.12), 0.0);
-			AddBox(Wood, Flowers, HalfW - 0.3, 0.12, 0.72, 0.98, Paint(0xB23A34));
+			AddBox(Wood, Flowers, HalfW - 0.3, 0.12, 0.72, bDetails ? 0.88 : 0.98, bDetails ? Paint(0x4C6B33) : Paint(0xB23A34));
 			if (!bDetails)
 			{
 				continue;
 			}
+			for (int32 Plank = 0; Plank < Planks; ++Plank)
+			{
+				// Upright boards inside and outside, a rail on top, and geraniums
+				const uint32 Own = Seed + Plank + (Side > 0.0 ? 1000 : 2000);
+				const double U0 = PlankEdge(Plank), U1 = PlankEdge(Plank + 1) - 0.015;
+				const FColor Tint = Paint(House.WallColor, 0.8f + 0.35f * Chance(Own, 1));
+				for (const double Face : { -0.09, 0.09 })
+				{
+					const double Left = (Face > 0.0) == (Side > 0.0) ? U1 : U0, Right = U0 + U1 - Left, V = Side * (HalfD - 0.08 + Face);
+					Wood.Quad(F.At(Left, V, 0.0), F.At(Right, V, 0.0), F.At(Right, V, 1.0), F.At(Left, V, 1.0), Tint);
+				}
+				const FColor Petals[] = { Paint(0xC23530), Paint(0xD8574F), Paint(0xB02A3A), Paint(0xE9D7D0), Paint(0x4F7034) };
+				FTurnedBox Bloom = F;
+				Bloom.Middle = F.At((U0 + U1) * 0.5 + 0.1 * Chance(Own, 2), Side * (HalfD + 0.10 + 0.08 * Chance(Own, 3)), 0.0);
+				AddBox(Wood, Bloom, 0.07 + 0.05 * Chance(Own, 4), 0.07, 0.86, 0.94 + 0.12 * Chance(Own, 5), Petals[FMath::Min(4, static_cast<int32>(Chance(Own, 6) * 5.f))]);
+			}
+			AddBox(Wood, Wall, HalfW, 0.14, 1.05, 1.12, Board);
 			const int32 Posts = FMath::Max(2, FMath::RoundToInt32(House.Width / 3.6));
 			for (int32 Post = 0; Post <= Posts; ++Post)
 			{
 				const double U = -HalfW + 0.12 + (House.Width - 0.24) * Post / Posts;
 				FTurnedBox Pillar = F;
 				Pillar.Middle = F.At(U, Side * (HalfD - 0.1), 0.0);
-				AddBox(Wood, Pillar, 0.1, 0.1, 0.0, Eaves + 0.1, Beam, false);
+				AddBox(Wood, Pillar, 0.1, 0.1, 0.0, Eaves - 0.04, Beam, false);
 				if (Post % 2 == 1)
 				{
 					FTurnedBox Pile = F;
 					Pile.Middle = F.At(U, Side * (HalfD - 0.35), 0.0);
 					AddBox(Wood, Pile, 0.2, 0.2, -House.Sink, -0.35, Dark, false);
 				}
+				if (Side < 0.0)
+				{
+					continue;
+				}
+				// A beam from side to side, and above it one of the painted triangles that the bridge is known for
+				FTurnedBox Cross = F;
+				Cross.Middle = F.At(U, 0.0, 0.0);
+				AddBox(Wood, Cross, 0.09, HalfD - 0.05, Eaves - 0.24, Eaves - 0.04, Beam);
+				Wood.Quad(F.At(U - 0.09, HalfD - 0.05, Eaves - 0.24), F.At(U + 0.09, HalfD - 0.05, Eaves - 0.24), F.At(U + 0.09, 0.05 - HalfD, Eaves - 0.24), F.At(U - 0.09, 0.05 - HalfD, Eaves - 0.24), Dark);
+				if (Post == 0 || Post == Posts)
+				{
+					continue;
+				}
+				const uint32 Sky[] = { 0x7F93A0, 0xA89B78, 0x6E8584 }, Field[] = { 0x7A7A48, 0x8A5A3C, 0x596B48 }, Robe[] = { 0x9C3B30, 0x35507A, 0xC09A3E, 0xD9CDB4 };
+				const uint32 Own = Seed + Post * 77;
+				for (const double Look : { -1.0, 1.0 })
+				{
+					// Seen from the walker's side: from the left corner to the right one, then the ridge
+					const auto At = [&](double Aside, double Up, double Before) { return F.At(U + Look * (0.03 + Before), Look * Aside * (HalfD - 0.25), Eaves - 0.04 + Up * (Top - Eaves - 0.22)); };
+					Wood.Corner(At(-1.0, 0.0, 0.0), At(1.0, 0.0, 0.0), At(0.0, 1.0, 0.0), Dark);
+					Wood.Corner(At(-0.86, 0.06, 0.01), At(0.86, 0.06, 0.01), At(0.0, 0.92, 0.01), Paint(Sky[Mix(Own) % 3]));
+					Wood.Quad(At(-0.86, 0.06, 0.02), At(0.86, 0.06, 0.02), At(0.62, 0.30, 0.02), At(-0.62, 0.30, 0.02), Paint(Field[Mix(Own + 1) % 3]));
+					for (int32 Figure = 0; Figure < 5; ++Figure)
+					{
+						const double Aside = -0.48 + 0.24 * Figure + 0.08 * Chance(Own + Figure, 7), Tall = 0.36 + 0.10 * Chance(Own + Figure, 8);
+						Wood.Quad(At(Aside - 0.05, 0.12, 0.03), At(Aside + 0.05, 0.12, 0.03), At(Aside + 0.03, Tall, 0.03), At(Aside - 0.03, Tall, 0.03), Paint(Robe[Mix(Own + Figure) % 4]));
+						Wood.Quad(At(Aside - 0.022, Tall, 0.03), At(Aside + 0.022, Tall, 0.03), At(Aside + 0.022, Tall + 0.09, 0.03), At(Aside - 0.022, Tall + 0.09, 0.03), Paint(0xC9A184));
+					}
+				}
 			}
+		}
+	}
+
+	/** The Wasserturm: eight walls of big stones with small windows, and a pointed roof of tiles. */
+	void AddWaterTower(const FIslandData& Data, const FIslandBuilding& House, uint32 Seed, bool bDetails, FIslandMeshSet& Out)
+	{
+		FIslandBuilder Stone(Data, Out[EIslandLayer::Plain]);
+		FIslandBuilder Roof(Data, Out[EIslandLayer::Roof]);
+		const FTurnedBox F{ FVector(House.X, House.Y, House.Z), FVector(FMath::Cos(House.Yaw), FMath::Sin(House.Yaw), 0.0), FVector(-FMath::Sin(House.Yaw), FMath::Cos(House.Yaw), 0.0) };
+		const double Radius = House.Width / 2 / FMath::Cos(UE_DOUBLE_PI / 8.0);
+		const auto Edge = [&](int32 Index, double Reach, double Z) { const double Angle = (Index + 0.5) * UE_DOUBLE_PI / 4.0; return F.At(FMath::Cos(Angle) * Reach, FMath::Sin(Angle) * Reach, Z); };
+		const FColor Under = Paint(House.RoofColor, 0.4f);
+		constexpr double Course = 0.75;
+		const int32 Courses = bDetails ? FMath::CeilToInt32((House.Height + House.Sink) / Course) : 1;
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			for (int32 Row = 0; Row < Courses; ++Row)
+			{
+				const double Z0 = -House.Sink + Row * Course, Z1 = bDetails ? FMath::Min(Z0 + Course, static_cast<double>(House.Height)) : House.Height;
+				const FVector A0 = Edge(Index, Radius, Z0), B0 = Edge(Index + 1, Radius, Z0), Up(0, 0, Z1 - Z0);
+				// Every other row begins with half a stone
+				const double Ends[2][5] = { { 0.0, 0.33, 0.67, 1.0, 1.0 }, { 0.0, 0.17, 0.50, 0.83, 1.0 } };
+				const int32 Stones = !bDetails ? 1 : Row % 2 ? 4 : 3;
+				for (int32 Block = 0; Block < Stones; ++Block)
+				{
+					const double T0 = bDetails ? Ends[Row % 2][Block] : 0.0, T1 = bDetails ? Ends[Row % 2][Block + 1] : 1.0;
+					const FVector A = A0 + (B0 - A0) * T0, B = A0 + (B0 - A0) * T1;
+					const uint32 Own = Seed + Index * 5003 + Row * 71 + Block;
+					// Damp and dark right above the water
+					const float Damp = Z0 < 3.4 ? 0.78f : 1.f;
+					Stone.Quad(A, B, B + Up, A + Up, Paint(House.WallColor, (0.90f + 0.14f * Chance(Own, 1)) * Damp));
+				}
+			}
+			if (bDetails)
+			{
+				const FVector Out0 = (Edge(Index, 1.0, 0.0) + Edge(Index + 1, 1.0, 0.0) - F.Middle * 2.0).GetSafeNormal();
+				const FVector Along = (Edge(Index + 1, 1.0, 0.0) - Edge(Index, 1.0, 0.0)).GetSafeNormal();
+				for (int32 Floor = 0; Floor < 3; ++Floor)
+				{
+					if ((Index + Floor) % 2 && Floor < 2)
+					{
+						continue;
+					}
+					const double Wide = Floor == 2 ? 0.42 : 0.24, High = Floor == 2 ? 1.0 : 0.85;
+					const FVector Middle = F.Middle + Out0 * (House.Width / 2 + 0.03) + FVector(0, 0, House.Height * (0.36 + 0.24 * Floor));
+					const auto Window = [&](double W, double H, double Before, FColor Color)
+					{
+						const FVector M = Middle + Out0 * Before, S = Along * W, T(0, 0, H);
+						Stone.Quad(M - S - T, M + S - T, M + S + T, M - S + T, Color);
+					};
+					Window(Wide + 0.2, High + 0.2, 0.0, Paint(House.WallColor, 1.12f));
+					Window(Wide, High, 0.02, Paint(0x1E2224));
+				}
+			}
+			// The roof sticks out and gets steeper towards the tip
+			const double Reach[] = { Radius + 0.7, Radius * 0.72, Radius * 0.40, Radius * 0.16, 0.03 }, Rise[] = { -0.35, 0.16, 0.44, 0.74, 1.0 };
+			for (int32 Ring = 0; Ring < 4; ++Ring)
+			{
+				const double Z0 = House.Height + House.RoofHeight * FMath::Max(Rise[Ring], 0.0) + (Ring == 0 ? Rise[0] : 0.0), Z1 = House.Height + House.RoofHeight * Rise[Ring + 1];
+				const double Wide = (Reach[Ring] + Reach[Ring + 1]) * 0.383 / 4.0, Long = FVector2D(Reach[Ring] - Reach[Ring + 1], Z1 - Z0).Size() / 4.0;
+				Roof.Quad(Edge(Index, Reach[Ring], Z0), Edge(Index + 1, Reach[Ring], Z0), Edge(Index + 1, Reach[Ring + 1], Z1), Edge(Index, Reach[Ring + 1], Z1), Paint(House.RoofColor), FVector2D(0.0, Long), FVector2D(Wide, 0.0));
+			}
+			Stone.Quad(Edge(Index, Radius - 0.1, House.Height - 0.02), Edge(Index + 1, Radius - 0.1, House.Height - 0.02), Edge(Index + 1, Reach[0], House.Height - 0.37), Edge(Index, Reach[0], House.Height - 0.37), Under);
 		}
 	}
 
@@ -893,6 +1011,11 @@ namespace
 		if (House.Style == 8)
 		{
 			AddCoveredBridge(Data, House, bDetails, Out);
+			return;
+		}
+		if (House.Style == 9)
+		{
+			AddWaterTower(Data, House, Seed, bDetails, Out);
 			return;
 		}
 		static const EIslandLayer Styles[] = { EIslandLayer::OldTown, EIslandLayer::CityBlock, EIslandLayer::Apartments, EIslandLayer::House,

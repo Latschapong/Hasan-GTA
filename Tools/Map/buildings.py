@@ -18,7 +18,7 @@ from terrain import FOREST, GRASS, PARK, SNOW, TOWN, VINEYARD, WORKS
 
 FINE = 1.5                       # grid for "is this spot still free"
 M = int((N - 1) * CELL / FINE) + 1
-# style: 0 old town, 1 city block, 2 apartment block, 3 house, 4 hall, 5 glass tower, 6 landmark stone, 7 plain, 8 wooden bridge with a roof
+# style: 0 old town, 1 city block, 2 apartment block, 3 house, 4 hall, 5 glass tower, 6 landmark stone, 7 plain, 8 wooden bridge with a roof, 9 Wasserturm
 # roof: 0 flat, 1 gable, 2 pyramid
 TILE, SLATE, COPPER = 0xA4553B, 0x5A5B60, 0x6F9C86
 WALLS = {
@@ -139,7 +139,7 @@ LANDMARKS = [
     ("Bank Zollinger", "zh", (2683010, 1247080), 5, [(0, 0, 34, 24, 24, 6, 0, 0, 0xCFC4A8, SLATE, 0), (0, 0, 20, 14, 29, 6, 2, 5, 0xCFC4A8, COPPER, 0)]),
     ("Uetliberg-Turm", "zh", (2679376, 1245310), 0, [(0, 0, 7, 7, 78, 7, 2, 38, 0xD8D8D4, 0xB3271E, 0), (0, 0, 13, 13, 8, 7, 0, 0, 0xD8D8D4, 0xB3271E, 52), (0, 26, 26, 12, 9, 3, 1, 5, WHITE, TILE, 0)]),
     ("Gasometer Schlieren", "zh", (2676900, 1250550), 0, [(0, 0, 34, 34, 22, 7, 2, 6, 0x8D6F5B, 0x5A4A40, 0)]),
-    ("Wasserturm", "lu", (2666190, 1211560), 0, [(0, 0, 9, 9, 22, 7, 2, 12, STONE, TILE, -3)]),
+    ("Wasserturm", "lu", (2666190, 1211560), 0, [(0, 0, 9, 9, 22, 9, 2, 12, STONE, TILE, -3)]),
     ("Hofkirche", "lu", (2666750, 1211930), 0, [(0, 0, 26, 14, 14, 6, 1, 8, WHITE, SLATE, 0), (-16, -5, 6, 6, 28, 6, 2, 22, STONE, SLATE, 0), (-16, 5, 6, 6, 28, 6, 2, 22, STONE, SLATE, 0)]),
     ("KKL", "lu", (2666480, 1211270), 10, [(0, 0, 52, 30, 17, 5, 0, 0, 0x54707C, SLATE, 0), (0, 0, 70, 46, 1.6, 7, 0, 0, 0x3A3E44, 0x3A3E44, 18)]),
     # Hasan's Berufsschule: a long concrete school with a lower wing
