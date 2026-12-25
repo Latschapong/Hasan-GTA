@@ -771,13 +771,14 @@ void AIslandMap::PutPlots()
 	}
 
 	// Kebab stands. The lane goes around behind the hut, so that one stands nearer to the road than the middle of its plot
-	for (const FTransform& Stand : {
-		Find(1455.47, 5448.5, -0.98, -0.2),       // Engstringerstrasse, Schlieren
-		Find(2445.48, 4800.16, -0.41, -0.91),     // Rautistrasse, Altstetten
-		Find(5868.47, 4744.37, 0.82, 0.58) })     // Zeughausstrasse, Winterthur
+	// The names are in saved games: never change them
+	const auto PutKebab = [this](const FTransform& Plot, const TCHAR* Name)
 	{
-		AKebabStand::Put(GetWorld(), Stand.TransformPosition(FVector(80.0, 0.0, 0.0)), static_cast<float>(Stand.Rotator().Yaw));
-	}
+		AKebabStand::Put(GetWorld(), Plot.TransformPosition(FVector(80.0, 0.0, 0.0)), static_cast<float>(Plot.Rotator().Yaw), Name);
+	};
+	PutKebab(Find(1455.47, 5448.5, -0.98, -0.2), TEXT("D\u00fcr\u00fcm Drive Schlieren"));      // Engstringerstrasse
+	PutKebab(Find(2445.48, 4800.16, -0.41, -0.91), TEXT("D\u00fcr\u00fcm Drive Altstetten"));   // Rautistrasse
+	PutKebab(Find(5868.47, 4744.37, 0.82, 0.58), TEXT("D\u00fcr\u00fcm Drive Winterthur"));     // Zeughausstrasse
 
 	// Flats to buy, behind front doors that are in the picture of the house already. Doors and parking spaces found by Tools/Map/homes.py.
 	// The names are in saved games: never change them

@@ -109,7 +109,12 @@ AFlat* AFlat::Put(UWorld* World, const FString& NewName, const FVector& Door, fl
 	const FRotator Turn(0.0, Yaw + 90.0, 0.0);
 	Flat->Room = FTransform(Turn, Door - FVector(0.0, 0.0, FlatDeep) - Turn.RotateVector(FlatDoorInside));
 	AutoModels::Build(Flat->Sign, AutoData_FlatSign::Model);
-	if (!bPainted)
+	if (bPainted)
+	{
+		// To the other side: there are bells
+		Flat->Sign->SetRelativeLocation(FVector(0.0, 256.0, 0.0));
+	}
+	else
 	{
 		AutoModels::Build(Flat->DoorMesh, AutoData_FlatDoor::Model);
 		AutoModels::Build(Flat->BayMesh, AutoData_FlatBay::Model);
