@@ -1031,6 +1031,9 @@ namespace
 		const double HalfW = House.Width / 2, HalfD = House.Depth / 2;
 		const float Tone = 0.94f + 0.1f * Chance(Seed, 1);
 		const FColor WallColor = Paint(House.WallColor, Tone);
+		// Every house has other windows lit at night
+		FColor FrontColor = WallColor;
+		FrontColor.A = static_cast<uint8>(Mix(Seed + 17) % 256);
 		const FColor RoofColor = Paint(House.RoofColor, 0.9f + 0.2f * Chance(Seed, 2));
 
 		const int32 Floors = FMath::Max(1, FMath::RoundToInt32(House.Height / FloorHeight));
@@ -1050,10 +1053,10 @@ namespace
 				Builder.Quad(F.At(U[Index], V[Index], Z0), F.At(U[Next], V[Next], Z0), F.At(U[Next], V[Next], Z1), F.At(U[Index], V[Index], Z1),
 					Color, FVector2D(Shift, V1), FVector2D(Shift + Windows, V0));
 			};
-			Face(Walls, Split, House.Height, 0.0, (Floors - (bShops ? 1 : 0)) * 0.25, WallColor);
+			Face(Walls, Split, House.Height, 0.0, (Floors - (bShops ? 1 : 0)) * 0.25, FrontColor);
 			if (bShops)
 			{
-				Face(GroundFloor, 0.0, Split, 0.0, 1.0, WallColor);
+				Face(GroundFloor, 0.0, Split, 0.0, 1.0, FrontColor);
 			}
 			Face(Plain, -House.Sink, 0.0, 0.0, 1.0, Paint(ConcreteColor, 0.8f));
 		}
@@ -1732,6 +1735,16 @@ void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out)
 	}
 }
 
+float IslandMesher::LampMoment(const FIslandThing& Lamp)
+{
+	return 0.9f * Chance(static_cast<uint32>(FMath::RoundToInt32(Lamp.X * 3.f) * 7919 + FMath::RoundToInt32(Lamp.Y * 3.f)), 5);
+}
+
+FVector2D IslandMesher::LampHead(const FIslandThing& Lamp)
+{
+	return Lamp.Variant ? FVector2D(1.7, 8.6) : FVector2D(0.9, 6.2);
+}
+
 void IslandMesher::AddThing(const FIslandData& Data, const FIslandThing& Thing, FIslandMesh& Out)
 {
 	FIslandBuilder Builder(Data, Out);
@@ -1748,13 +1761,16 @@ void IslandMesher::AddThing(const FIslandData& Data, const FIslandThing& Thing, 
 	{
 	case EIslandThing::Lamp:
 	{
-		const double Height = Thing.Variant ? 8.6 : 6.2, Arm = Thing.Variant ? 1.7 : 0.9;
+		const double Height = LampHead(Thing).Y, Arm = LampHead(Thing).X;
 		AddPole(Builder, F, 0.0, 0.0, -0.4, 1.1, 0.1, 0.1, Steel);
 		AddPole(Builder, F, 0.0, 0.0, 1.1, Height, 0.07, 0.045, Steel);
 		Box(0.0, -Arm / 2, 0.03, Arm / 2, Height - 0.1, Height - 0.03, Steel);
 		Box(0.0, -Arm - 0.25, 0.13, 0.36, Height - 0.13, Height - 0.01, Paint(0x5D6265));
 		const double V0 = -Arm - 0.55, V1 = -Arm + 0.05, Z = Height - 0.135;
-		Builder.Quad(F.At(-0.1, V0, Z), F.At(-0.1, V1, Z), F.At(0.1, V1, Z), F.At(0.1, V0, Z), Paint(0xF4EFD8));
+		// The alpha tells the material when it shines, see IslandMaterials
+		FColor Glass = Paint(0xF4EFD8);
+		Glass.A = static_cast<uint8>(LampMoment(Thing) * 0.5f * 255.f);
+		Builder.Quad(F.At(-0.1, V0, Z), F.At(-0.1, V1, Z), F.At(0.1, V1, Z), F.At(0.1, V0, Z), Glass);
 		break;
 	}
 	case EIslandThing::Bench:

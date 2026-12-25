@@ -1,0 +1,75 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DayTime.generated.h"
+
+class AIslandMap;
+class AStreetLife;
+class UDirectionalLightComponent;
+class UPostProcessComponent;
+class UProceduralMeshComponent;
+
+/**
+ * The clock of the game. A day takes 48 minutes, as in GTA.
+ *
+ * It moves the sun of the level over the sky (at night the same light is the moon) and switches on windows and street lamps
+ * one after the other. Console: auto.Time 21.5 sets the clock, auto.DayLength 48 the minutes of a whole day (0 stops the clock).
+ */
+UCLASS()
+class AUTOMECHATRONIKER_API ADayTime : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ADayTime();
+
+	void Setup(AIslandMap* InMap, AStreetLife* InStreets);
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Null in worlds without the island. */
+	static ADayTime* Find(const UWorld* World);
+
+	/** 0 to 24 */
+	double GetHour() const { return Hour; }
+	void SetHour(double NewHour);
+	/** 0 by day, 1 at night */
+	float GetDarkness() const { return Darkness; }
+	/** "21:34" */
+	FString GetClock() const;
+
+	/** Minutes for a whole day. 0: the clock stands still. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Time")
+	float DayMinutes = 48.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Time")
+	float StartHour = 10.f;
+
+private:
+	void FindSun();
+	void MakeStars();
+	void Show();
+
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UPostProcessComponent> Exposure;
+
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UProceduralMeshComponent> Stars;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AIslandMap> Map;
+
+	UPROPERTY(Transient)
+	TObjectPtr<AStreetLife> Streets;
+
+	TWeakObjectPtr<UDirectionalLightComponent> Sun;
+	/** What the level gave it */
+	float SunIntensity = 10.f;
+	FLinearColor SunColor = FLinearColor::White;
+
+	double Hour = 10.0;
+	float Darkness = 0.f;
+	float NextShow = 0.f;
+};

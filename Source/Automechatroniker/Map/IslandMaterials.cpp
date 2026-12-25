@@ -15,11 +15,13 @@
 #include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionCustom.h"
 #include "Materials/MaterialExpressionDistance.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionPanner.h"
 #include "Materials/MaterialExpressionSaturate.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionSine.h"
 #include "Materials/MaterialExpressionSubtract.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
@@ -227,6 +229,52 @@ namespace
 		return Parent.Get();
 	}
 
+#if WITH_EDITOR
+	UMaterialExpressionScalarParameter* AddParameter(UMaterial* Material, const TCHAR* Name)
+	{
+		UMaterialExpressionScalarParameter* Node = AddExpression<UMaterialExpressionScalarParameter>(Material);
+		Node->ParameterName = Name;
+		Node->DefaultValue = 0.f;
+		return Node;
+	}
+
+	/** A few lines of shader code that make a colour. */
+	UMaterialExpressionCustom* AddCode(UMaterial* Material, const TCHAR* Code)
+	{
+		UMaterialExpressionCustom* Node = AddExpression<UMaterialExpressionCustom>(Material);
+		Node->Code = Code;
+		Node->OutputType = CMOT_Float3;
+		Node->Inputs.Reset();
+		return Node;
+	}
+
+	void AddInput(UMaterialExpressionCustom* Code, const TCHAR* Name, UMaterialExpression* From, int32 Output = 0)
+	{
+		FCustomInput& Input = Code->Inputs.AddDefaulted_GetRef();
+		Input.InputName = Name;
+		Input.Input.Connect(Output, From);
+	}
+
+	/**
+	 * Windows at night. The pictures of the walls have a window on every quarter in both directions, and glass where they are see-through.
+	 * Every window has its own number: it is lit while Lit is higher. The alpha of the corners is different for every house.
+	 */
+	const TCHAR* const WindowCode = TEXT(
+		"float2 Cell = floor(Place * 4.0);\n"
+		"float Own = frac(sin(dot(float3(Cell, floor(House * 255.0 + 0.5)), float3(12.9898, 78.233, 37.719))) * 43758.5453);\n"
+		"float On = saturate((Lit - Own) * 60.0);\n"
+		"float Glass = saturate(1.0 - Matt * 1.3);\n"
+		"float Kind = frac(Own * 57.31);\n"
+		"float3 Color = lerp(float3(1.0, 0.56, 0.22), float3(1.0, 0.82, 0.58), Kind);\n"
+		"Color = Kind > 0.93 ? float3(0.35, 0.5, 1.0) : Color;\n"
+		"return Color * (Glass * On * Shine * (0.35 + 0.65 * frac(Own * 17.7)));");
+
+	/** Lamps: corners with an alpha below one half shine, and each comes on at its own moment. */
+	const TCHAR* const LampCode = TEXT(
+		"float On = House < 0.49 ? saturate((Lit - House * 2.0) * 30.0) : 0.0;\n"
+		"return float3(1.0, 0.8, 0.52) * (On * Shine);");
+#endif
+
 	/** Colour of the corners, with or without a picture on top. */
 	UMaterialInterface* ColoredParent(bool bPicture)
 	{
@@ -266,12 +314,26 @@ namespace
 				};
 				Inputs->Roughness.Connect(0, Blend(0.14f, 0.88f));
 				Inputs->Specular.Connect(0, Blend(0.7f, 0.2f));
+
+				UMaterialExpressionCustom* Windows = AddCode(Material, WindowCode);
+				AddInput(Windows, TEXT("Place"), AddExpression<UMaterialExpressionTextureCoordinate>(Material));
+				AddInput(Windows, TEXT("House"), Corner, 4);
+				AddInput(Windows, TEXT("Matt"), Picture, 4);
+				AddInput(Windows, TEXT("Lit"), AddParameter(Material, TEXT("Lit")));
+				AddInput(Windows, TEXT("Shine"), AddParameter(Material, TEXT("Shine")));
+				Inputs->EmissiveColor.Connect(0, Windows);
 			}
 			else
 			{
 				Inputs->BaseColor.Connect(0, Light);
 				Inputs->Roughness.Connect(0, AddNumber(Material, 0.88f));
 				Inputs->Specular.Connect(0, AddNumber(Material, 0.2f));
+
+				UMaterialExpressionCustom* Lamps = AddCode(Material, LampCode);
+				AddInput(Lamps, TEXT("House"), Corner, 4);
+				AddInput(Lamps, TEXT("Lit"), AddParameter(Material, TEXT("Lit")));
+				AddInput(Lamps, TEXT("Shine"), AddParameter(Material, TEXT("Shine")));
+				Inputs->EmissiveColor.Connect(0, Lamps);
 			}
 
 			Material->PreEditChange(nullptr);
@@ -410,6 +472,10 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 	const bool bGround = Layer == EIslandLayer::Ground;
 	const bool bWide = bGround || Layer == EIslandLayer::Asphalt || Layer == EIslandLayer::Pavement;
 	UMaterialInterface* Parent = !Texture ? ColoredParent(false) : Layer == EIslandLayer::Leaves ? LeavesParent(false) : bWide ? WideParent(bGround) : ColoredParent(true);
+	if (Parent && Layer == EIslandLayer::Plain)
+	{
+		return UMaterialInstanceDynamic::Create(Parent, Owner);
+	}
 	if (!Parent || !Texture)
 	{
 		return Parent;
@@ -439,4 +505,49 @@ UMaterialInterface* IslandMaterials::GetGrass(UObject* Owner)
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
 	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
 	return Material;
+}
+
+UMaterialInterface* IslandMaterials::GetStars(UObject* Owner)
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_IslandStars"), RF_Transient);
+		Material->SetShadingModel(MSM_Unlit);
+		Material->TwoSided = true;
+		Material->GetEditorOnlyData()->EmissiveColor.Connect(0, Multiply(Material, AddExpression<UMaterialExpressionVertexColor>(Material), AddParameter(Material, TEXT("Shine"))));
+		Material->PreEditChange(nullptr);
+		Material->PostEditChange();
+		Parent.Reset(Material);
+	}
+#endif
+	return Parent.IsValid() ? UMaterialInstanceDynamic::Create(Parent.Get(), Owner) : nullptr;
+}
+
+void IslandMaterials::ShowNight(UMaterialInstanceDynamic& Material, EIslandLayer Layer, float Darkness, float LitWindows, float LitShops, float Sun)
+{
+	switch (Layer)
+	{
+	case EIslandLayer::OldTown:
+	case EIslandLayer::CityBlock:
+	case EIslandLayer::Apartments:
+	case EIslandLayer::House:
+	case EIslandLayer::Hall:
+	case EIslandLayer::Glass:
+		// Offices and halls are emptier than flats
+		Material.SetScalarParameterValue(TEXT("Lit"), LitWindows * (Layer == EIslandLayer::Glass ? 0.6f : Layer == EIslandLayer::Hall ? 0.35f : 1.f));
+		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.10f);
+		break;
+	case EIslandLayer::GroundFloor:
+		Material.SetScalarParameterValue(TEXT("Lit"), LitShops);
+		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.13f);
+		break;
+	case EIslandLayer::Plain:
+		Material.SetScalarParameterValue(TEXT("Lit"), Darkness);
+		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.8f);
+		break;
+	default:
+		break;
+	}
 }

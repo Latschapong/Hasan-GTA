@@ -4,6 +4,7 @@
 #include "AutoMaterials.h"
 #include "Automechatroniker.h"
 #include "HasanCar.h"
+#include "DayTime.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
 #include "Traffic.h"
@@ -85,13 +86,18 @@ void AIslandMap::BeginPlay()
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params))
+	AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params);
+	if (Streets)
 	{
 		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], Materials[static_cast<int32>(EIslandLayer::Leaves)], IslandMaterials::GetGrass(this));
 	}
 	if (ATraffic* Traffic = GetWorld()->SpawnActor<ATraffic>(ATraffic::StaticClass(), GetActorTransform(), Params))
 	{
 		Traffic->Setup(this, Data);
+	}
+	if (ADayTime* Clock = GetWorld()->SpawnActor<ADayTime>(ADayTime::StaticClass(), FTransform::Identity, Params))
+	{
+		Clock->Setup(this, Streets);
 	}
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
 	{
@@ -105,6 +111,17 @@ void AIslandMap::BeginPlay()
 	}
 	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees, %d things along the streets"),
 		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num(), Data->Things.Num());
+}
+
+void AIslandMap::ShowNight(float Darkness, float LitWindows, float LitShops, float Sun)
+{
+	for (int32 Layer = 0; Layer < Materials.Num(); ++Layer)
+	{
+		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[Layer]))
+		{
+			IslandMaterials::ShowNight(*Material, static_cast<EIslandLayer>(Layer), Darkness, LitWindows, LitShops, Sun);
+		}
+	}
 }
 
 bool AIslandMap::LoadData()

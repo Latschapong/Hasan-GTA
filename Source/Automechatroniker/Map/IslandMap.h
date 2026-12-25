@@ -45,6 +45,9 @@ public:
 	/** Unreal position to map metres (x east, y north). */
 	FVector MapPosition(const FVector& World) const;
 
+	/** Windows, shops and lamps. Darkness: 0 by day, 1 at night. The shares of lit windows go from 0 to 1, Sun is the brightness of the sun. */
+	void ShowNight(float Darkness, float LitWindows, float LitShops, float Sun);
+
 	/** The pavements around a place, for the people on the street. Everything in the world, Radius in cm. */
 	void FindWalkways(const FVector& Near, double Radius, TArray<FWalkway>& OutWays) const;
 	const TArray<FIslandPlace>& GetPlaces() const { return Data->Places; }

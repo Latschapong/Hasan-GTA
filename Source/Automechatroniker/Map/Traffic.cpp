@@ -7,6 +7,7 @@
 #include "CarElectrics.h"
 #include "Citizen.h"
 #include "CitizenBodyComponent.h"
+#include "DayTime.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "IslandMap.h"
@@ -214,6 +215,8 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		Driver.bResting = Cars[Index].Shock > 0.f;
 	}
 	Drivers.Update(Lanes, Things, DeltaSeconds, Dice);
+	const ADayTime* Clock = ADayTime::Find(GetWorld());
+	const bool bDark = Clock && Clock->GetDarkness() > 0.2f;
 
 	for (int32 Index = Cars.Num() - 1; Index >= 0; --Index)
 	{
@@ -226,6 +229,7 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		ShowBody(Entry, Far < BodyDistance);
 
 		Car.Electrics->SetIndicator(Driver.Indicator);
+		Car.Electrics->SetHeadlights(bDark ? EHeadlights::Dipped : EHeadlights::Off);
 
 		// ---- Crashes ----
 		const float Knock = Car.TakeKnock();

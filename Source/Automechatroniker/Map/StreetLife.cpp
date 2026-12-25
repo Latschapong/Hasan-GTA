@@ -8,6 +8,7 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
@@ -46,6 +47,8 @@ namespace
 	}
 
 	constexpr int32 NumSolids = 16;
+	constexpr int32 NumLampLights = 14;
+	constexpr double LampReach = 85.0;   // metres
 	constexpr int32 MaxFallen = 10;
 	constexpr float FallenLife = 40.f;
 	constexpr int32 MaxLooseCars = 4;
@@ -115,6 +118,97 @@ void AStreetLife::Tick(float DeltaSeconds)
 	{
 		NextCarCheck = 0.1f;
 		UpdateRealCars(Viewer);
+		UpdateLamps(Viewer);
+	}
+}
+
+void AStreetLife::UpdateLamps(const FVector& Viewer)
+{
+	TArray<TPair<double, int32>> Near;
+	if (Darkness > 0.f)
+	{
+		ForThingsNear(Viewer, LampReach, [&](int32 Index, const FIslandThing& Thing)
+		{
+			const double Distance = FVector2D(Thing.X - Viewer.X, Thing.Y - Viewer.Y).Size();
+			if (Thing.Kind == EIslandThing::Lamp && Distance < LampReach && !Gone.Contains(Index) && Darkness > IslandMesher::LampMoment(Thing))
+			{
+				Near.Emplace(Distance, Index);
+			}
+		});
+		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	}
+	// The light fades out towards the first lamp that gets none, so that nobody sees it jump
+	const double End = Near.Num() > NumLampLights ? Near[NumLampLights].Key : LampReach;
+	if (Near.Num() > NumLampLights)
+	{
+		Near.SetNum(NumLampLights);
+	}
+	TMap<int32, double> Wanted;
+	for (const TPair<double, int32>& Lamp : Near)
+	{
+		Wanted.Add(Lamp.Value, Lamp.Key);
+	}
+	while (Near.Num() > 0 && LampLights.Num() < NumLampLights)
+	{
+		USpotLightComponent* Light = NewObject<USpotLightComponent>(this);
+		Light->SetupAttachment(RootComponent);
+		Light->SetCastShadows(false);
+		Light->SetLightColor(FLinearColor(1.f, 0.8f, 0.52f));
+		Light->SetIntensityUnits(ELightUnits::Candelas);
+		Light->SetInnerConeAngle(35.f);
+		Light->SetOuterConeAngle(72.f);
+		Light->SetAttenuationRadius(2400.f);
+		Light->SetSourceRadius(12.f);
+		Light->RegisterComponent();
+		Light->SetVisibility(false);
+		LampLights.Add(FLampLight{ Light, INDEX_NONE });
+	}
+
+	// Lights that already hang in the right lamp stay there
+	TSet<int32> Taken;
+	for (FLampLight& Lamp : LampLights)
+	{
+		if (Wanted.Contains(Lamp.Thing))
+		{
+			Taken.Add(Lamp.Thing);
+		}
+		else
+		{
+			Lamp.Thing = INDEX_NONE;
+		}
+	}
+	int32 Next = 0;
+	for (FLampLight& Lamp : LampLights)
+	{
+		USpotLightComponent* Light = Lamp.Light.Get();
+		if (!Light)
+		{
+			continue;
+		}
+		if (Lamp.Thing == INDEX_NONE)
+		{
+			while (Next < Near.Num() && Taken.Contains(Near[Next].Value))
+			{
+				++Next;
+			}
+			if (Next < Near.Num())
+			{
+				Lamp.Thing = Near[Next++].Value;
+				Taken.Add(Lamp.Thing);
+				const FIslandThing& Thing = Data->Things[Lamp.Thing];
+				const FVector2D Head = IslandMesher::LampHead(Thing);
+				const FVector Place(Thing.X + FMath::Sin(Thing.Yaw) * (Head.X + 0.25), Thing.Y - FMath::Cos(Thing.Yaw) * (Head.X + 0.25), Thing.Z + Head.Y - 0.2);
+				Light->SetWorldLocationAndRotation(GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Place)), FRotator(-90.f, 0.f, 0.f));
+			}
+		}
+		Light->SetVisibility(Lamp.Thing != INDEX_NONE);
+		if (Lamp.Thing != INDEX_NONE)
+		{
+			// About a tenth of the sun on the road below
+			const double Height = IslandMesher::LampHead(Data->Things[Lamp.Thing]).Y;
+			const double Fade = FMath::Clamp((End - Wanted[Lamp.Thing]) / 12.0, 0.0, 1.0);
+			Light->SetIntensity(static_cast<float>(Sun * 0.10 * Height * Height * Fade));
+		}
 	}
 }
 
@@ -516,6 +610,10 @@ void AStreetLife::Fall(int32 Index, const FVector& Velocity)
 	Model.Pitch = 0.f;
 	FIslandMesh Look;
 	IslandMesher::AddThing(*Data, Model, Look);
+	for (FColor& Color : Look.Colors)
+	{
+		Color.A = 255;   // the lamp is broken
+	}
 	Part->Mesh->CreateMeshSection(0, Look.Vertices, Look.Triangles, Look.Normals, Look.UVs, Look.Colors, TArray<FProcMeshTangent>(), false);
 	Part->Mesh->SetMaterial(0, Material);
 	Part->Mesh->SetRelativeLocation(-Middle);

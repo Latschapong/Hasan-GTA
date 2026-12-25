@@ -54,6 +54,12 @@ namespace IslandMesher
 	/** A lamp, a sign, a parked car ... Everything is painted by its corners, so it needs just the plain material. */
 	void AddThing(const FIslandData& Data, const FIslandThing& Thing, FIslandMesh& Out);
 
+	/** When a street lamp comes on: at this darkness, 0 to 0.9 (see Daylight.h). Each has its own moment. */
+	float LampMoment(const FIslandThing& Lamp);
+
+	/** The light of a lamp, in metres from its foot: how far over the road, and how high. */
+	FVector2D LampHead(const FIslandThing& Lamp);
+
 	/** Side of a square of grass in metres. A whole number of them fits into a tile. */
 	constexpr double GrassSquare = 16.0;
 

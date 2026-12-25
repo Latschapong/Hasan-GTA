@@ -2,6 +2,7 @@
 
 #include "HudMap.h"
 #include "AutoMaterials.h"
+#include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
 
@@ -455,7 +456,9 @@ void FHudMap::DrawPlace(AHUD& Hud, UCanvas& Canvas)
 	const float Left = 24.f * Unit;
 	const float Bottom = Canvas.ClipY - (56.f + 190.f + 10.f) * Unit; // just above the minimap
 	const FString& Road = Island->GetRoadName();
-	DrawName(Hud, Island->GetPlaceName(), FLinearColor(1.f, 0.88f, 0.6f), Left, Bottom - (Road.IsEmpty() ? 28.f : 48.f) * Unit, 1.6f * Unit, 0.f);
+	const ADayTime* Clock = ADayTime::Find(Hud.GetWorld());
+	const FString Name = Clock ? Clock->GetClock() + TEXT("  ") + Island->GetPlaceName() : Island->GetPlaceName();
+	DrawName(Hud, Name, FLinearColor(1.f, 0.88f, 0.6f), Left, Bottom - (Road.IsEmpty() ? 28.f : 48.f) * Unit, 1.6f * Unit, 0.f);
 	DrawName(Hud, Road, FLinearColor(1.f, 1.f, 1.f, 0.9f), Left, Bottom - 19.f * Unit, 1.f * Unit, 0.f);
 }
 

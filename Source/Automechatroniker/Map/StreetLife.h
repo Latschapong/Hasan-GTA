@@ -13,6 +13,7 @@ class AIslandMap;
 class UBoxComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
+class USpotLightComponent;
 
 /** A lamp or a sign that somebody drove over. It tumbles over the road and disappears after a while. */
 UCLASS()
@@ -47,6 +48,9 @@ public:
 	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves, UMaterialInterface* InGrass);
 
 	virtual void Tick(float DeltaSeconds) override;
+
+	/** Darkness: 0 by day, 1 at night. The lamps come on one after the other in between. Sun: brightness of the sun. */
+	void SetNight(float InDarkness, float InSun) { Darkness = InDarkness; Sun = InSun; }
 
 	/** Tiles closer than this get their things (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
@@ -109,6 +113,7 @@ private:
 	void UpdateGreenery(FGreenery& Greenery, const FVector& Viewer, double Side, double Distance, bool bShadow, UMaterialInterface* Look,
 		void (*Fill)(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out));
 	void UpdateSolids(const FVector& Viewer);
+	void UpdateLamps(const FVector& Viewer);
 	void KnockOver(AHasanCar& Car, float DeltaSeconds);
 	void Fall(int32 Index, const FVector& Velocity);
 
@@ -142,6 +147,16 @@ private:
 	TSet<int32> Gone;
 	TArray<FSolidBox> Solids;
 	TArray<FRealCar> RealCars;
+
+	/** A real light in one of the closest lamps. The others just look lit. */
+	struct FLampLight
+	{
+		TWeakObjectPtr<USpotLightComponent> Light;
+		int32 Thing = INDEX_NONE;
+	};
+	TArray<FLampLight> LampLights;
+	float Darkness = 0.f;
+	float Sun = 10.f;
 	/** Cars that have left their parking space. */
 	TArray<TWeakObjectPtr<AHasanCar>> LooseCars;
 	TArray<TWeakObjectPtr<AFallenThing>> Fallen;
