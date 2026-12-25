@@ -317,9 +317,30 @@ namespace
 
 			Inputs->BaseColor.Connect(0, Both);
 			Inputs->SubsurfaceColor.Connect(0, Through);
-			Inputs->OpacityMask.Connect(4, Picture);
-			if (bWind)
+			if (!bWind)
 			{
+				// Pictures of trees (alpha 0) lose their leaves from 40 to 25 m, where the branches of the real crown take over
+				UMaterialExpressionDistance* Away = AddExpression<UMaterialExpressionDistance>(Material);
+				Away->A.Connect(0, AddExpression<UMaterialExpressionWorldPosition>(Material));
+				Away->B.Connect(0, AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+				UMaterialExpressionSubtract* Beyond = AddExpression<UMaterialExpressionSubtract>(Material);
+				Beyond->A.Connect(0, Multiply(Material, Away, 1.f / 1500.f));
+				Beyond->ConstB = 2500.f / 1500.f;
+				UMaterialExpressionSaturate* Far = AddExpression<UMaterialExpressionSaturate>(Material);
+				Far->Input.Connect(0, Beyond);
+				UMaterialExpressionAdd* Either = AddExpression<UMaterialExpressionAdd>(Material);
+				Either->A.Connect(0, Far);
+				Either->B.Connect(4, Corner);
+				UMaterialExpressionSaturate* Shown = AddExpression<UMaterialExpressionSaturate>(Material);
+				Shown->Input.Connect(0, Either);
+				UMaterialExpressionMultiply* Mask = AddExpression<UMaterialExpressionMultiply>(Material);
+				Mask->A.Connect(4, Picture);
+				Mask->B.Connect(0, Shown);
+				Inputs->OpacityMask.Connect(0, Mask);
+			}
+			else
+			{
+				Inputs->OpacityMask.Connect(4, Picture);
 				Inputs->WorldPositionOffset.Connect(0, AddWind(Material));
 			}
 			Inputs->Roughness.Connect(0, AddNumber(Material, 0.75f));

@@ -1023,16 +1023,21 @@ namespace
 		Builder.Triangle(First, First + 2, First + 3);
 	}
 
-	/** The whole tree as a picture on a few upright pieces, for the distance and deep in the forest. */
-	void AddTreePicture(FIslandBuilder& Leaves, const FVector& Foot, double Height, double Width, bool bLeafy, uint32 Seed, int32 NumPieces, float Tone)
+	/**
+	 * The whole tree as a picture on a few upright pieces, for the distance and deep in the forest.
+	 * With bHides it disappears around the player (alpha 0, see IslandMaterials), where AddBranches builds a real crown.
+	 */
+	void AddTreePicture(FIslandBuilder& Leaves, const FVector& Foot, double Height, double Width, bool bLeafy, uint32 Seed, int32 NumPieces, float Tone, bool bHides)
 	{
+		FColor Low = Paint(0xD8D8D0, Tone), High = Paint(0xF4F4E8, Tone);
+		Low.A = High.A = bHides ? 0 : 255;
 		const FLeafField Field{ (bLeafy ? 0.0 : 2.0) + Mix(Seed) % 2, 2.0, 2.0 };
 		const FVector Middle = Foot + FVector(0, 0, Height * 0.5 - 0.15);
 		const FVector Heart = Foot + FVector(0, 0, Height * (bLeafy ? 0.5 : 0.3));
 		for (int32 Piece = 0; Piece < NumPieces; ++Piece)
 		{
 			const double Angle = Chance(Seed, 1) * 6.28 + Piece * UE_DOUBLE_PI / NumPieces;
-			AddLeaves(Leaves, Middle, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Width, FVector(0, 0, Height * 0.5), Heart, Field, Paint(0xD8D8D0, Tone), Paint(0xF4F4E8, Tone));
+			AddLeaves(Leaves, Middle, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Width, FVector(0, 0, Height * 0.5), Heart, Field, Low, High);
 		}
 	}
 
@@ -1061,17 +1066,39 @@ namespace
 		const FTreeShape Shape(Data, Tree, Seed);
 		const double H = Shape.Height;
 		FIslandBuilder Leaves(Data, Out[EIslandLayer::Leaves]);
-		AddTreePicture(Leaves, Shape.Foot, H, H * (Shape.bLeafy ? 0.34 : 0.25) * Shape.Slim, Shape.bLeafy, Seed, bDetails ? 3 : 2, Shape.Tone);
+		AddTreePicture(Leaves, Shape.Foot, H, H * (Shape.bLeafy ? 0.34 : 0.25) * Shape.Slim, Shape.bLeafy, Seed, bDetails ? 3 : 2, Shape.Tone, bDetails && Tree.IsClose());
 		if (bDetails && Tree.IsClose())
 		{
 			FIslandBuilder Trunks(Data, Out[EIslandLayer::Plain]);
 			const FTurnedBox F{ Shape.Foot, FVector(FMath::Cos(Shape.Turn), FMath::Sin(Shape.Turn), 0.0), FVector(-FMath::Sin(Shape.Turn), FMath::Cos(Shape.Turn), 0.0) };
 			const double Thick = 0.10 + H * 0.014;
-			AddPole(Trunks, F, 0.0, 0.0, -0.4, H * (Shape.bLeafy ? 0.5 : 0.25), Thick, Thick * (Shape.bLeafy ? 0.6 : 0.8), Paint(Shape.bLeafy ? 0x6B5A48 : 0x5B4636, Shape.Tone), false);
+			AddPole(Trunks, F, 0.0, 0.0, -0.4, H * (Shape.bLeafy ? 0.62 : 0.94), Thick, Thick * (Shape.bLeafy ? 0.45 : 0.12), Paint(Shape.bLeafy ? 0x6B5A48 : 0x43372D, Shape.Tone), false);
 		}
 	}
 
-	/** Branches of a fir or bunches of leaves around the picture of the tree. */
+	/** A thin bough of wood with three sides, in the colour of the trunk in the picture of a tree. */
+	void AddBough(FIslandBuilder& Leaves, const FVector& From, const FVector& To, double Thick, FColor Color)
+	{
+		const FVector Way = (To - From).GetSafeNormal();
+		const FVector Side = FVector::CrossProduct(Way, FVector(0.31, 0.17, 0.93)).GetSafeNormal(), Over = FVector::CrossProduct(Side, Way);
+		const FVector2D Bark(0.121, 0.955);
+		const int32 First = Leaves.Mesh.Vertices.Num();
+		for (int32 Edge = 0; Edge < 3; ++Edge)
+		{
+			const double Angle = Edge * UE_DOUBLE_TWO_PI / 3.0;
+			const FVector Out = Side * FMath::Cos(Angle) + Over * FMath::Sin(Angle);
+			Leaves.Vertex(From + Out * Thick, Out, Bark, Color);
+			Leaves.Vertex(To + Out * Thick * 0.3, Out, Bark, Color);
+		}
+		for (int32 Edge = 0; Edge < 3; ++Edge)
+		{
+			const int32 A = First + Edge * 2, B = First + (Edge + 1) % 3 * 2;
+			Leaves.Triangle(A, B, B + 1);
+			Leaves.Triangle(A, B + 1, A + 1);
+		}
+	}
+
+	/** Boughs of a fir or bunches of leaves on boughs. Up close this is the whole crown. */
 	void AddCrown(const FIslandData& Data, const FIslandTree& Tree, uint32 Seed, FIslandMesh& Out)
 	{
 		const FTreeShape Shape(Data, Tree, Seed);
@@ -1082,31 +1109,57 @@ namespace
 
 		if (!Shape.bLeafy)
 		{
-			// Rings of branches that hang down, each made of three small twigs
-			constexpr int32 Layers = 13;
+			// Rings of boughs. Each has a flat side that bends down and up again at the tip, and a curtain of twigs hanging from it
+			constexpr int32 Layers = 17;
+			const FLeafField Bough{ 0.0, 1.0, 1.0 }, Curtain{ 1.0, 1.0, 1.0 };
+			const FColor Dark = Paint(0xB4B4AC, Tone), Low = Paint(0xDADAD2, Tone), High = Paint(0xFFFFF2, Tone);
 			for (int32 Layer = 0; Layer < Layers; ++Layer)
 			{
 				const double T = (Layer + 0.4 * Chance(Seed, 20 + Layer)) / Layers;
 				const double Reach = H * 0.24 * Slim * FMath::Pow(1.0 - T, 0.8) + 0.25;
-				const FVector Knot = Foot + FVector(0, 0, H * (0.13 + 0.80 * T));
+				const FVector Knot = Foot + FVector(0, 0, H * (0.12 + 0.83 * T));
 				const FVector Heart = Knot - FVector(0, 0, Reach);
-				const int32 Branches = Layer < 8 ? 7 : 5;
+				const int32 Branches = Layer < 10 ? 7 : 6;
 				for (int32 Branch = 0; Branch < Branches; ++Branch)
 				{
 					const auto Any = [&](uint32 What) { return Chance(Seed, 200 + (Layer * 8 + Branch) * 4 + What) * 2.0 - 1.0; };
-					const double Angle = Turn + Layer * 2.4 + (Branch + 0.3 * Any(0)) * UE_DOUBLE_TWO_PI / Branches;
-					const double Long = Reach * (1.0 + 0.12 * Any(1)), Hang = 0.35 - 0.35 * T;
-					for (int32 Twig = 0; Twig < 3; ++Twig)
+					const double Angle = Turn + Layer * 2.4 + (Branch + 0.35 * Any(0)) * UE_DOUBLE_TWO_PI / Branches;
+					const double Long = Reach * (1.0 + 0.17 * Any(1)), Hang = 0.42 - 0.62 * T + 0.08 * Any(3);
+					const FVector Away(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+					const FVector Across = FVector(-Away.Y, Away.X, 0.3 * Any(2)).GetSafeNormal() * Long * 0.34;
+					const FVector Start = Knot + FVector(0, 0, 0.1 * Any(2));
+					const FVector Bend = Start + (Away * 0.55 - FVector(0, 0, Hang * 0.60)) * Long, Tip = Start + (Away - FVector(0, 0, Hang * 0.85)) * Long;
+
+					const int32 First = Leaves.Mesh.Vertices.Num();
+					const FVector Line[] = { Start, Bend, Tip };
+					const double Along[] = { 1.0, 0.45, 0.0 };
+					const FColor Colors[] = { Dark, Low, High };
+					for (int32 Step = 0; Step < 3; ++Step)
 					{
-						// One at the end of the branch, one on each side
-						const double Aside = Angle + (Twig == 0 ? 0.0 : Twig == 1 ? 0.55 : -0.55);
-						const FVector Way = FVector(FMath::Cos(Aside), FMath::Sin(Aside), -Hang - (Twig == 0 ? 0.25 : 0.05)).GetSafeNormal();
-						const FVector From = Knot + FVector(FMath::Cos(Angle), FMath::Sin(Angle), -Hang) * Long * (Twig == 0 ? 0.48 : 0.22);
-						const FVector Half = Way * Long * (Twig == 0 ? 0.29 : 0.31);
-						const FVector Across = (FVector(-FMath::Sin(Aside), FMath::Cos(Aside), 0.35 * Any(2) + (Twig == 1 ? -0.3 : Twig == 2 ? 0.3 : 0.0))).GetSafeNormal() * Long * 0.24;
-						AddLeaves(Leaves, From + Half, Across, Half, Heart, FLeafField{ 0.0, 1.0, 1.0 }, Paint(0xDADAD2, Tone), Paint(0xFFFFF2, Tone));
+						for (const double Edge : { -1.0, 1.0 })
+						{
+							const FVector Place = Line[Step] + Across * Edge - FVector(0, 0, Step == 1 ? Long * 0.05 : 0.0);
+							Leaves.Vertex(Place, ((Place - Heart).GetSafeNormal() + FVector(0, 0, 0.45)).GetSafeNormal(), Bough.At(0.5 + 0.5 * Edge, Along[Step]), Colors[Step]);
+						}
 					}
+					for (const int32 Corner : { First, First + 2 })
+					{
+						Leaves.Triangle(Corner, Corner + 1, Corner + 3);
+						Leaves.Triangle(Corner, Corner + 3, Corner + 2);
+					}
+
+					// The picture of the curtain holds its bough a tenth below the upper edge
+					const FVector Half = (Tip - Start) * 0.5;
+					const double Depth = FMath::Min(Long * 0.30, 0.65);
+					const FVector Middle = Start + Half - FVector(0, 0, Depth * 0.8 + Hang * 0.12 * Long);
+					AddLeaves(Leaves, Middle, Half, FVector(0, 0, Depth), Heart, Curtain, Dark, Low);
 				}
+			}
+			// The top shoot
+			const FVector Top = Foot + FVector(0, 0, H * 0.955);
+			for (const FVector& Side : { FVector(1, 0, 0), FVector(0, 1, 0) })
+			{
+				AddLeaves(Leaves, Top, Side * H * 0.02, FVector(0, 0, H * 0.045), Top - FVector(0, 0, 1), Bough, Low, High);
 			}
 			return;
 		}
@@ -1115,22 +1168,32 @@ namespace
 		const uint32 Tint = Tints[Mix(Seed) % 4];
 		const double Wide = H * 0.30 * Slim, High = H * 0.34;
 		const FVector Heart = Foot + FVector(0, 0, H * 0.60);
+		const FColor Bark = Paint(0xE8E0D8, Tone);
 
-		// Bunches of leaves all around
-		constexpr int32 Bunches = 36;
-		for (int32 Bunch = 0; Bunch < Bunches; ++Bunch)
+		// Some fifteen clouds of leaves around the middle, each on a bough of its own and made of small bunches
+		constexpr int32 Clouds = 15, Bunches = 9;
+		for (int32 Cloud = 0; Cloud < Clouds; ++Cloud)
 		{
-			const double Z = 1.0 - 1.8 * (Bunch + 0.5) / Bunches;
-			const double Around = FMath::Sqrt(1.0 - Z * Z), Angle = Turn + Bunch * 2.4;
-			const FVector Away(FMath::Cos(Angle) * Around, FMath::Sin(Angle) * Around, Z);
-			const auto Any = [&](uint32 What) { return Chance(Seed, 100 + Bunch * 8 + What) * 2.0 - 1.0; };
-			// Some lie flat on the crown, others stand out from it and give it a ragged outline
-			const FVector Face = (Away * (Bunch % 3 ? 1.0 : 0.45) + FVector(Any(0), Any(1), Any(2)) * 0.6).GetSafeNormal();
-			const FVector Level = FVector(-Face.Y, Face.X, 0.02).GetSafeNormal(), Steep = FVector::CrossProduct(Face, Level);
-			const double Roll = Any(3) * 3.14, Size = Wide * (0.50 + 0.12 * Any(4));
-			const FVector Middle = Heart + FVector(Away.X * Wide, Away.Y * Wide, Away.Z * High) * (0.74 + 0.1 * Any(5));
-			AddLeaves(Leaves, Middle, (Level * FMath::Cos(Roll) + Steep * FMath::Sin(Roll)) * Size, (Steep * FMath::Cos(Roll) - Level * FMath::Sin(Roll)) * Size, Heart,
-				FLeafField{ Bunch % 3 ? 1.0 : 0.0, 0.0, 1.0 }, Paint(Tint, Tone * 0.82f), Paint(Tint, Tone));
+			const auto Any = [&](uint32 What) { return Chance(Seed, 100 + Cloud * 64 + What) * 2.0 - 1.0; };
+			const double Z = 1.0 - 1.75 * (Cloud + 0.5) / Clouds;
+			const double Around = FMath::Sqrt(1.0 - Z * Z), Angle = Turn + Cloud * 2.4 + 0.3 * Any(0);
+			const double Out01 = 0.66 + 0.12 * Any(1), Radius = Wide * (0.40 + 0.08 * Any(2));
+			const FVector Center = Heart + FVector(FMath::Cos(Angle) * Around * Wide, FMath::Sin(Angle) * Around * Wide, Z * High) * Out01;
+			AddBough(Leaves, Foot + FVector(0, 0, H * (0.30 + 0.018 * (Clouds - Cloud))), Center, 0.03 + H * 0.004, Bark);
+			for (int32 Bunch = 0; Bunch < Bunches; ++Bunch)
+			{
+				const uint32 Own = 4 + Bunch * 6;
+				const double Up = 1.0 - 1.7 * (Bunch + 0.5) / Bunches, Ring = FMath::Sqrt(1.0 - Up * Up), Turned = Bunch * 2.4 + 3.0 * Any(3);
+				const FVector Away(FMath::Cos(Turned) * Ring, FMath::Sin(Turned) * Ring, Up);
+				const FVector Face = (Away + FVector(Any(Own), Any(Own + 1), Any(Own + 2)) * 0.8).GetSafeNormal();
+				const FVector Level = FVector(-Face.Y, Face.X, 0.02).GetSafeNormal(), Steep = FVector::CrossProduct(Face, Level);
+				const double Roll = Any(Own + 3) * 3.14, Size = Wide * (0.30 + 0.07 * Any(Own + 4));
+				const FVector Middle = Center + Away * Radius * (0.75 + 0.2 * Any(Own + 5));
+				// The light follows the cloud and the whole crown, the undersides are darker
+				const float Shade = Tone * static_cast<float>(0.86 + 0.14 * Up);
+				AddLeaves(Leaves, Middle, (Level * FMath::Cos(Roll) + Steep * FMath::Sin(Roll)) * Size, (Steep * FMath::Cos(Roll) - Level * FMath::Sin(Roll)) * Size, (Center + Heart) * 0.5,
+					FLeafField{ Bunch % 2 ? 1.0 : 0.0, 0.0, 1.0 }, Paint(Tint, Shade * 0.82f), Paint(Tint, Shade));
+			}
 		}
 	}
 

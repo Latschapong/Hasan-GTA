@@ -664,8 +664,8 @@ void ACitizen::SeeHasan(float DeltaSeconds)
 	const double Far = ToHim.Size2D();
 	const double Ahead = FVector::DotProduct(ToHim.GetSafeNormal2D(), GetActorForwardVector());
 	// Whoever sneaks is not heard from behind, and not seen from far away
-	const bool bHidden = Hasan->IsSneaking() && (Ahead < 0.1 || Far > 900.0);
-	if (Far > 2200.0 || bHidden || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
+	const bool bUnseen = Hasan->IsSneaking() && (Ahead < 0.1 || Far > 900.0);
+	if (Far > 2200.0 || bUnseen || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
 	{
 		FollowTime = FMath::Max(0.f, FollowTime - Step);
 		return;

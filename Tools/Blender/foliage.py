@@ -202,6 +202,54 @@ def fir_branch(s, rng, start, way, length, up=(0, 0, 1.0), needle=.085, density=
                  rng.uniform(.8, 1.2, n) * needle * length, tone, rng, slim=.17, bend=.05)
 
 
+def spray(s, rng, a, b, up, needle, reach=1.0):
+    """A thin twig from a to b with needles on both sides, open enough to see its neighbours."""
+    a, b, up = np.asarray(a, float), np.asarray(b, float), np.asarray(up, float)
+    long = np.linalg.norm(b - a)
+    d = (b - a) / long
+    s.tube(a, b, .011, .004, np.array(BARK), 4)
+    n = int(long * 210)
+    t = rng.uniform(0, 1, n) ** .9
+    out = np.cross(d, up) * np.where(rng.random(n) < .5, -1, 1)[:, None] + up * rng.normal(size=(n, 1)) * .4
+    tone = greens(rng, n, NEEDLE, .2) * (.7 + .85 * t[:, None] ** 2)  # young needles at the tips are lighter
+    s.leaves(a + (b - a) * t[:, None], out * .8 + d, np.tile(up, (n, 1)) + rng.normal(size=(n, 3)) * .3,
+             rng.uniform(.75, 1.25, n) * needle * (1.1 - .35 * t) * reach, tone, rng, slim=.15, bend=.05)
+
+
+def fir_bough(rng):
+    """A bough of a fir from above. It starts at the lower edge; between its side twigs you see through."""
+    s = Shape()
+    foot, tip = np.array([0, -1.0, 0]), np.array([.04, .93, 0])
+    s.tube(foot, tip, .022, .006, np.array(BARK) * .8, 5)
+    spray(s, rng, foot + (tip - foot) * .55, tip, (0, 0, 1), .10)
+    for k in range(20):
+        t = .08 + .86 * (k + .5) / 20
+        sign = 1 if k % 2 else -1
+        l = (.95 * (1 - t) ** .75 + .10) * rng.uniform(.62, 1.1) * min(1, .55 + t * 2.2)
+        a = foot + (tip - foot) * t
+        d = np.array([sign, rng.uniform(.55, .95), rng.normal() * .08])
+        b = a + d / np.linalg.norm(d) * l
+        b[0] = np.clip(b[0], -.93, .93)
+        spray(s, rng, a, b, (0, 0, 1), .10)
+        for q in (.45, .72):  # short twigs on the twig
+            if l > .45:
+                c = a + (b - a) * q
+                spray(s, rng, c, c + np.array([sign * .25, 1.0, 0]) * l * .30 * rng.uniform(.7, 1.1), (0, 0, 1), .085)
+    return s
+
+
+def fir_curtain(rng):
+    """The same bough from the side: twigs hang from it like a torn curtain. The trunk is on the left, the tip on the right."""
+    s = Shape()
+    s.tube([-.97, 0, .82], [.90, 0, .74], .022, .006, np.array(BARK) * .8, 5)
+    for k in range(17):
+        x = -.88 + 1.74 * (k + .5) / 17 + rng.normal() * .02
+        l = (1.45 * (1 - ((x + .25) / 1.35) ** 2) + .12) * rng.uniform(.45, 1.0)
+        a = np.array([x, rng.normal() * .05, .80 - .04 * x])
+        spray(s, rng, a, a + np.array([.10 + rng.normal() * .06, 0, -1.0]) * l, (0, -1, 0), .10)
+    return s
+
+
 def leafy_tree(rng, wide):
     """A whole tree, 2 wide and 4 high in all, standing at z = -2."""
     s = Shape()
@@ -212,7 +260,9 @@ def leafy_tree(rng, wide):
         z = -.95 + 2.55 * (k + .5) / 46 + rng.normal() * .08
         r = wide * max(1 - (abs(z - .1) / 1.75) ** 2.3, .02) ** .5 * rng.uniform(.55, .88)
         a = k * 2.4 + rng.normal() * .35
-        lobes.append((np.array([math.cos(a) * r, math.sin(a) * r, z]), rng.uniform(.17, .31) * wide / .8))
+        size = rng.uniform(.17, .31) * wide / .8
+        r = min(r, .90 - size * 1.05)  # the whole crown stays inside the picture
+        lobes.append((np.array([math.cos(a) * r, math.sin(a) * r, z]), size))
     lobes.append((np.array([0, 0, 1.55]), .26))
     for c, r in lobes:
         s.tube(fork + [0, 0, rng.uniform(-.1, .5)], c, .032, .008, BARK, 5)
@@ -326,15 +376,9 @@ def main():
     put(1, 0, picture(bunch(np.random.default_rng(2), 1150), F, F))
     put(2, 0, picture(wall(np.random.default_rng(3)), F, F))
     put(3, 0, as_bright_as_meadow(picture(grass(np.random.default_rng(4)), F, F)))
-    # the branch starts at the lower edge and points up
-    rng = np.random.default_rng(5)
-    s = Shape()
-    fir_branch(s, rng, [0, -1.0, 0], [0, 1, 0], 1.72)
-    put(0, 1, picture(s, F, F, top=True))
-    s = Shape()
-    for k in range(5):  # hanging twigs, seen from the side
-        fir_branch(s, rng, [-.52 + k * .26, 0, .9 - .12 * abs(k - 2)], [rng.normal() * .12, 0, -1], rng.uniform(1.1, 1.5), up=(0, -1, 0), density=.7, needle=.07)
-    put(1, 1, picture(s, F, F))
+    # the bough starts at the lower edge and points up
+    put(0, 1, picture(fir_bough(np.random.default_rng(5)), F, F, top=True))
+    put(1, 1, picture(fir_curtain(np.random.default_rng(15)), F, F))
     put(2, 1, picture(wall(np.random.default_rng(6), True), F, F))
     put(3, 1, picture(bush(np.random.default_rng(7)), F, F))
     put(0, 2, picture(leafy_tree(np.random.default_rng(8), .92), F, 2 * F, 4.0))
