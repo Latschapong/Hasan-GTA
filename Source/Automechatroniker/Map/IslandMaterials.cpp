@@ -27,6 +27,7 @@
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionTime.h"
+#include "Materials/MaterialExpressionVectorParameter.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
@@ -101,6 +102,31 @@ namespace
 		Node->A.Connect(0, A);
 		Node->ConstB = B;
 		return Node;
+	}
+
+	UMaterialExpressionScalarParameter* AddParameter(UMaterial* Material, const TCHAR* Name)
+	{
+		UMaterialExpressionScalarParameter* Node = AddExpression<UMaterialExpressionScalarParameter>(Material);
+		Node->ParameterName = Name;
+		Node->DefaultValue = 0.f;
+		return Node;
+	}
+
+	/** A few lines of shader code that make a colour. */
+	UMaterialExpressionCustom* AddCode(UMaterial* Material, const TCHAR* Code)
+	{
+		UMaterialExpressionCustom* Node = AddExpression<UMaterialExpressionCustom>(Material);
+		Node->Code = Code;
+		Node->OutputType = CMOT_Float3;
+		Node->Inputs.Reset();
+		return Node;
+	}
+
+	void AddInput(UMaterialExpressionCustom* Code, const TCHAR* Name, UMaterialExpression* From, int32 Output = 0)
+	{
+		FCustomInput& Input = Code->Inputs.AddDefaulted_GetRef();
+		Input.InputName = Name;
+		Input.Input.Connect(Output, From);
 	}
 
 	constexpr float GrassEnd = 4600.f;    // cm from the camera: here the last tufts are gone, see AStreetLife::GrassDistance
@@ -218,9 +244,25 @@ namespace
 				Color = Mixture(Material, Color, Multiply(Material, Stone, AddRock(Material, Normal)), Steep);
 			}
 			// The patches are about 0.6 bright as light
-			Inputs->BaseColor.Connect(0, Multiply(Material, Color, Multiply(Material, AddPicture(Material, TEXT("Clouds"), 0.125f), 1.6f)));
-			Inputs->Roughness.Connect(0, AddNumber(Material, bGround ? 0.95f : 0.85f));
-			Inputs->Specular.Connect(0, AddNumber(Material, bGround ? 0.12f : 0.3f));
+			Color = Multiply(Material, Color, Multiply(Material, AddPicture(Material, TEXT("Clouds"), 0.125f), 1.6f));
+
+			// Rain makes everything darker and smoother. On roads and pavements the darkest patches of another cloudy picture turn into puddles
+			UMaterialExpressionScalarParameter* Wet = AddParameter(Material, TEXT("Wet"));
+			UMaterialExpression* Puddle = AddNumber(Material, 0.f);
+			if (!bGround)
+			{
+				UMaterialExpressionSubtract* Deep = AddExpression<UMaterialExpressionSubtract>(Material);
+				Deep->ConstA = 0.505f;
+				Deep->B.Connect(0, Parts(Material, AddPicture(Material, TEXT("Clouds"), 0.33f), true, false, false));
+				UMaterialExpressionSaturate* Filled = AddExpression<UMaterialExpressionSaturate>(Material);
+				Filled->Input.Connect(0, Multiply(Material, Deep, 14.f));
+				Puddle = Multiply(Material, Multiply(Material, Wet, Wet), Filled);
+			}
+			Color = Mixture(Material, Color, Multiply(Material, Color, bGround ? 0.72f : 0.55f), Wet);
+			Inputs->BaseColor.Connect(0, Mixture(Material, Color, Multiply(Material, Color, 0.5f), Puddle));
+			UMaterialExpression* Rough = Mixture(Material, AddNumber(Material, bGround ? 0.95f : 0.85f), AddNumber(Material, bGround ? 0.7f : 0.32f), Wet);
+			Inputs->Roughness.Connect(0, Mixture(Material, Rough, AddNumber(Material, 0.04f), Puddle));
+			Inputs->Specular.Connect(0, Mixture(Material, AddNumber(Material, bGround ? 0.12f : 0.3f), AddNumber(Material, bGround ? 0.25f : 0.5f), Wet));
 			Material->PreEditChange(nullptr);
 			Material->PostEditChange();
 			Parent.Reset(Material);
@@ -230,31 +272,6 @@ namespace
 	}
 
 #if WITH_EDITOR
-	UMaterialExpressionScalarParameter* AddParameter(UMaterial* Material, const TCHAR* Name)
-	{
-		UMaterialExpressionScalarParameter* Node = AddExpression<UMaterialExpressionScalarParameter>(Material);
-		Node->ParameterName = Name;
-		Node->DefaultValue = 0.f;
-		return Node;
-	}
-
-	/** A few lines of shader code that make a colour. */
-	UMaterialExpressionCustom* AddCode(UMaterial* Material, const TCHAR* Code)
-	{
-		UMaterialExpressionCustom* Node = AddExpression<UMaterialExpressionCustom>(Material);
-		Node->Code = Code;
-		Node->OutputType = CMOT_Float3;
-		Node->Inputs.Reset();
-		return Node;
-	}
-
-	void AddInput(UMaterialExpressionCustom* Code, const TCHAR* Name, UMaterialExpression* From, int32 Output = 0)
-	{
-		FCustomInput& Input = Code->Inputs.AddDefaulted_GetRef();
-		Input.InputName = Name;
-		Input.Input.Connect(Output, From);
-	}
-
 	/**
 	 * Windows at night. The pictures of the walls have a window on every quarter in both directions, and glass where they are see-through.
 	 * Every window has its own number: it is lit while Lit is higher. The alpha of the corners is different for every house.
@@ -505,6 +522,56 @@ UMaterialInterface* IslandMaterials::GetGrass(UObject* Owner)
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
 	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
 	return Material;
+}
+
+UMaterialInterface* IslandMaterials::GetRain(UObject* Owner)
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_IslandRain"), RF_Transient);
+		Material->BlendMode = BLEND_Translucent;
+		Material->TwoSided = true;
+		Material->TranslucencyLightingMode = TLM_VolumetricNonDirectional;
+		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+
+		// First channel: where the drop started, second: how high, and its number from 0 to 1
+		UMaterialExpressionTextureCoordinate* Start = AddExpression<UMaterialExpressionTextureCoordinate>(Material);
+		UMaterialExpressionTextureCoordinate* Rest = AddExpression<UMaterialExpressionTextureCoordinate>(Material);
+		Rest->CoordinateIndex = 1;
+		UMaterialExpressionVectorParameter* Eye = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Eye->ParameterName = TEXT("Eye");
+
+		UMaterialExpressionCustom* Fall = AddCode(Material, TEXT(
+			"float3 Box = float3(1800.0, 1800.0, 1400.0);\n"
+			"float Speed = 0.85 + 0.3 * Rest.y;\n"
+			"float3 Way = float3(60.0, 35.0, -950.0) * Speed * Seconds;\n"
+			"float3 Place = float3(Start, Rest.x) + (Way - Eye) / Box;\n"
+			"return (frac(Place) - 0.5) * Box;"));
+		AddInput(Fall, TEXT("Start"), Start);
+		AddInput(Fall, TEXT("Rest"), Rest);
+		AddInput(Fall, TEXT("Eye"), Eye);
+		AddInput(Fall, TEXT("Seconds"), AddExpression<UMaterialExpressionTime>(Material));
+		Inputs->WorldPositionOffset.Connect(0, Fall);
+
+		// Light rain has fewer drops
+		UMaterialExpressionCustom* Seen = AddCode(Material, TEXT("return Rest.y < 0.15 + 0.85 * Rain ? 0.2 * Shown : 0.0;"));
+		AddInput(Seen, TEXT("Rest"), Rest);
+		AddInput(Seen, TEXT("Rain"), AddParameter(Material, TEXT("Rain")));
+		AddInput(Seen, TEXT("Shown"), AddParameter(Material, TEXT("Shown")));
+		Seen->OutputType = CMOT_Float1;
+		Inputs->Opacity.Connect(0, Seen);
+
+		Inputs->BaseColor.Connect(0, AddNumber(Material, 0.75f));
+		Inputs->Roughness.Connect(0, AddNumber(Material, 0.6f));
+		Inputs->Specular.Connect(0, AddNumber(Material, 0.f));
+		Material->PreEditChange(nullptr);
+		Material->PostEditChange();
+		Parent.Reset(Material);
+	}
+#endif
+	return Parent.IsValid() ? UMaterialInstanceDynamic::Create(Parent.Get(), Owner) : nullptr;
 }
 
 UMaterialInterface* IslandMaterials::GetStars(UObject* Owner)

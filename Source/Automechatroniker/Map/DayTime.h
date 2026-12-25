@@ -35,6 +35,10 @@ public:
 	/** 0 to 24 */
 	double GetHour() const { return Hour; }
 	void SetHour(double NewHour);
+	/** Since midnight before the game began */
+	double GetHoursSinceStart() const { return Day * 24.0 + Hour; }
+	/** 0 = blue sky, 1 = grey. Takes the light from the sun and the stars. */
+	void SetClouds(float NewClouds) { Clouds = NewClouds; }
 	/** 0 by day, 1 at night */
 	float GetDarkness() const { return Darkness; }
 	/** "21:34" */
@@ -70,6 +74,8 @@ private:
 	FLinearColor SunColor = FLinearColor::White;
 
 	double Hour = 10.0;
+	int32 Day = 0;
+	float Clouds = 0.f;
 	float Darkness = 0.f;
 	float NextShow = 0.f;
 };

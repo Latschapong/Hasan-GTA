@@ -3,13 +3,14 @@
 #include "IslandMap.h"
 #include "AutoMaterials.h"
 #include "Automechatroniker.h"
-#include "HasanCar.h"
 #include "DayTime.h"
+#include "HasanCar.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
 #include "Traffic.h"
 #include "StreetPeople.h"
 #include "WalkingLines.h"
+#include "Weather.h"
 
 #include "Async/Async.h"
 #include "Components/BoxComponent.h"
@@ -22,6 +23,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Compression.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -98,6 +100,10 @@ void AIslandMap::BeginPlay()
 	if (ADayTime* Clock = GetWorld()->SpawnActor<ADayTime>(ADayTime::StaticClass(), FTransform::Identity, Params))
 	{
 		Clock->Setup(this, Streets);
+		if (AWeather* Weather = GetWorld()->SpawnActor<AWeather>(AWeather::StaticClass(), FTransform::Identity, Params))
+		{
+			Weather->Setup(this, Clock);
+		}
 	}
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
 	{
@@ -120,6 +126,17 @@ void AIslandMap::ShowNight(float Darkness, float LitWindows, float LitShops, flo
 		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[Layer]))
 		{
 			IslandMaterials::ShowNight(*Material, static_cast<EIslandLayer>(Layer), Darkness, LitWindows, LitShops, Sun);
+		}
+	}
+}
+
+void AIslandMap::ShowWet(float Wetness)
+{
+	for (const EIslandLayer Layer : { EIslandLayer::Ground, EIslandLayer::Asphalt, EIslandLayer::Pavement })
+	{
+		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[static_cast<int32>(Layer)]))
+		{
+			Material->SetScalarParameterValue(TEXT("Wet"), Wetness);
 		}
 	}
 }

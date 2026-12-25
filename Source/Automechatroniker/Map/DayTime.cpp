@@ -182,7 +182,12 @@ void ADayTime::Tick(float DeltaSeconds)
 
 	if (DayMinutes > 0.f)
 	{
-		Hour = FMath::Fmod(Hour + DeltaSeconds * 24.0 / (DayMinutes * 60.0), 24.0);
+		Hour += DeltaSeconds * 24.0 / (DayMinutes * 60.0);
+		if (Hour >= 24.0)
+		{
+			Hour -= 24.0;
+			++Day;
+		}
 	}
 	if (Stars->IsVisible())
 	{
@@ -212,7 +217,7 @@ void ADayTime::Show()
 		const bool bMoon = Below > 7.0;
 		const float Share = bMoon ? MoonShare * static_cast<float>(FMath::Clamp((Below - 7.0) / 3.0, 0.0, 1.0)) : static_cast<float>(FMath::Clamp((7.0 - Below) / 3.0, 0.0, 1.0));
 		Light->SetWorldRotation((-FromMap(bMoon ? Daylight::ToMoon(Hour) : ToSun)).Rotation());
-		Light->SetIntensity(SunIntensity * Share);
+		Light->SetIntensity(SunIntensity * Share * (1.f - 0.88f * Clouds));
 		Light->SetLightColor(bMoon ? FLinearColor(0.62f, 0.76f, 1.f) : SunColor);
 	}
 
@@ -221,11 +226,11 @@ void ADayTime::Show()
 	Settings.bOverride_AutoExposureBias = Darkness > 0.f;
 	Settings.AutoExposureBias = GetDefault<UPostProcessComponent>()->Settings.AutoExposureBias - NightExposure * Darkness;
 
-	const bool bStars = Darkness > 0.7f;
+	const bool bStars = Darkness > 0.7f && Clouds < 0.8f;
 	Stars->SetVisibility(bStars);
 	if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Stars->GetMaterial(0)))
 	{
-		Material->SetScalarParameterValue(TEXT("Shine"), SunIntensity * 0.05f * FMath::Clamp((Darkness - 0.7f) / 0.3f, 0.f, 1.f));
+		Material->SetScalarParameterValue(TEXT("Shine"), SunIntensity * 0.05f * (1.f - Clouds) * FMath::Clamp((Darkness - 0.7f) / 0.3f, 0.f, 1.f));
 	}
 
 	if (Map)
