@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|hasan|weapons|world ...]     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|hasan|people|weapons|world ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -13,6 +13,7 @@ from PIL import Image
 import bake
 import car
 import hasan
+import people
 import preview
 import weapons
 import world
@@ -77,12 +78,16 @@ def export(model, scale, offset=(0, 0, 0), paint=None, extra=()):
     print(f"{n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices, {len(table)} colours")
 
 
-def export_sculpture(module, name, size, scale, extra=()):
-    """A sculpted character: one section, one painted texture, UVs."""
-    r = bake.sculpture(module, size)
+def export_sculpture(module, name, size, scale, extra=(), others=()):
+    """A sculpted character: one section, one painted texture, UVs. others: more paintings of the same shape."""
+    r = bake.sculpture(module, size, others)
     os.makedirs(TEXTURES, exist_ok=True)
-    file = f"T_{name}.jpg"
-    Image.fromarray(r["img"]).save(os.path.join(TEXTURES, file), quality=93, subsampling=0)
+    files = [f"T_{name}{i + 1 if others else ''}.jpg" for i in range(len(r["looks"]))]
+    for file, img in zip(files, r["looks"]):
+        Image.fromarray(img).save(os.path.join(TEXTURES, file), quality=93 if size > 1024 else 90, subsampling=0)
+    file = files[0]
+    if others:
+        extra = list(extra) + ["static const TCHAR* const Looks[] = { " + ", ".join(f'TEXT("{f}")' for f in files) + " };"]
     look, pos, nrm, skin, uvs, idx = {}, [], [], [], [], []
     for f, corner in zip(r["F"], r["uv"]):
         for v, (tu, tv) in zip(f, corner):
@@ -113,13 +118,20 @@ def f3(v):
     return ", ".join(f"{x:.2f}f" for x in v)
 
 
+def joint_list(joints):
+    return f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j[0], -j[1], j[2]))})" for j in joints) + " };"
+
+
 def main():
-    parts = set(sys.argv[1:]) or {"car", "hasan", "weapons", "world"}
+    parts = set(sys.argv[1:]) or {"car", "hasan", "people", "weapons", "world"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
-        joints = [f"static const FVector3f Joints[] = {{ " + ", ".join(f"FVector3f({f3((j[0], -j[1], j[2]))})" for j in hasan.joints()) + " };"]
-        export_sculpture(hasan, "Hasan", 2048, 100, joints)
+        export_sculpture(hasan, "Hasan", 2048, 100, [joint_list(hasan.joints())])
+    for name in people.names():
+        if "people" in parts or f"people:{name}" in parts:
+            looks = [people.Person(name, i) for i in range(len(people.BODIES[name]["looks"]))]
+            export_sculpture(looks[0], f"Person{name}", 1024, 100, [joint_list(looks[0].joints())], looks[1:])
     if "car" in parts:
         export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
         export(car.build_door(1), 100, paint=car.PAINT)

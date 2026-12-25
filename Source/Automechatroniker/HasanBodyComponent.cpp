@@ -3,11 +3,14 @@
 #include "HasanBodyComponent.h"
 #include "AutoModel.h"
 #include "HasanCar.h"
+#include "PoseMath.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #include "ModelData/Hasan.inl"
+
+using namespace PoseMath;
 
 namespace
 {
@@ -20,36 +23,6 @@ namespace
 	const FVector SoleHeel(-9.0, 0.0, -AnkleHeight);
 	const FVector SoleBall(11.0, 0.0, -AnkleHeight);
 	const FVector SoleTip(17.0, 0.0, -AnkleHeight);
-
-	/** Positive = the arm or leg swings forward. */
-	FQuat Swing(float Degrees)
-	{
-		return FQuat(FVector(0.0, 1.0, 0.0), -FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = lean forward (chest, head). */
-	FQuat Lean(float Degrees)
-	{
-		return Swing(-Degrees);
-	}
-
-	/** Positive = turn to the right. */
-	FQuat Turn(float Degrees)
-	{
-		return FQuat(FVector(0.0, 0.0, 1.0), FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = tip over to the right (hips, chest, head). */
-	FQuat Tip(float Degrees)
-	{
-		return FQuat(FVector(1.0, 0.0, 0.0), -FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = lift the arm away from the body. Side: -1 left, 1 right. */
-	FQuat Spread(float Degrees, float Side)
-	{
-		return FQuat(FVector(1.0, 0.0, 0.0), FMath::DegreesToRadians(Degrees) * Side);
-	}
 }
 
 FHasanPose::FHasanPose()
@@ -175,12 +148,6 @@ namespace
 	constexpr float HipHeight = 88.f;
 	/** From the ankle to the tip of the shoe. */
 	constexpr float ShoeTip = 18.f;
-
-	float SmoothRamp(float X)
-	{
-		const float T = FMath::Clamp(X, 0.f, 1.f);
-		return T * T * (3.f - 2.f * T);
-	}
 
 	/** Angles of one leg in degrees, seen from the side. Hip and foot against the vertical / the floor, knee: + = bent. */
 	struct FLegAngles

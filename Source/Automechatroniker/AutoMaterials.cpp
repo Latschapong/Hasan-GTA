@@ -378,3 +378,150 @@ UMaterialInterface* AutoMaterials::SoftPuff()
 #endif
 	return Parent.Get();
 }
+
+UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		UMaterial* Material = BeginMaterial(TEXT("M_AutoPerson"));
+		UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+		Picture->ParameterName = TEXT("Picture");
+		Picture->Texture = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/DefaultTexture.DefaultTexture"));
+		Picture->SamplerType = SAMPLERTYPE_Color;
+		UMaterialExpressionVertexColor* State = AddNode<UMaterialExpressionVertexColor>(Material);
+
+		// Blood soaks into the bright threads first: that gives the edge of a stain its shape
+		UMaterialExpressionMultiply* Threads = AddNode<UMaterialExpressionMultiply>(Material);
+		Threads->A.Connect(2, Picture);
+		Threads->ConstB = 0.45f;
+		UMaterialExpressionSubtract* Clean = AddNode<UMaterialExpressionSubtract>(Material);
+		Clean->ConstA = 0.95f;
+		Clean->B.Connect(1, State);
+		UMaterialExpressionAdd* Soaked = AddNode<UMaterialExpressionAdd>(Material);
+		Soaked->A.Connect(0, Clean);
+		Soaked->B.Connect(0, Threads);
+		UMaterialExpressionSubtract* Edge = AddNode<UMaterialExpressionSubtract>(Material);
+		Edge->A.Connect(0, Soaked);
+		Edge->ConstB = 0.45f;
+		UMaterialExpressionMultiply* Harder = AddNode<UMaterialExpressionMultiply>(Material);
+		Harder->A.Connect(0, Edge);
+		Harder->ConstB = 3.5f;
+		UMaterialExpressionSaturate* Bloody = AddNode<UMaterialExpressionSaturate>(Material);
+		Bloody->Input.Connect(0, Harder);
+
+		// The cloth still shows a little through the blood
+		UMaterialExpressionConstant3Vector* Red = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Red->Constant = FLinearColor(0.13f, 0.004f, 0.003f);
+		UMaterialExpressionConstant3Vector* Tint = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Tint->Constant = FLinearColor(0.35f, 0.02f, 0.015f);
+		UMaterialExpressionMultiply* Through = AddNode<UMaterialExpressionMultiply>(Material);
+		Through->A.Connect(0, Picture);
+		Through->B.Connect(0, Tint);
+		UMaterialExpressionAdd* Wet = AddNode<UMaterialExpressionAdd>(Material);
+		Wet->A.Connect(0, Red);
+		Wet->B.Connect(0, Through);
+		UMaterialExpressionLinearInterpolate* Surface = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Surface->A.Connect(0, Picture);
+		Surface->B.Connect(0, Wet);
+		Surface->Alpha.Connect(0, Bloody);
+
+		UMaterialExpressionLinearInterpolate* Light = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Light->ConstA = 0.06f;
+		Light->ConstB = 1.f;
+		Light->Alpha.Connect(2, State);
+		UMaterialExpressionMultiply* Shaded = AddNode<UMaterialExpressionMultiply>(Material);
+		Shaded->A.Connect(0, Surface);
+		Shaded->B.Connect(0, Light);
+
+		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Roughness->ConstA = 0.78f;
+		Roughness->ConstB = 0.28f;
+		Roughness->Alpha.Connect(0, Bloody);
+		UMaterialExpressionConstant* Specular = AddNode<UMaterialExpressionConstant>(Material);
+		Specular->R = 0.3f;
+
+		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+		Inputs->BaseColor.Connect(0, Shaded);
+		Inputs->Roughness.Connect(0, Roughness);
+		Inputs->Specular.Connect(0, Specular);
+		FinishMaterial(Material);
+		Parent.Reset(Material);
+	}
+#endif
+	UTexture2D* Texture = LoadTexture(FileName);
+	if (!Parent.IsValid() || !Texture)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Parent.Get(), Owner);
+	Look->SetTextureParameterValue(TEXT("Picture"), Texture);
+	return Look;
+}
+
+UMaterialInterface* AutoMaterials::Blood()
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		UTexture2D* Texture = LoadTexture(TEXT("T_Blood.jpg"));
+		if (!Texture)
+		{
+			return nullptr;
+		}
+		UMaterial* Material = BeginMaterial(TEXT("M_AutoBlood"));
+		Material->BlendMode = BLEND_Masked;
+		Material->OpacityMaskClipValue = 0.5f;
+		Material->TwoSided = true;
+		UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+		Picture->ParameterName = TEXT("Picture");
+		Picture->Texture = Texture;
+		Picture->SamplerType = SAMPLERTYPE_Color;
+		UMaterialExpressionVertexColor* State = AddNode<UMaterialExpressionVertexColor>(Material);
+
+		// The spot grows by letting darker and darker parts of the picture through
+		UMaterialExpressionAdd* Covered = AddNode<UMaterialExpressionAdd>(Material);
+		Covered->A.Connect(1, Picture);
+		Covered->B.Connect(1, State);
+		UMaterialExpressionSubtract* Mask = AddNode<UMaterialExpressionSubtract>(Material);
+		Mask->A.Connect(0, Covered);
+		Mask->ConstB = 0.52f;
+
+		UMaterialExpressionConstant3Vector* Thin = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Thin->Constant = FLinearColor(0.20f, 0.004f, 0.003f);
+		UMaterialExpressionConstant3Vector* Thick = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Thick->Constant = FLinearColor(0.055f, 0.001f, 0.001f);
+		UMaterialExpressionLinearInterpolate* Red = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Red->A.Connect(0, Thin);
+		Red->B.Connect(0, Thick);
+		Red->Alpha.Connect(2, Picture);
+		UMaterialExpressionConstant3Vector* Dry = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Dry->Constant = FLinearColor(0.034f, 0.006f, 0.003f);
+		UMaterialExpressionLinearInterpolate* Age = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Age->A.Connect(0, Dry);
+		Age->B.Connect(0, Red);
+		Age->Alpha.Connect(2, State);
+		UMaterialExpressionConstant3Vector* Flesh = AddNode<UMaterialExpressionConstant3Vector>(Material);
+		Flesh->Constant = FLinearColor(0.34f, 0.055f, 0.04f);
+		UMaterialExpressionLinearInterpolate* Surface = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Surface->A.Connect(0, Age);
+		Surface->B.Connect(0, Flesh);
+		Surface->Alpha.Connect(3, State);
+
+		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Roughness->ConstA = 0.85f;
+		Roughness->ConstB = 0.16f;
+		Roughness->Alpha.Connect(2, State);
+
+		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+		Inputs->BaseColor.Connect(0, Surface);
+		Inputs->OpacityMask.Connect(0, Mask);
+		Inputs->Roughness.Connect(0, Roughness);
+		FinishMaterial(Material);
+		Parent.Reset(Material);
+	}
+#endif
+	return Parent.Get();
+}

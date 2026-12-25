@@ -98,8 +98,9 @@ def spread(img, mask):
     return img[tuple(idx)]
 
 
-def sculpture(module, size):
-    """Builds all parts of a character. Returns arrays ready for export and the texture (top row first)."""
+def sculpture(module, size, others=()):
+    """Builds all parts of a character. Returns arrays ready for export and the texture (top row first).
+    others: characters with the same shape and other PAINTERS. Their textures come after the first one in "looks"."""
     parts = []
     for name, shape, lo, hi, step, count, skin, density in module.PARTS:
         v, f = sdf.mesh(shape, lo, hi, step, count)
@@ -120,18 +121,21 @@ def sculpture(module, size):
     P = np.einsum('ij,ijk->ik', w, V[F[t]])
     NN = np.einsum('ij,ijk->ik', w, N[F[t]])
     A = np.einsum('ij,ij->i', w, ao[F[t]])
-    col = np.zeros((len(t), 3))
+    painters = [module.PAINTERS] + [other.PAINTERS for other in others]
+    cols = [np.zeros((len(t), 3)) for _ in painters]
     for i, part in enumerate(parts):
         k = owner[t] == i
         p = P[k]
         g = sdf.gradient(part["shape"], p, 0.16) if part["shape"] else NN[k]
-        c = np.clip(module.PAINTERS[part["name"]](p, NN[k]), 0, 1)
         # painted light, PS2 style: soft light from above, darker in the folds of the fine sculpture
         light = 0.86 + 0.16 * g[:, 2] + 0.10 * g[:, 0]
         detail = 1 + 0.55 * np.clip(np.einsum('ij,ij->i', g - NN[k], np.array([0.35, 0, 0.94])[None].repeat(len(p), 0)), -.6, .6)
         shade = light * detail * (0.42 + 0.58 * A[k] ** 0.9)
-        col[k] = np.clip(c * shade[:, None], 0, 1)
-    img = np.zeros((size, size, 3))
-    img[mask] = col
-    img = spread(img, mask)[::-1]                         # v = 0 is the bottom row in Blender
-    return dict(V=V, N=N, F=F, S=S, uv=uv, img=(img * 255 + 0.5).astype(np.uint8))
+        for col, painter in zip(cols, painters):
+            col[k] = np.clip(np.clip(painter[part["name"]](p, NN[k]), 0, 1) * shade[:, None], 0, 1)
+    looks = []
+    for col in cols:
+        img = np.zeros((size, size, 3))
+        img[mask] = np.nan_to_num(col, nan=0.5)
+        looks.append((spread(img, mask)[::-1] * 255 + 0.5).astype(np.uint8))    # v = 0 is the bottom row in Blender
+    return dict(V=V, N=N, F=F, S=S, uv=uv, img=looks[0], looks=looks)

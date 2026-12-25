@@ -1,0 +1,32 @@
+// Grand Theft Automechatroniker
+
+#include "PersonModels.h"
+#include "AutoModel.h"
+
+#include "ModelData/PersonCasual.inl"
+#include "ModelData/PersonGrandma.inl"
+#include "ModelData/PersonGym.inl"
+#include "ModelData/PersonHeavy.inl"
+#include "ModelData/PersonManager.inl"
+#include "ModelData/PersonOffice.inl"
+#include "ModelData/PersonSenior.inl"
+#include "ModelData/PersonWorker.inl"
+
+namespace PersonModels
+{
+	const FPersonModel& Get(int32 Kind)
+	{
+		static const FPersonModel People[] = {
+			{ TEXT("Office"), &AutoData_PersonOffice::Model, AutoData_PersonOffice::Joints, AutoData_PersonOffice::Looks, UE_ARRAY_COUNT(AutoData_PersonOffice::Looks), false, false, 0.2f },
+			{ TEXT("Worker"), &AutoData_PersonWorker::Model, AutoData_PersonWorker::Joints, AutoData_PersonWorker::Looks, UE_ARRAY_COUNT(AutoData_PersonWorker::Looks), false, false, 0.65f },
+			{ TEXT("Senior"), &AutoData_PersonSenior::Model, AutoData_PersonSenior::Joints, AutoData_PersonSenior::Looks, UE_ARRAY_COUNT(AutoData_PersonSenior::Looks), false, true, 0.25f },
+			{ TEXT("Gym"), &AutoData_PersonGym::Model, AutoData_PersonGym::Joints, AutoData_PersonGym::Looks, UE_ARRAY_COUNT(AutoData_PersonGym::Looks), false, false, 0.5f },
+			{ TEXT("Casual"), &AutoData_PersonCasual::Model, AutoData_PersonCasual::Joints, AutoData_PersonCasual::Looks, UE_ARRAY_COUNT(AutoData_PersonCasual::Looks), true, false, 0.05f },
+			{ TEXT("Manager"), &AutoData_PersonManager::Model, AutoData_PersonManager::Joints, AutoData_PersonManager::Looks, UE_ARRAY_COUNT(AutoData_PersonManager::Looks), true, false, 0.1f },
+			{ TEXT("Grandma"), &AutoData_PersonGrandma::Model, AutoData_PersonGrandma::Joints, AutoData_PersonGrandma::Looks, UE_ARRAY_COUNT(AutoData_PersonGrandma::Looks), true, true, 0.5f },
+			{ TEXT("Heavy"), &AutoData_PersonHeavy::Model, AutoData_PersonHeavy::Joints, AutoData_PersonHeavy::Looks, UE_ARRAY_COUNT(AutoData_PersonHeavy::Looks), false, false, 1.0f },
+		};
+		static_assert(UE_ARRAY_COUNT(People) == Num);
+		return People[FMath::Clamp(Kind, 0, Num - 1)];
+	}
+}
