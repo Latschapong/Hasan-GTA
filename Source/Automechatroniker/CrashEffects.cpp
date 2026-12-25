@@ -147,6 +147,7 @@ void ACrashEffects::BeginPlay()
 		ShotMesh->SetMaterial(0, Fire);
 		UMaterialInstanceDynamic* Soot = UMaterialInstanceDynamic::Create(Puff, this);
 		Soot->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.006f, 0.005f, 0.005f, 0.9f));
+		Soot->SetScalarParameterValue(TEXT("Soft"), 0.6f); // lies right on the ground
 		ScorchMesh->SetMaterial(0, Soot);
 	}
 	else

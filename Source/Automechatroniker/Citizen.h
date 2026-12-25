@@ -79,6 +79,8 @@ public:
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	/** Somebody points a gun at them. Called all the time while it lasts. */
 	void Threaten(AActor* By);
+	/** In flames, called all the time while it lasts: runs around in panic, and gets black. By: who lit the fire */
+	void BurnOn(float DeltaSeconds, AActor* By);
 	void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
 	/** Somebody honks at them. CarWay: where the car points. */
 	void HearHorn(const FVector& Place, const FVector& CarWay);
@@ -239,5 +241,8 @@ private:
 
 	const TCHAR* Line = nullptr;
 	float LineTime = 0.f;
+	/** Seconds in flames so far */
+	float Burnt = 0.f;
+	float PanicTurn = 0.f;
 	float ScreamPause = 0.f;
 };

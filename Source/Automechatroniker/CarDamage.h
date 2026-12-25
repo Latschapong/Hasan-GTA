@@ -163,6 +163,8 @@ private:
 	FVector BendBonnet(const FVector& Rest, const FVector& Crush, double& OutShade, double& OutWear) const;
 	void Reshape(int32 PartIndex, FDentedSection& Section);
 	void Relight(FDentedPart& Part, int32 SectionIndex);
+	/** The tank is under the back seats. Place: in the car's own space */
+	void HitTank(const FVector& Place);
 	void LoosenParts(const FCrashPush& Push);
 	void BreakLamps();
 	void BreakLamp(int32 Lamp);
@@ -183,6 +185,7 @@ private:
 	FSwingingPart Bumpers[2];
 	bool bLampBroken[AutoModels::NumLamps] = {};
 	bool bBurnt = false;
+	bool bTankLeaks = false;
 	/** All dents of the front and of the back added up (cm) */
 	float EndHurt[2] = {};
 	float Amount = 0.f;

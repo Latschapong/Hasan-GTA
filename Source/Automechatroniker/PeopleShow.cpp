@@ -13,6 +13,7 @@
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonModels.h"
+#include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
 
@@ -395,6 +396,37 @@ void APeopleShow::Plan()
 	Picture(0.1f, TEXT("windscreen"));
 	Then(0.4f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he is still INSIDE") : TEXT("he flew out")); });
 	Picture(2.5f, TEXT("windscreen-after"));
+
+	// ---- A trail of petrol, somebody who stands in it, and the car at its end ----
+	Scene(TEXT("petrol"), FVector(-150.0, -480.0, 130.0), FVector(330.0, 0.0, -60.0));
+	Then(0.1f, [this]()
+	{
+		if (Block.IsValid())
+		{
+			Block->Destroy();
+		}
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		PutCar(800.0, 0.0, 0.f);
+		Somebody(330.0, 0.0, 90.f, Casual, 1);
+		AStreetFire* Fire = AStreetFire::Get(GetWorld());
+		for (double Ahead = 60.0; Ahead < 680.0; Ahead += 25.0)
+		{
+			Fire->Pour(Home.TransformPosition(FVector(Ahead, 14.0 * FMath::Sin(Ahead * 0.02), -80.0)), 17.f);
+		}
+		if (Car.IsValid())
+		{
+			Fire->AddLeak(Car.Get(), FVector(-130.0, 0.0, -25.0));
+		}
+	});
+	Picture(1.f, TEXT("petrol"));
+	Then(0.2f, [this]() { Note(AStreetFire::Get(GetWorld())->Ignite(Home.TransformPosition(FVector(60.0, 0.0, -90.0)), 60.f, Hasan.Get()) ? TEXT("burns") : TEXT("does NOT burn")); });
+	Picture(0.9f, TEXT("petrol-trail"));
+	Picture(0.8f, TEXT("petrol-person"));
+	Picture(1.3f, TEXT("petrol-car"));
+	Picture(3.f, TEXT("petrol-after"));
 
 	Then(1.f, [this]()
 	{

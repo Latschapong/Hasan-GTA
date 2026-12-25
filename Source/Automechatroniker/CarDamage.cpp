@@ -7,6 +7,7 @@
 #include "CrashEffects.h"
 #include "HasanCar.h"
 #include "LoosePart.h"
+#include "StreetFire.h"
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
@@ -467,6 +468,10 @@ float UCarDamageComponent::Crash(const FVector& Point, const FVector& Inwards, f
 	{
 		LoosenParts(Push);
 	}
+	if (Push.Inwards.X > 0.7 && Depth > 0.55f * DeepestDent)
+	{
+		HitTank(Point);
+	}
 	HurtWindows(Point, Push.Inwards, Speed);
 	return Depth;
 }
@@ -517,7 +522,25 @@ ECarSurface UCarDamageComponent::Shoot(const UProceduralMeshComponent* Mesh, int
 	{
 		EngineHurt = FMath::Min(1.f, EngineHurt + 0.09f * Power);
 	}
+	if (Kind == ECarPart::Body && Point.X < -50.0 && Point.Z < 12.0 && FMath::FRand() < 0.5f * FMath::Max(0.5f, Power))
+	{
+		HitTank(Point);
+	}
 	return AutoModels::IsBodywork(Color) ? ECarSurface::Metal : ECarSurface::Soft;
+}
+
+void UCarDamageComponent::HitTank(const FVector& Place)
+{
+	if (bTankLeaks || bBurnt)
+	{
+		return;
+	}
+	bTankLeaks = true;
+	if (AStreetFire* Fire = AStreetFire::Get(GetWorld()))
+	{
+		// It runs out at the lowest place, near the hole
+		Fire->AddLeak(GetOwner(), FVector(FMath::Clamp(Place.X, -165.0, -95.0), FMath::Clamp(Place.Y, -45.0, 45.0), -25.0));
+	}
 }
 
 void UCarDamageComponent::Wreck()

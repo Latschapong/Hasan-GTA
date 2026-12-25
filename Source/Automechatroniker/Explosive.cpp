@@ -10,6 +10,7 @@
 #include "HasanEars.h"
 #include "HasanWeapons.h"
 #include "LoosePart.h"
+#include "StreetFire.h"
 #include "StreetPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -319,6 +320,10 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->Ears->Stun(Power * static_cast<float>(FMath::Clamp(1.25 - (It->GetActorLocation() - Location).Size() / 1100.0, 0.0, 1.0)));
 	}
 	AStreetPeople::ReportBlast(World, Location, Power, BlastRadius);
+	if (AStreetFire* Fire = AStreetFire::Find(World))
+	{
+		Fire->Ignite(Location, 330.f * Power, Source);
+	}
 	// Other bombs nearby go off too, a moment later
 	for (TActorIterator<AExplosive> It(World); It; ++It)
 	{

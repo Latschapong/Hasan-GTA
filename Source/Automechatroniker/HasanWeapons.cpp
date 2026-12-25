@@ -14,6 +14,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanMelee.h"
+#include "StreetFire.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -1201,6 +1202,10 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 			return true;
 		}
 		const bool bMetal = Surface == ECarSurface::Metal;
+		if (AStreetFire* Fire = bMetal && FMath::FRand() < 0.3f ? AStreetFire::Find(GetWorld()) : nullptr)
+		{
+			Fire->Ignite(Hit.Point, 45.f, Hasan);
+		}
 		if (Effects && bMetal)
 		{
 			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 7, 0.4f);
@@ -1228,6 +1233,10 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	{
 		Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, Gun.Pellets > 1 ? 7.f : 11.f);
 		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 3, 0.4f);
+	}
+	if (AStreetFire* Fire = AStreetFire::Find(GetWorld()))
+	{
+		Fire->Ignite(Hit.Point, 12.f, Hasan);
 	}
 	if (Hit.Actor && Hit.Actor->IsA<AExplosive>())
 	{

@@ -1501,6 +1501,58 @@ void ACitizen::LosePart(PersonParts::EPart Part, const FVector& Way, float Stren
 	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Splat, Piece.Middle, 1.f);
 }
 
+void ACitizen::BurnOn(float DeltaSeconds, AActor* By)
+{
+	const float Before = Burnt;
+	Burnt += DeltaSeconds;
+	if (FMath::FloorToInt32(Burnt * 3.f) != FMath::FloorToInt32(Before * 3.f))
+	{
+		Body->Burn(FMath::Min(0.85f, 0.12f * Burnt));
+	}
+	if (IsDead())
+	{
+		return;
+	}
+	Health -= 10.f * DeltaSeconds / Toughness;
+	SinceHurt = 0.f;
+	if (By)
+	{
+		Enemy = By;
+	}
+	if (ScreamPause <= 0.f)
+	{
+		ScreamPause = FMath::FRandRange(1.3f, 2.4f);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), Body->GetPerson().bFemale ? EGunSound::ScreamFemale : EGunSound::ScreamMale, GetMiddle(), 0.95f);
+		AStreetPeople::Report(GetWorld(), EStreetNoise::Scream, GetMiddle(), By);
+	}
+	if (Health <= 0.f)
+	{
+		if (!Body->IsLimp())
+		{
+			Collapse(GetVelocity() * 0.7);
+		}
+		Die(By);
+		return;
+	}
+	if (!IsUpright() || State == ECitizenState::Held)
+	{
+		return;
+	}
+	if (Health < WoundedHealth * 0.5f)
+	{
+		Collapse(GetVelocity() * 0.8);
+		return;
+	}
+	// Away from it, but it always comes along: another direction every second
+	PanicTurn -= DeltaSeconds;
+	if (PanicTurn <= 0.f || State != ECitizenState::Flee)
+	{
+		PanicTurn = FMath::FRandRange(0.5f, 1.2f);
+		const FVector Way = FRotator(0.0, GetActorRotation().Yaw + FMath::FRandRange(-75.f, 75.f), 0.0).Vector();
+		FleeFrom(GetActorLocation() - Way * 500.0, 6.f);
+	}
+}
+
 void ACitizen::TakeBlast(const FVector& Location, float Power, double Radius)
 {
 	const FVector Middle = GetMiddle();

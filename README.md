@@ -71,6 +71,9 @@ back by itself. Below a quarter he limps and holds his side. When it is empty he
 Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
 The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
 
+A bullet or a hard blow into the back of a car makes its tank leak. It leaves a trail of petrol; a shot into it or an explosion lights it, and the fire
+runs to the car (`AStreetFire`). Hasan and everybody else can burn too: a roll puts it out.
+
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).
 
