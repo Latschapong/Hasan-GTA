@@ -1,12 +1,14 @@
 // Grand Theft Automechatroniker
 
 #include "Explosive.h"
+#include "Bank.h"
 #include "AutoHud.h"
 #include "AutoModel.h"
 #include "CrashEffects.h"
 #include "Crate.h"
 #include "ImpoundYard.h"
 #include "Laedeli.h"
+#include "PetrolStation.h"
 #include "SpeedCamera.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
@@ -66,7 +68,7 @@ AExplosive* AExplosive::Launch(UWorld* World, EExplosiveKind Kind, const FVector
 	{
 		return nullptr;
 	}
-	const int32 Models[] = { 4, 5, 6, 10 };
+	const int32 Models[] = { 4, 5, 6, 11 };
 	AutoModels::Build(Bomb->Mesh, AutoModels::Weapon(Models[static_cast<int32>(Kind)]));
 	Bomb->Kind = Kind;
 	Bomb->Speed = Velocity;
@@ -335,6 +337,14 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->TakeBlast(Away, Push);
 	}
 	for (TActorIterator<ALaedeli> It(World); It; ++It)
+	{
+		It->TakeBlast(Location, Power);
+	}
+	for (TActorIterator<APetrolStation> It(World); It; ++It)
+	{
+		It->TakeBlast(Location, Power);
+	}
+	for (TActorIterator<ABank> It(World); It; ++It)
 	{
 		It->TakeBlast(Location, Power);
 	}

@@ -45,7 +45,7 @@ void AAutoHud::DrawCrosshair()
 		return;
 	}
 	const UHasanWeaponsComponent* Weapons = Hasan ? Hasan->Weapons.Get() : nullptr;
-	if (!Weapons || !Canvas || (!Weapons->HasFirearm() && !Hasan->Melee->HasThing()) || Weapons->IsWheelOpen())
+	if (!Weapons || !Canvas || (!Weapons->HasFirearm() && !Weapons->IsHoldingSpray() && !Hasan->Melee->HasThing()) || Weapons->IsWheelOpen())
 	{
 		return;
 	}

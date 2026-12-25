@@ -7,6 +7,7 @@
 #include "CrashEffects.h"
 #include "HasanCar.h"
 #include "LoosePart.h"
+#include "PaintMarks.h"
 #include "StreetFire.h"
 
 #include "Engine/World.h"
@@ -493,6 +494,7 @@ float UCarDamageComponent::Crash(const FVector& Point, const FVector& Inwards, f
 	for (const FDentedPart& Part : Parts)
 	{
 		UBulletMarksComponent::ClearNear(Part.Mesh, Push.Point - Part.Offset, Push.HalfWidth + 45.0);
+		UPaintMarksComponent::ClearNear(Part.Mesh, Push.Point - Part.Offset, Push.HalfWidth + 45.0);
 	}
 
 	Amount = FMath::Min(1.f, Amount + 0.45f * Depth / DeepestDent);

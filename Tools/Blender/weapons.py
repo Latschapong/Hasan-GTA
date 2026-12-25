@@ -260,8 +260,22 @@ def cone():
     return m
 
 
+def spray_can():
+    """Upright in the fist. The label shows the colour, see AutoModels::SprayLabelColor."""
+    m = Model("SprayCan")
+    turned(m, "z", (0, 0, 0), [(-9.4, 2.5), (-9.0, 2.9), (-8.4, 2.9), (-8.2, 2.75)], STEEL, 20)
+    m.quad(tube_ring((0, 0, -9.3), (0, 0, -1), 2.4, 2.4, 20), METAL, (0, 0, -1))
+    turned(m, "z", (0, 0, 0), [(-8.2, 2.75), (7.6, 2.75)], "#b8231d", 20)
+    turned(m, "z", (0, 0, 0), [(4.4, 2.8), (5.4, 2.8)], "#efece4", 20)
+    turned(m, "z", (0, 0, 0), [(7.6, 2.75), (7.8, 2.9), (8.3, 2.9), (9.2, 2.2), (10.0, 1.4), (10.4, 1.3)], STEEL, 20)
+    turned(m, "z", (0, 0, 0), [(10.4, .7), (11.2, .7)], "#efece4", 12)
+    turned(m, "z", (0, 0, 0), [(11.2, 1.0), (13.2, .95), (13.5, .8)], "#efece4", 14)
+    m.rbox((1.0, 0, 12.6), (.5, .5, .5), DARK, .1)
+    return m
+
+
 def tools():
-    return [wrench(), brace()]
+    return [wrench(), brace(), spray_can()]
 
 
 def things():
@@ -278,7 +292,7 @@ if __name__ == "__main__":
     import preview
 
     preview.reset()
-    places = [(0, 40, 62), (0, 30, 40), (0, 30, 12), (0, -45, 45), (60, -20, 6), (60, -34, 8), (60, -52, 5), (0, -60, 14), (70, 10, 14), (70, 35, 14), (0, -70, 74),
+    places = [(0, 40, 62), (0, 30, 40), (0, 30, 12), (0, -45, 45), (60, -20, 6), (60, -34, 8), (60, -52, 5), (45, 25, 10), (0, -60, 14), (70, 10, 14), (70, 35, 14), (0, -70, 74),
               (95, -10, 8), (95, 8, 14), (95, 50, 42)]
     for model, place in zip(build(), places):
         preview.show(model, place)

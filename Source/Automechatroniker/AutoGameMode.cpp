@@ -5,6 +5,7 @@
 #include "AutoMaterials.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
+#include "Bank.h"
 #include "CarWash.h"
 #include "CashMachine.h"
 #include "DemoStreet.h"
@@ -19,6 +20,7 @@
 #include "Laedeli.h"
 #include "Map/IslandMap.h"
 #include "Mission.h"
+#include "PetrolStation.h"
 #include "StreetLife.h"
 #include "StyleShop.h"
 #include "Villa.h"
@@ -285,6 +287,8 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
 		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
+		ABank::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 2300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+		APetrolStation::Put(World, Ground + StreetYaw.RotateVector(FVector(8780.0, -1800.0, 0.0)), static_cast<float>(StreetYaw.Yaw));
 		ACashMachine::Put(World, Ground + StreetYaw.RotateVector(FVector(2830.0, 900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 		AKebabStand::Put(World, Ground + StreetYaw.RotateVector(FVector(8850.0, 400.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), TEXT("Kebab stand in the Ringstrasse"));
 		AFlat::Put(World, TEXT("Flat in the Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7650.0, -7350.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0),

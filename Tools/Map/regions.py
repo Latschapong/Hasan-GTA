@@ -123,6 +123,12 @@ PLOTS = (
     (1455.47, 5448.5, 12.54, 10.0, 5.7, -0.98, -0.2),     # a kebab stand, cars drive around behind it: Engstringerstrasse, Schlieren
     (2445.48, 4800.16, 21.66, 10.0, 5.7, -0.41, -0.91),   # Rautistrasse, Altstetten
     (5868.47, 4744.37, 36.40, 10.0, 5.7, 0.82, 0.58),     # Zeughausstrasse, Winterthur
+    (1131.81, 5585.59, 10.38, 11.5, 9.6, 0.85, -0.52),    # a petrol station: Chlosterstrasse, Schlieren
+    (1475.52, 3479.38, 64.72, 11.5, 9.6, -0.43, -0.9),    # Birmensdorferstrasse, on the way to Mettmenstetten
+    (1296.49, 2204.13, 44.76, 11.5, 9.6, -0.14, 0.99),    # Luzernerstrasse, between Knonau and Luzern
+    (2624.52, 5205.76, 16.90, 11.5, 9.6, 0.85, -0.52),    # Pfingstweidstrasse, Zürich
+    (3593.08, 4410.63, 25.78, 6.8, 6.1, -0.66, 0.75),     # a bank: Bahnhofstrasse, Zürich
+    (5940.77, 4782.0, 37.45, 6.8, 6.1, 0.61, 0.79),       # Tösstalstrasse, Winterthur
 )
 
 

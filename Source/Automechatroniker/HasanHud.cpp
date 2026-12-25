@@ -20,6 +20,7 @@
 #include "Helicopter.h"
 #include "Mission.h"
 #include "Police.h"
+#include "SprayCloud.h"
 #include "StreetPeople.h"
 #include "UsePlace.h"
 
@@ -548,6 +549,7 @@ void FHasanHud::DrawGun(const UHasanWeaponsComponent& Weapons)
 	const bool bEmpty = Weapons.HasMagazine() && Weapons.GetAmmo() == 0;
 	const FString Ammo = Bombs > 0 ? FString::Printf(TEXT("%d x G / D-pad down: boom"), Bombs)
 		: !Weapons.HasMagazine() ? FString()
+		: Weapons.IsHoldingSpray() ? FString::Printf(TEXT("%s, %d %%"), ASprayCloud::GetInk(Weapons.GetSprayInk()).Name, FMath::CeilToInt32(100.f * Weapons.GetAmmo() / Weapons.GetMagazine()))
 		: Weapons.IsReloading() ? FString(TEXT("...")) : FString::Printf(TEXT("%d / %d"), Weapons.GetAmmo(), Weapons.GetMagazine());
 	const int32 Held = Weapons.GetHeldSlot();
 	// With a dark edge, because the sky and the walls behind it can be bright too
@@ -596,7 +598,9 @@ void FHasanHud::DrawWheel(const UHasanWeaponsComponent& Weapons)
 	Write(UHasanWeaponsComponent::GetName(Pointed), HudWhite, X, Y - 52.f, 38.f, EAlign::Middle);
 	if (UHasanWeaponsComponent::HasMagazineOf(Pointed))
 	{
-		Write(FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), Weapons.GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
+		Write(Pointed == UHasanWeaponsComponent::SpraySlot
+			? FString::Printf(TEXT("%s, %d %%"), ASprayCloud::GetInk(Weapons.GetSprayInk()).Name, FMath::CeilToInt32(100.f * Weapons.GetAmmoOf(Pointed) / Weapons.GetMagazineOf(Pointed)))
+			: FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), Weapons.GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
 	}
 	const TCHAR* Note = Pointed == 0 ? TEXT("small ones go under the hoodie")
 		: !Weapons.IsOwned(Pointed) ? TEXT("Cousin Edi sells it")

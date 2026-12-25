@@ -91,7 +91,7 @@ public:
 	void SetTrigger(bool bPressed);
 	/** Out of the window of the car he drives: only what fits into one hand. bShoot: fires as long as it is held. */
 	void SetCarAim(bool bAim, bool bShoot);
-	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher, 9 pipe wrench, 10 wheel brace */
+	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher, 9 pipe wrench, 10 wheel brace, 11 spray can */
 	void Select(int32 NewSlot);
 	void SelectNext(int32 Step);
 	void Reload();
@@ -187,10 +187,16 @@ public:
 	bool IsUnarmed() const { return WantedSlot == 0 || IsTool(WantedSlot); }
 	bool IsHoldingTool() const { return HasGun() && IsTool(Slot); }
 	/** Something that shoots or explodes */
-	bool HasFirearm() const { return HasGun() && !IsTool(Slot); }
+	bool HasFirearm() const { return HasGun() && !IsTool(Slot) && Slot != SpraySlot; }
 	static bool IsTool(int32 OfSlot);
 
-	static constexpr int32 NumSlots = 11;
+	/** The spray can is no gun, but he aims with it */
+	static constexpr int32 SpraySlot = 11;
+	bool IsHoldingSpray() const { return HasGun() && Slot == SpraySlot; }
+	/** What is in it: a colour, or a lighter in front of it. See ASprayCloud */
+	int32 GetSprayInk() const { return SprayInk; }
+
+	static constexpr int32 NumSlots = 12;
 
 	/** First thing on the way from Start to End, exactly as it looks: cars and the street by their triangles. Ignored: may be null. */
 	static FBulletHit Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored);
@@ -227,6 +233,8 @@ private:
 	void FireBullet(const FVector& Muzzle, const FVector& Way, float Range, bool bTracer);
 	void Throw();
 	void FireRocket(const FVector& Muzzle, const FVector& Way);
+	void Spray(const FVector& Nozzle, const FVector& Way);
+	void ShowInk();
 	/** Marks, sparks, dust, broken windows. Returns true if the bullet flies on (glass). */
 	bool React(const FBulletHit& Hit, const FVector& Way);
 	/** bMuffled: with a silencer */
@@ -306,6 +314,7 @@ private:
 	int32 WantedSlot = 0;
 	int32 LastGun = 1;
 	int32 Ammo[NumSlots] = {};
+	int32 SprayInk = 0;
 	bool bHidden = true;
 	bool bAimWanted = false;
 	bool bTriggerHeld = false;

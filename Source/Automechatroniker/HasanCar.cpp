@@ -13,6 +13,7 @@
 #include "Explosive.h"
 #include "GunParts.h"
 #include "GunSounds.h"
+#include "PaintMarks.h"
 #include "TowCrane.h"
 #include "TyreSound.h"
 #include "EngineSound.h"
@@ -488,7 +489,7 @@ namespace
 	const FTrunkPlace TrunkPlaces[] = {
 		{ -181.0, -50.0, 1.7, 90.f }, { -181.0, -18.0, 2.2, 90.f }, { -152.0, -16.0, 2.6, 90.f }, { -167.0, -14.0, 2.6, 90.f },
 		{ -183.0, 30.0, 3.5, 40.f }, { -183.0, 41.0, 3.2, 90.f }, { -183.0, 54.0, 3.0, 20.f }, { -139.0, 2.0, 5.5, 90.f },
-		{ -196.0, -34.0, 2.0, 90.f }, { -196.0, 18.0, 1.6, 90.f }
+		{ -196.0, -34.0, 2.0, 90.f }, { -196.0, 18.0, 1.6, 90.f }, { -196.0, 40.0, 3.0, 25.f }
 	};
 	static_assert(UE_ARRAY_COUNT(TrunkPlaces) == UHasanWeaponsComponent::NumSlots - 1);
 }
@@ -1842,6 +1843,10 @@ void AHasanCar::Repair()
 		if (UBulletMarksComponent* Marks = UBulletMarksComponent::Find(Part))
 		{
 			Marks->DestroyComponent();
+		}
+		if (UPaintMarksComponent* Sprayed = UPaintMarksComponent::Find(Part))
+		{
+			Sprayed->DestroyComponent();
 		}
 	}
 	for (UProceduralMeshComponent* Part : { BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() })

@@ -6,7 +6,15 @@
 #include "LiveSound.h"
 #include "WaterSound.generated.h"
 
-/** The rushing of the water */
+/** What rushes there */
+enum class EHissingSound : uint8
+{
+	Water,
+	/** The nozzle of a spray can */
+	Spray
+};
+
+/** The rushing of the water, or the hissing of a spray can */
 UCLASS()
 class AUTOMECHATRONIKER_API UWaterSoundComponent : public ULiveSoundComponent
 {
@@ -15,6 +23,9 @@ class AUTOMECHATRONIKER_API UWaterSoundComponent : public ULiveSoundComponent
 public:
 	/** 0..1 */
 	float Wanted = 0.f;
+	EHissingSound Recording = EHissingSound::Water;
+	/** 1 = as it was recorded, less = deeper */
+	float Pace = 1.f;
 
 protected:
 	virtual bool HasSound() const override { return Wanted > 0.01f || Loop.Loud > 0.004f; }

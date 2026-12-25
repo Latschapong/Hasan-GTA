@@ -12,6 +12,14 @@ class AHasanCharacter;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 
+/** The same room everywhere, but not the same sign above it */
+enum class ELaedeliStyle : uint8
+{
+	Village,
+	/** Behind the pumps of a petrol station, see APetrolStation */
+	Station
+};
+
 /**
  * The village shop. It is open day and night, one walks in through the door, and at the counter there is something to eat.
  * Whoever points a gun at the shopkeeper gets a bag with what is in the till. Some of them press a button below the counter, some have a shotgun there.
@@ -26,7 +34,8 @@ public:
 	ALaedeli();
 
 	/** Needs a flat place of 11 x 12 m. Yaw: where the door looks */
-	static ALaedeli* Put(UWorld* World, const FVector& Ground, float Yaw);
+	static ALaedeli* Put(UWorld* World, const FVector& Ground, float Yaw, ELaedeliStyle NewStyle = ELaedeliStyle::Village);
+	ELaedeliStyle GetStyle() const { return Style; }
 
 	/** Something explodes. Blows the safe open if it is near enough */
 	void TakeBlast(const FVector& Location, float Power);
@@ -113,6 +122,7 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
 
+	ELaedeliStyle Style = ELaedeliStyle::Village;
 	ERobbery Robbery = ERobbery::None;
 	float RobberyTime = 0.f;
 	ECourage Courage = ECourage::None;

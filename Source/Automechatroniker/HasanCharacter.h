@@ -78,7 +78,7 @@ public:
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
 	/** The weapon that is marked in the menu of the trunk (slot), or the row of the vest */
 	int32 GetTrunkSlot() const { return TrunkSlot; }
-	static constexpr int32 VestRow = 11;
+	static constexpr int32 VestRow = 12;
 	/** His own car, if he stands behind it */
 	AHasanCar* FindTrunk() const;
 	/** He stands behind his own car and could open its trunk. */

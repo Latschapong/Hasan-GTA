@@ -461,6 +461,57 @@ UMaterialInterface* AutoMaterials::SoftPuff()
 	return Parent.Get();
 }
 
+UMaterialInterface* AutoMaterials::Paint()
+{
+	static TStrongObjectPtr<UMaterialInterface> Parent;
+#if WITH_EDITOR
+	if (!Parent.IsValid())
+	{
+		// Dense in the middle, and single dots at the edge
+		const int32 Size = 64;
+		TArray<FColor> Pixels;
+		Pixels.SetNumUninitialized(Size * Size);
+		FRandomStream Dice(36);
+		for (int32 Y = 0; Y < Size; ++Y)
+		{
+			for (int32 X = 0; X < Size; ++X)
+			{
+				const FVector2D P((X + 0.5) / Size * 2.0 - 1.0, (Y + 0.5) / Size * 2.0 - 1.0);
+				const float Full = FMath::Clamp(1.55f * (1.f - static_cast<float>(P.Size())), 0.f, 1.f);
+				const float Alpha = FMath::Clamp(Full * Full * (3.f - 2.f * Full) * Dice.FRandRange(0.6f, 1.25f), 0.f, 1.f);
+				const uint8 Value = static_cast<uint8>(255.f * Alpha);
+				Pixels[Y * Size + X] = FColor(Value, Value, Value, 255);
+			}
+		}
+		UTexture2D* Spot = MakeTexture(MoveTemp(Pixels), Size, false);
+
+		UMaterial* Material = BeginMaterial(TEXT("M_AutoPaint"));
+		Material->BlendMode = BLEND_Translucent;
+		Material->TranslucencyLightingMode = TLM_SurfacePerPixelLighting;
+		Material->TwoSided = true;
+
+		UMaterialExpressionTextureSampleParameter2D* Picture = AddNode<UMaterialExpressionTextureSampleParameter2D>(Material);
+		Picture->ParameterName = TEXT("Picture");
+		Picture->Texture = Spot;
+		Picture->SamplerType = SAMPLERTYPE_LinearColor;
+		UMaterialExpressionVertexColor* Ink = AddNode<UMaterialExpressionVertexColor>(Material);
+		UMaterialExpressionMultiply* Opacity = AddNode<UMaterialExpressionMultiply>(Material);
+		Opacity->A.Connect(1, Picture);
+		Opacity->B.Connect(4, Ink);
+		UMaterialExpressionConstant* Roughness = AddNode<UMaterialExpressionConstant>(Material);
+		Roughness->R = 0.55f;
+
+		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
+		Inputs->BaseColor.Connect(0, Ink);
+		Inputs->Opacity.Connect(0, Opacity);
+		Inputs->Roughness.Connect(0, Roughness);
+		FinishMaterial(Material);
+		Parent.Reset(Material);
+	}
+#endif
+	return Parent.Get();
+}
+
 UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 {
 	static TStrongObjectPtr<UMaterialInterface> Parent;
@@ -509,12 +560,21 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 		Surface->B.Connect(0, Wet);
 		Surface->Alpha.Connect(0, Bloody);
 
+		// Out of a spray can, right into the face: the less blue in the vertex, the more of it
+		UMaterialExpressionVectorParameter* Paint = AddNode<UMaterialExpressionVectorParameter>(Material);
+		Paint->ParameterName = TEXT("Paint");
+		Paint->DefaultValue = FLinearColor(0.42f, 0.012f, 0.01f);
+		UMaterialExpressionLinearInterpolate* Painted = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Painted->A.Connect(0, Paint);
+		Painted->B.Connect(0, Surface);
+		Painted->Alpha.Connect(3, State);
+
 		UMaterialExpressionLinearInterpolate* Light = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Light->ConstA = 0.1f;
 		Light->ConstB = 1.f;
 		Light->Alpha.Connect(2, State);
 		UMaterialExpressionMultiply* Shaded = AddNode<UMaterialExpressionMultiply>(Material);
-		Shaded->A.Connect(0, Surface);
+		Shaded->A.Connect(0, Painted);
 		Shaded->B.Connect(0, Light);
 
 		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);

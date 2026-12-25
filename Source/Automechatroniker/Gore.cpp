@@ -785,6 +785,10 @@ void AGore::AddPiece(const FBodyPiece& Piece, const TCHAR* Texture, const FVecto
 	Mesh->CreateMeshSection(0, Piece.Positions, Piece.Triangles, Piece.Normals, Piece.UVs, Piece.Colors, TArray<FProcMeshTangent>(), false);
 	if (UMaterialInterface* Material = AutoMaterials::Person(Mesh, Texture))
 	{
+		if (UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(Material))
+		{
+			Look->SetVectorParameterValue(TEXT("Paint"), Piece.Paint);
+		}
 		Mesh->SetMaterial(0, Material);
 	}
 	Mesh->SetWorldLocationAndRotation(Piece.Middle, FQuat::Identity);

@@ -12,7 +12,7 @@ from scipy import ndimage
 
 import roads
 import street
-from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, PLOTS, grid, in_pad, in_plot
+from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, PLOTS, grid, in_pad, in_plot, in_plots
 from terrain import PARK, TOWN, WORKS
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
@@ -96,7 +96,7 @@ def build():
     rec["v"], rec["style"], rec["roof"], rec["wall"], rec["top"] = q[:, :9], q[:, 9], q[:, 10], q[:, 11], q[:, 12]
     raw.append(rec.tobytes())
 
-    w = b["trees"]
+    w = b["trees"][~in_plots(b["trees"][:, 0], b["trees"][:, 1], 3.5)]  # their crowns would grow into the houses there
     rec = np.zeros(len(w), dtype=[("x", "<f4"), ("y", "<f4"), ("h", "<f4"), ("kind", "<u4")])
     rec["x"], rec["y"], rec["h"], rec["kind"] = w.T
     raw.append(struct.pack("<i", len(w)) + rec.tobytes())

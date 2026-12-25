@@ -315,7 +315,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	// The trunk of his car: E / D-pad right
 	Context->MapKey(TrunkAction, EKeys::E);
 	Context->MapKey(TrunkAction, EKeys::Gamepad_DPad_Right);
-	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen };
+	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen, EKeys::Equals };
 	static_assert(UE_ARRAY_COUNT(Numbers) == UHasanWeaponsComponent::NumSlots);
 	for (int32 Index = 0; Index < UHasanWeaponsComponent::NumSlots; ++Index)
 	{

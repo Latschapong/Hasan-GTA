@@ -95,6 +95,9 @@ public:
 	bool CanBeCarried() const { return IsDead() && Body->IsLimp() && !Body->GetRagdoll().IsHeld() && Body->GetRagdoll().GetSpeed() < 80.0; }
 	/** In flames, called all the time while it lasts: runs around in panic, and gets black. By: who lit the fire */
 	void BurnOn(float DeltaSeconds, AActor* By);
+	/** Paint in the eyes: called all the time while it lasts. Sees nothing for a while, coughs, and stumbles around */
+	void SprayFace(const FLinearColor& Color, AActor* By);
+	bool IsBlinded() const { return BlindTime > 0.f; }
 	virtual void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
 	/** Somebody honks at them. CarWay: where the car points. */
 	void HearHorn(const FVector& Place, const FVector& CarWay);
@@ -195,6 +198,7 @@ protected:
 	void UpdateCars(float DeltaSeconds);
 	void UpdateGun(float DeltaSeconds);
 	void Walk(float DeltaSeconds);
+	void StumbleBlind(float DeltaSeconds);
 
 	virtual void FleeFrom(const FVector& Place, float Seconds);
 	void Confront(float DeltaSeconds);
@@ -323,5 +327,8 @@ protected:
 	/** Seconds in flames so far */
 	float Burnt = 0.f;
 	float PanicTurn = 0.f;
+	/** Seconds until the eyes work again */
+	float BlindTime = 0.f;
+	float CoughPause = 0.f;
 	float ScreamPause = 0.f;
 };

@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 using namespace PoseMath;
 
@@ -488,6 +489,21 @@ void UCitizenBodyComponent::Burn(float Amount)
 	PaintPause = 0.f;
 }
 
+void UCitizenBodyComponent::PaintFace(const FLinearColor& Color)
+{
+	if (FacePaint >= 1.f && FaceColor == Color)
+	{
+		return;
+	}
+	FacePaint = FMath::Min(1.f, FacePaint + 0.12f);
+	FaceColor = Color;
+	if (UMaterialInstanceDynamic* Look = Cast<UMaterialInstanceDynamic>(GetMaterial(0)))
+	{
+		Look->SetVectorParameterValue(TEXT("Paint"), Color);
+	}
+	bPaintNeeded = true;
+}
+
 void UCitizenBodyComponent::PaintBlood()
 {
 	const FAutoModel& Model = *Person->Model;
@@ -514,7 +530,13 @@ void UCitizenBodyComponent::PaintBlood()
 			}
 		}
 		const float Black = FMath::Clamp(Soot * (0.75f + 0.5f * Rough) - 0.1f, 0.f, 1.f);
-		BloodColors[Index] = FColor(static_cast<uint8>(255.f * (1.f - Blood)), static_cast<uint8>(255.f * (1.f - Black)), 255, 255);
+		float Sprayed = 0.f;
+		if (FacePaint > 0.f)
+		{
+			const double Far = (P - FVector(Person->Joints[static_cast<int32>(EHasanBone::Head)]) - FVector(11.0, 0.0, 12.0)).Size();
+			Sprayed = FacePaint * FMath::Clamp(static_cast<float>(2.1 - Far / 7.0) * Rough, 0.f, 0.95f);
+		}
+		BloodColors[Index] = FColor(static_cast<uint8>(255.f * (1.f - Blood)), static_cast<uint8>(255.f * (1.f - Black)), static_cast<uint8>(255.f * (1.f - Sprayed)), 255);
 	}
 }
 
@@ -576,6 +598,7 @@ bool UCitizenBodyComponent::CutOff(PersonParts::EPart Part, FBodyPiece& OutPiece
 						Far = FMath::Min(Far, (RestPositions[Vertex] - FVector(Person->Joints[Bone])).Size());
 					}
 				}
+				OutPiece.Paint = FaceColor;
 				Color.R = static_cast<uint8>(FMath::Min(static_cast<double>(Color.R), 255.0 * FMath::Clamp(Far / 11.0 - 0.7, 0.0, 1.0)));
 				OutPiece.Colors.Add(Color);
 			}

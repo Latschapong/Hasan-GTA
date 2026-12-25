@@ -2,6 +2,7 @@
 
 #include "HudMap.h"
 #include "AutoMaterials.h"
+#include "Bank.h"
 #include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
@@ -169,8 +170,9 @@ namespace
 		{
 			if (Where(ToMap(Shop->GetActorLocation()), false, Spot))
 			{
-				// Green with a white cross: the village shop. Violet: clothes. Red, white and blue: the barber
+				// Green with a white cross: the village shop. Violet: clothes. Red, white and blue: the barber. Gold: a bank. Orange: petrol
 				const AStyleShop* Style = Cast<AStyleShop>(*Shop);
+				const ALaedeli* Village = Cast<ALaedeli>(*Shop);
 				const auto Bar = [&](double X, double Y, const FLinearColor& Color)
 				{
 					Shapes.Polygon({ Spot + FVector2D(-X, -Y), Spot + FVector2D(X, -Y), Spot + FVector2D(X, Y), Spot + FVector2D(-X, Y) }, Color);
@@ -188,6 +190,26 @@ namespace
 					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.3f, 0.06f, 0.45f));
 					Bar(Size * 0.24, Size * 0.42, FLinearColor::White);
 					Shapes.Polygon({ Spot + FVector2D(-Size * 0.5, -Size * 0.42), Spot + FVector2D(Size * 0.5, -Size * 0.42), Spot + FVector2D(Size * 0.5, -Size * 0.1), Spot + FVector2D(-Size * 0.5, -Size * 0.1) }, FLinearColor::White);
+				}
+				else if (Shop->IsA<ABank>())
+				{
+					// A roof on three pillars
+					const FLinearColor Gold(0.95f, 0.62f, 0.06f);
+					Shapes.Polygon({ Spot + FVector2D(0.0, -Size * 0.62), Spot + FVector2D(Size * 0.62, -Size * 0.15), Spot + FVector2D(-Size * 0.62, -Size * 0.15) }, Gold);
+					for (const double Pillar : { -0.44, 0.0, 0.44 })
+					{
+						const FVector2D Foot = Spot + FVector2D(Size * Pillar, Size * 0.2);
+						const FVector2D Wide(Size * 0.11, 0.0), High(0.0, Size * 0.25);
+						Shapes.Polygon({ Foot - Wide - High, Foot + Wide - High, Foot + Wide + High, Foot - Wide + High }, Gold);
+					}
+					Shapes.Polygon({ Spot + FVector2D(-Size * 0.62, Size * 0.5), Spot + FVector2D(Size * 0.62, Size * 0.5), Spot + FVector2D(Size * 0.62, Size * 0.66), Spot + FVector2D(-Size * 0.62, Size * 0.66) }, Gold);
+				}
+				else if (Village && Village->GetStyle() == ELaedeliStyle::Station)
+				{
+					// A drop
+					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.85f, 0.2f, 0.01f));
+					Shapes.Polygon({ Spot + FVector2D(0.0, -Size * 0.55), Spot + FVector2D(Size * 0.32, Size * 0.12), Spot + FVector2D(-Size * 0.32, Size * 0.12) }, FLinearColor::White);
+					Shapes.Disc(Spot + FVector2D(0.0, Size * 0.17), static_cast<float>(Size * 0.33), FLinearColor::White);
 				}
 				else
 				{

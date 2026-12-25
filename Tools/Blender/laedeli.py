@@ -47,9 +47,19 @@ def goods(m, rng, x0, x1, y0, y1, z, along="x", face=1, deep=16):
         a += rng.uniform(1, 4)
 
 
-def shop():
-    m = Model("Laedeli")
-    rng = random.Random(8953)
+# What the shop of the petrol station has instead: name, the sign and what is below it, colours of the sign, the letters and the counter, signs outside
+STYLES = {
+    "Laedeli": dict(sign=("LÄDELI 24", 60, 54), below=("Immer offen. Leider.", -290, 17), back=GREEN, ink=YELLOW, outside="#d8c9a8", roof="#5c3f35", counter=(WOOD, WOOD2, "#7b5c3b"), floor=(FLOOR, FLOOR2), seed=8953,
+                    boards=(["Gipfeli 2.-", "von gestern", "2.-"], ["HÜT:", "Lotto-Jackpot", "CHF 38 Mio.", "(du nöd)"], ["Nur 2 Lehrlinge", "gleichzeitig!"])),
+    "StationShop": dict(sign=("SPRITZLI SHOP", 30, 46), below=("Tanke. Trinke. Bereue.", -300, 15), back="#e0641e", ink=WHITE, outside="#e4e2dc", roof="#3a3c42", counter=("#c9ccce", "#e0641e", "#a9aeb2"), floor=("#c4c6c8", "#a3a7ab"), seed=4711,
+                        boards=(["Hot Dog 7.-", "(warm: 7.50)"], ["AKTION", "Schiibewasser", "+ Energy", "12.-"], ["Rauche verbote!", "Au für dich."]))}
+
+
+def shop(kind="Laedeli"):
+    m = Model(kind)
+    style = STYLES[kind]
+    rng = random.Random(style["seed"])
+    OUTSIDE, ROOF, (FLOOR, FLOOR2), (COUNTER, COUNTER2, COUNTER3) = style["outside"], style["roof"], style["floor"], style["counter"]
     b, f, h, up, t = BACK, FRONT, HALF_Y, HIGH, THICK
 
     # ---- floor: tiles ----
@@ -114,16 +124,16 @@ def shop():
     m.box((f - 9, (DOOR_LOW + DOOR_HIGH) / 2 + 68, DOOR_UP + 8), (14, 290, 18), STEEL)   # where the door hangs
 
     # the big sign, the small ones, lamps above
-    m.box((ox + 5, 0, up - 14), (12, 2 * h - 30, 62), GREEN)
-    m.text("LÄDELI 24", (ox + 12, 60, up - 10), 54, WHITE)
-    m.text("Immer offen. Leider.", (ox + 12, -290, up - 12), 17, YELLOW)
+    m.box((ox + 5, 0, up - 14), (12, 2 * h - 30, 62), style["back"])
+    for (words, y, size), z, ink in ((style["sign"], -10, WHITE), (style["below"], -12, style["ink"])):
+        m.text(words, (ox + 12, y, up + z), size, ink)
     for y in (-300, -100, 100, 300):
         m.box((ox + 26, y, up + 24), (34, 7, 5), DARK)
         m.box((ox + 42, y, up + 19), (12, 22, 8), DARK)
         m.box((ox + 42, y, up + 14.6), (9, 18, 1), LAMP)
-    board(m, (ox + 1, 236, 170), 0, ["Gipfeli 2.-", "von gestern", "2.-"], 12, YELLOW)
-    board(m, (ox + 1, 350, 176), 0, ["HÜT:", "Lotto-Jackpot", "CHF 38 Mio.", "(du nöd)"], 11, RED, WHITE)
-    board(m, (ox + 1, -372, 158), 0, ["Nur 2 Lehrlinge", "gleichzeitig!"], 9.5, WHITE)
+    board(m, (ox + 1, 236, 170), 0, style["boards"][0], 12, YELLOW)
+    board(m, (ox + 1, 350, 176), 0, style["boards"][1], 11, RED, WHITE)
+    board(m, (ox + 1, -372, 158), 0, style["boards"][2], 9.5, WHITE)
     # an ice cream as high as a child, a bench, newspapers
     m.loft([tube_ring((ox + 44, 210, z), (0, 0, 1), r, r, 12) for z, r in ((0, 20), (6, 20), (8, 7), (22, 7), (24, 7), (88, 25))], "#c99a5b", smooth=False)
     m.loft([tube_ring((ox + 44, 210, z), (0, 0, 1), r, r, 12) for z, r in ((86, 27), (98, 30), (112, 26), (122, 15), (127, 3))], "#e7b9c4")
@@ -138,10 +148,10 @@ def shop():
     # ---- the counter ----
     cl, cy = COUNTER_LAST - COUNTER_LOW, COUNTER_Y
     cm = (COUNTER_LAST + COUNTER_LOW) / 2
-    m.box((cm, cy, 47), (cl, 56, 90), WOOD)
-    m.box((cm, cy, 95), (cl + 4, 66, 6), WOOD2)
+    m.box((cm, cy, 47), (cl, 56, 90), COUNTER)
+    m.box((cm, cy, 95), (cl + 4, 66, 6), COUNTER2)
     for i in range(6):
-        m.box((COUNTER_LOW + (i + .5) * cl / 6, cy - 28.6, 48), (cl / 6 - 7, 1.4, 68), WOOD2 if i % 2 else "#7b5c3b")
+        m.box((COUNTER_LOW + (i + .5) * cl / 6, cy - 28.6, 48), (cl / 6 - 7, 1.4, 68), COUNTER2 if i % 2 else COUNTER3)
     m.box((40, cy + 6, 103), (38, 36, 10), DARK)                                 # the till
     m.box((40, cy + 14, 114), (34, 18, 14), DARK, pitch=0)
     m.box((40, cy + 23.4, 116), (28, 1, 9), "#6fb58a")
@@ -314,4 +324,4 @@ def bag():
 
 
 def build_all():
-    return [shop(), door(), safe_door(), safe_dial(), bag()]
+    return [shop(), shop("StationShop"), door(), safe_door(), safe_dial(), bag()]

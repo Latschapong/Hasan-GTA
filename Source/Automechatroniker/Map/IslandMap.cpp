@@ -5,6 +5,7 @@
 #include "AutoMaterials.h"
 #include "AutoSave.h"
 #include "Automechatroniker.h"
+#include "Bank.h"
 #include "CarWash.h"
 #include "CashMachine.h"
 #include "DayTime.h"
@@ -19,6 +20,7 @@
 #include "HasanWeapons.h"
 #include "KebabStand.h"
 #include "Laedeli.h"
+#include "PetrolStation.h"
 #include "Police.h"
 #include "StreetLife.h"
 #include "StyleShop.h"
@@ -779,6 +781,22 @@ void AIslandMap::PutPlots()
 	PutKebab(Find(1455.47, 5448.5, -0.98, -0.2), TEXT("D\u00fcr\u00fcm Drive Schlieren"));      // Engstringerstrasse
 	PutKebab(Find(2445.48, 4800.16, -0.41, -0.91), TEXT("D\u00fcr\u00fcm Drive Altstetten"));   // Rautistrasse
 	PutKebab(Find(5868.47, 4744.37, 0.82, 0.58), TEXT("D\u00fcr\u00fcm Drive Winterthur"));     // Zeughausstrasse
+
+	// Petrol stations. The shop is behind the pumps, so that their roof stands nearer to the road than the middle of the plot
+	for (const FTransform& Station : {
+		Find(1131.81, 5585.59, 0.85, -0.52),      // Chlosterstrasse, Schlieren
+		Find(1475.52, 3479.38, -0.43, -0.9),      // Birmensdorferstrasse, on the way to Mettmenstetten
+		Find(1296.49, 2204.13, -0.14, 0.99),      // Luzernerstrasse, between Knonau and Luzern
+		Find(2624.52, 5205.76, 0.85, -0.52) })    // Pfingstweidstrasse, Zuerich
+	{
+		APetrolStation::Put(GetWorld(), Station.TransformPosition(FVector(370.0, 0.0, 0.0)), static_cast<float>(Station.Rotator().Yaw));
+	}
+	for (const FTransform& Bank : {
+		Find(3593.08, 4410.63, -0.66, 0.75),      // Bahnhofstrasse, Zuerich
+		Find(5940.77, 4782.0, 0.61, 0.79) })      // Toesstalstrasse, Winterthur
+	{
+		ABank::Put(GetWorld(), Bank.GetLocation(), static_cast<float>(Bank.Rotator().Yaw));
+	}
 
 	// Flats to buy, behind front doors that are in the picture of the house already. Doors and parking spaces found by Tools/Map/homes.py.
 	// The names are in saved games: never change them
