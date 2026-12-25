@@ -17,13 +17,14 @@ shrunk and fitted together into one island of about 6 x 6 km. `Art/Map/Island.bi
 | `start.py` | Ground plan of the demo street around Garage Bünzli, shared with `Tools/Blender/world.py` |
 | `buildings.py` | Houses along the streets, landmarks, trees |
 | `street.py` | Lamps, signs, bus stops, benches, bins, hydrants, posts, parked cars and barriers at the tracks |
+| `boards.py` | Signs with names: exits of the motorway, where a town begins. Paints their picture too |
 | `export.py` | Writes `Art/Map/Island.bin` |
 | `overview.py` | Paints `Art/Textures/T_MapOverview.jpg`, the picture of the minimap and the map screen |
 | `textures.py` | Paints asphalt, pavement, paving stones, rock, roof tiles and the soft patches (`Art/Textures/T_Map*.jpg`). Leaves, meadow and house walls come from `Tools/Blender` |
 
 After a change: `pip install numpy scipy shapely pyproj pyarrow pillow scikit-image requests`, then in this folder
 
-    python fetch.py && python terrain.py && python roads.py && python surfaces.py && python bridges.py && python buildings.py && python street.py && python export.py && python overview.py
+    python fetch.py && python terrain.py && python roads.py && python surfaces.py && python bridges.py && python buildings.py && python street.py && python boards.py && python export.py && python overview.py
 
 Only the steps from the changed file onwards are needed. Building the game does not need any of this.
 
