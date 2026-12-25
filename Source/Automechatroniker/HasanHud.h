@@ -38,6 +38,8 @@ private:
 	/** What people say, above their heads. */
 	void DrawTalk(const AHasanCharacter& Hasan);
 	void DrawKnockout(const AHasanCharacter& Hasan);
+	/** How badly the police want him */
+	void DrawStars(const AHasanCharacter& Hasan);
 
 	/** Size and Y are for a screen with 1080 lines, Y is the top of the letters. */
 	void Write(const FString& Text, const FLinearColor& Color, float X, float Y, float Size, EAlign Align, bool bShadow = true);
@@ -57,6 +59,8 @@ private:
 	TStrongObjectPtr<UTexture2D> Icons[UHasanWeaponsComponent::NumSlots];
 	/** One piece of the wheel, the one at the bottom */
 	TStrongObjectPtr<UTexture2D> Piece;
+	/** Two stars: filled, and only the edge */
+	TStrongObjectPtr<UTexture2D> Star[2];
 	/** Dark towards the edges of the screen */
 	TStrongObjectPtr<UTexture2D> Edges;
 	bool bHasPictures = false;

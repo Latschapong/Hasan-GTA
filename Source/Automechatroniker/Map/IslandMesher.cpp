@@ -7,7 +7,7 @@
 namespace
 {
 	/** Metres that markings lie above the line of the road. The asphalt is not quite as low as the line everywhere. */
-	constexpr double PaintLift = 0.065;
+	constexpr double PaintLift = 0.05;
 
 	constexpr float FloorHeight = 3.1f;
 	constexpr float WindowWidth = 3.2f;
@@ -526,7 +526,7 @@ namespace
 	{
 		const FIslandRoad& Road = Data.Roads[Piece.Road];
 		const FRoadLine Line(Road);
-		FIslandBuilder Asphalt(Data, Out[EIslandLayer::Asphalt]);
+		FIslandBuilder Marks(Data, Out[EIslandLayer::Marks]);
 		FIslandBuilder Plain(Data, Out[EIslandLayer::Plain]);
 		const double Half = Road.Width / 2;
 		const float Length = Road.Along.Last();
@@ -551,13 +551,13 @@ namespace
 				{
 					if (FMath::Abs(Side) < 1.0 || !IsOnRoad(Data, (Line.Point(Index) + Line.Point(Index + 1)) * 0.5 + Line.Left(Index) * Side, EIslandRoad::Link, 0.4))
 					{
-						Line.Paint(Asphalt, Index, Index + 1, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
+						Line.Paint(Marks, Index, Index + 1, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
 						continue;
 					}
 					// Wide dashes instead of the edge line beside the lane of a slip road
 					for (float From = FMath::FloorToInt32(Road.Along[Index] / 6.f) * 6.f; From < Road.Along[Index + 1]; From += 6.f)
 					{
-						Line.Paint(Asphalt, Index, Index + 1, FMath::Max(From, LineStart), FMath::Min(From + 3.f, LineEnd), Side - 0.15, Side + 0.15, White);
+						Line.Paint(Marks, Index, Index + 1, FMath::Max(From, LineStart), FMath::Min(From + 3.f, LineEnd), Side - 0.15, Side + 0.15, White);
 					}
 				}
 			}
@@ -568,7 +568,7 @@ namespace
 			{
 				if (Road.Kind != EIslandRoad::Link)
 				{
-					Line.Paint(Asphalt, First, Last, LineStart, LineEnd, Side - 0.06, Side + 0.06, White);
+					Line.Paint(Marks, First, Last, LineStart, LineEnd, Side - 0.06, Side + 0.06, White);
 					continue;
 				}
 				// The edge lines of a slip road begin where it has left the lanes of the motorway
@@ -578,7 +578,7 @@ namespace
 					const bool bInner = !IsOnRoad(Data, Middle - Left * Side, EIslandRoad::Motorway, 0.0);
 					if (!IsOnRoad(Data, Middle + Left * Side, EIslandRoad::Motorway, bInner ? 0.4 : -0.5))
 					{
-						Line.Paint(Asphalt, Index, Index + 1, LineStart, LineEnd - 1.f, Side - 0.08, Side + 0.08, White);
+						Line.Paint(Marks, Index, Index + 1, LineStart, LineEnd - 1.f, Side - 0.08, Side + 0.08, White);
 					}
 				}
 			}
@@ -598,12 +598,12 @@ namespace
 			{
 				for (const double Side : { -Half / 2 - 0.2, Half / 2 + 0.2 })
 				{
-					Line.Paint(Asphalt, First, Last, From, To, Side - 0.08, Side + 0.08, White);
+					Line.Paint(Marks, First, Last, From, To, Side - 0.08, Side + 0.08, White);
 				}
 			}
 			else if (Road.Kind <= EIslandRoad::Tertiary)
 			{
-				Line.Paint(Asphalt, First, Last, From, To, -0.07, 0.07, White);
+				Line.Paint(Marks, First, Last, From, To, -0.07, 0.07, White);
 			}
 		}
 
@@ -626,7 +626,7 @@ namespace
 				for (int32 Tooth = 0; Tooth < NumTeeth; ++Tooth)
 				{
 					const FVector Foot = Place + Side * (0.35 + (Half - 0.6) / NumTeeth * (Tooth + 0.5));
-					Asphalt.Corner(Foot - Side * 0.25, Foot + Along * 0.6, Foot + Side * 0.25, White);
+					Marks.Corner(Foot - Side * 0.25, Foot + Along * 0.6, Foot + Side * 0.25, White);
 				}
 			}
 		};
@@ -640,11 +640,11 @@ namespace
 		}
 		if (Has(EIslandEnd::TracksAtStart))
 		{
-			Line.Paint(Asphalt, First, Last, Road.TrimStart - 0.5, Road.TrimStart, 0.1, Half - 0.15, White);
+			Line.Paint(Marks, First, Last, Road.TrimStart - 0.5, Road.TrimStart, 0.1, Half - 0.15, White);
 		}
 		if (Has(EIslandEnd::TracksAtEnd))
 		{
-			Line.Paint(Asphalt, First, Last, Length - Road.TrimEnd, Length - Road.TrimEnd + 0.5, -Half + 0.15, -0.1, White);
+			Line.Paint(Marks, First, Last, Length - Road.TrimEnd, Length - Road.TrimEnd + 0.5, -Half + 0.15, -0.1, White);
 		}
 
 		for (int32 Index = First; Index < Last; ++Index)
@@ -689,7 +689,7 @@ namespace
 					for (double Offset = -Half + 0.7; Offset < Half - 0.4; Offset += 1.0)
 					{
 						const FVector Bar = Place + Side * Offset + FVector(0, 0, PaintLift);
-						Asphalt.Quad(Bar - Along - Side * 0.26, Bar + Along - Side * 0.26, Bar + Along + Side * 0.26, Bar - Along + Side * 0.26, Paint(ZebraColor));
+						Marks.Quad(Bar - Along - Side * 0.26, Bar + Along - Side * 0.26, Bar + Along + Side * 0.26, Bar - Along + Side * 0.26, Paint(ZebraColor));
 					}
 				}
 			};
@@ -1720,7 +1720,7 @@ void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out)
 {
 	for (int32 Layer = 0; Layer < static_cast<int32>(EIslandLayer::Count); ++Layer)
 	{
-		if (Layer == static_cast<int32>(EIslandLayer::Leaves) || Layer == static_cast<int32>(EIslandLayer::Water))
+		if (Layer == static_cast<int32>(EIslandLayer::Leaves) || Layer == static_cast<int32>(EIslandLayer::Water) || Layer == static_cast<int32>(EIslandLayer::Marks))
 		{
 			continue;
 		}

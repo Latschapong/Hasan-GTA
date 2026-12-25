@@ -9,7 +9,10 @@
 #include "ModelData/PersonHeavy.inl"
 #include "ModelData/PersonManager.inl"
 #include "ModelData/PersonOffice.inl"
+#include "ModelData/PersonPolice.inl"
+#include "ModelData/PersonPolicewoman.inl"
 #include "ModelData/PersonSenior.inl"
+#include "ModelData/PersonSpecial.inl"
 #include "ModelData/PersonWorker.inl"
 
 namespace PersonModels
@@ -25,8 +28,11 @@ namespace PersonModels
 			{ TEXT("Manager"), &AutoData_PersonManager::Model, AutoData_PersonManager::Joints, AutoData_PersonManager::Looks, UE_ARRAY_COUNT(AutoData_PersonManager::Looks), true, false, 0.1f },
 			{ TEXT("Grandma"), &AutoData_PersonGrandma::Model, AutoData_PersonGrandma::Joints, AutoData_PersonGrandma::Looks, UE_ARRAY_COUNT(AutoData_PersonGrandma::Looks), true, true, 0.5f },
 			{ TEXT("Heavy"), &AutoData_PersonHeavy::Model, AutoData_PersonHeavy::Joints, AutoData_PersonHeavy::Looks, UE_ARRAY_COUNT(AutoData_PersonHeavy::Looks), false, false, 1.0f },
+			{ TEXT("Police"), &AutoData_PersonPolice::Model, AutoData_PersonPolice::Joints, AutoData_PersonPolice::Looks, UE_ARRAY_COUNT(AutoData_PersonPolice::Looks), false, false, 0.35f },
+			{ TEXT("Policewoman"), &AutoData_PersonPolicewoman::Model, AutoData_PersonPolicewoman::Joints, AutoData_PersonPolicewoman::Looks, UE_ARRAY_COUNT(AutoData_PersonPolicewoman::Looks), true, false, 0.15f },
+			{ TEXT("Special"), &AutoData_PersonSpecial::Model, AutoData_PersonSpecial::Joints, AutoData_PersonSpecial::Looks, UE_ARRAY_COUNT(AutoData_PersonSpecial::Looks), false, false, 0.55f },
 		};
-		static_assert(UE_ARRAY_COUNT(People) == Num);
-		return People[FMath::Clamp(Kind, 0, Num - 1)];
+		static_assert(UE_ARRAY_COUNT(People) == NumAll);
+		return People[FMath::Clamp(Kind, 0, NumAll - 1)];
 	}
 }

@@ -924,8 +924,13 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 			}
 		}
 	}
+	if (Me.bMakesRoom && Me.WantedSwerve <= 0.f)
+	{
+		Me.WantedSwerve = -0.9f;
+		Me.SwerveUntil = Me.Along + 4.f;
+	}
 	// Around something that stands there: the line jumps aside at once, and the car creeps over to it
-	const bool bAround = Me.WantedSwerve != 0.f && Me.Overtakes == INDEX_NONE;
+	const bool bAround = Me.WantedSwerve > 0.f && Me.Overtakes == INDEX_NONE;
 	const float SwerveStep = bAround ? 10.f : DeltaSeconds * FMath::Clamp(Me.Speed * 0.45f, 0.5f, 2.2f);
 	if (Me.WantedSwerve != 0.f && Me.Along > Me.SwerveUntil)
 	{
@@ -942,11 +947,15 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	Me.SteerDegrees = static_cast<float>(FMath::Atan2(static_cast<float>(2.0 * TrafficWheelBase * Aside), static_cast<float>(Distance)) * 180.0 / UE_DOUBLE_PI);
 
 	// ---- How fast? ----
-	Me.Indicator = Me.WantedSwerve > 0.f ? -1 : 0;
+	Me.Indicator = Me.WantedSwerve > 0.f ? -1 : Me.WantedSwerve < 0.f ? 1 : 0;
 	float Wanted = PointAt(Points, Me.Along + Me.Speed * 0.4f).Pace * Me.Style;
 	if (bAround)
 	{
 		Wanted = FMath::Min(Wanted, 2.2f);
+	}
+	else if (Me.bMakesRoom)
+	{
+		Wanted = FMath::Min(Wanted, 3.f);
 	}
 	float Stop = 1.e6f;
 	for (const FTrafficCrossing& Crossing : Me.Way.Crossings)
@@ -1005,7 +1014,7 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	const bool bStands = InTheWay != INDEX_NONE && Gap < 7.f && Things[InTheWay].Speed.Size() < 0.5;
 	const bool bQueue = bStands && Things[InTheWay].Driver != INDEX_NONE && !Drivers[Things[InTheWay].Driver].bResting;
 	Me.Blocked = bStands && !bQueue && Me.Speed < 0.6f && !Me.bResting ? Me.Blocked + DeltaSeconds : 0.f;
-	if (Me.Blocked > 3.f && Me.WantedSwerve == 0.f && (!Things[InTheWay].bPerson || Me.Blocked > 6.f))
+	if (Me.Blocked > 3.f && Me.WantedSwerve <= 0.f && !Me.bMakesRoom && (!Things[InTheWay].bPerson || Me.Blocked > 6.f))
 	{
 		// Room on the left, and nobody is coming?
 		for (const float Shift : { 1.5f, 2.6f, 3.6f, 4.2f })

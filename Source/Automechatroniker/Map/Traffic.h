@@ -40,7 +40,7 @@ public:
 
 	/** How many cars drive around at the same time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
-	int32 MaxCars = 14;
+	int32 MaxCars = 24;
 
 	/** New cars appear between these distances (metres), and further away if somebody could see it. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")

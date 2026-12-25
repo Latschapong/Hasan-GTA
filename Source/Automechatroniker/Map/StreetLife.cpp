@@ -750,7 +750,7 @@ void AStreetLife::PutCar(FRealCar& Real, int32 Index)
 	{
 		Real.Thing = Index;
 		Real.Place = Place;
-		Car->SetBodyColor(AutoModels::ToLinear(Thing.Color));
+		Car->MakeOrdinary(AutoModels::ToLinear(Thing.Color));
 		ShowSimpleCar(Index, false);
 	}
 }

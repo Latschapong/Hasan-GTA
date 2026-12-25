@@ -160,7 +160,7 @@ void FMapShapes::Disc(const FVector2D& Middle, float Radius, const FLinearColor&
 		return;
 	}
 	TArray<FVector2D, TInlineAllocator<16>> Corners;
-	const int32 Num = Radius > 7.f ? 16 : Radius > 3.f ? 10 : 6;
+	const int32 Num = Radius > 40.f ? 56 : Radius > 7.f ? 16 : Radius > 3.f ? 10 : 6;
 	for (int32 Index = 0; Index < Num; ++Index)
 	{
 		const double Angle = UE_DOUBLE_TWO_PI * Index / Num;

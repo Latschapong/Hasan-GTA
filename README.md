@@ -75,6 +75,16 @@ The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears,
 A bullet or a hard blow into the back of a car makes its tank leak. It leaves a trail of petrol; a shot into it or an explosion lights it, and the fire
 runs to the car (`AStreetFire`). Hasan and everybody else can burn too: a roll puts it out.
 
+**The police** (`APolice`, `AOfficer`): nobody saw it, nothing happens. A witness walks away, takes out the phone and dials 117; a red bar
+over the head shows how long you have to stop the call. Up to six stars: from one patrol to the special unit in black. Full stars: they see you.
+Hollow and blinking: they search around the place where they saw you last. They only know the car from the description, so take another one
+where nobody looks. One or two stars: they want to arrest you, with three or more they shoot. Arrested means: back at the garage, and the long guns are gone from your back.
+`auto.Stars 3` in the console sends them at once.
+
+| Police | Keyboard | Controller |
+| --- | --- | --- |
+| Hands up (and down again) | H on foot | D-pad down (with stars and no bombs placed) |
+
 Sticky bombs stay where they land, also on a car that drives away. Explosions throw cars and Hasan around; a car that takes
 too much blows up and burns out, and so does one that is shot too often (`AExplosive`, `AHasanCar::TakeBlast`).
 

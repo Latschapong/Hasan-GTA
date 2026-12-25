@@ -14,6 +14,7 @@
 #include "HasanWeapons.h"
 #include "PersonHit.h"
 #include "PersonModels.h"
+#include "Police.h"
 #include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
@@ -129,6 +130,10 @@ void APeopleShow::Scene(const TCHAR* Name, const FVector& Eye, const FVector& Lo
 		{
 			It->Destroy();
 		}
+		if (Car.IsValid() && Car->IsDrivenBy(Hasan.Get()))
+		{
+			Car->DropDriver();
+		}
 		Hasan->Melee->SetGuard(false);
 		Hasan->Melee->Interrupt();
 		Hasan->Weapons->SetAiming(false);
@@ -217,7 +222,7 @@ void APeopleShow::Plan()
 	// ---- The street as it is, for the speed ----
 	Then(6.f, [this]() { SceneName = TEXT("street"); SlowestPicture = PicturesTime = 0.f; Pictures = 0; });
 	Picture(5.f, TEXT("street"));
-	Then(0.2f, [this]() { AStreetPeople::Get(GetWorld())->MaxPeople = 0; });
+	Then(0.2f, [this]() { AStreetPeople::Get(GetWorld())->MaxPeople = 0; APolice::Get(GetWorld())->SetOnHoliday(true); });
 
 	Scene(TEXT("line-up"), FVector(-120.0, 0.0, 40.0), FVector(400.0, 0.0, -10.0));
 	Then(0.1f, [this]()
@@ -510,6 +515,66 @@ void APeopleShow::Plan()
 	});
 	Picture(2.2f, TEXT("angry"));
 	Picture(3.6f, TEXT("angry-fight"));
+
+	// ---- A witness phones, a patrol comes, and he gives up ----
+	Scene(TEXT("call"), FVector(560.0, 230.0, 60.0), FVector(900.0, 0.0, 10.0));
+	Then(0.1f, [this]()
+	{
+		if (ACitizen* Witness = Somebody(900.0, 0.0, 180.f, Manager, 1))
+		{
+			Witness->StartCall(Hasan->GetActorLocation());
+		}
+	});
+	Picture(3.4f, TEXT("call"));
+	Scene(TEXT("police"), FVector(-420.0, -160.0, 150.0), FVector(300.0, 0.0, -20.0));
+	Then(0.1f, []() {});
+	Then(0.1f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->SetActorLocation(Home.TransformPosition(FVector(-3000.0, 0.0, 0.0)), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (APolice* Police = APolice::Get(GetWorld()))
+		{
+			Police->SetOnHoliday(false);
+			Police->SetStars(1);
+		}
+	});
+	for (const TCHAR* Name : { TEXT("police-1"), TEXT("police-2"), TEXT("police-3"), TEXT("police-4"), TEXT("police-5"), TEXT("police-6"), TEXT("police-7"), TEXT("police-8") })
+	{
+		Then(2.6f, [this]()
+		{
+			const APolice* Police = APolice::Get(GetWorld());
+			TArray<FPoliceEye> Eyes;
+			Police->GetEyes(Eyes);
+			FString Line;
+			for (const FPoliceEye& Eye : Eyes)
+			{
+				const FVector Place = Home.InverseTransformPosition(Eye.Place);
+				Line += FString::Printf(TEXT(" [%s %.0f %.0f]"), Eye.bCar ? TEXT("car") : TEXT("on foot"), Place.X, Place.Y);
+			}
+			UE_LOG(LogAuto, Log, TEXT("Show police: %d stars, %s, arrest %.2f, %s%s"), Police->GetStars(), Police->IsSeen() ? TEXT("seen") : TEXT("searching"), Police->GetArrestPart(),
+				Hasan->WasArrested() ? TEXT("ARRESTED") : TEXT("free"), *Line);
+			if (Eyes.Num() > 0)
+			{
+				// The camera looks at whoever is nearest
+				Camera->SetActorRotation((Eyes.Last().Place - Camera->GetActorLocation()).Rotation());
+			}
+			if (Police->IsSeen() && !Hasan->HasSurrendered() && Hasan->GetDownTime() < 0.f)
+			{
+				Hasan->SwitchSurrender();
+			}
+		});
+		Picture(0.1f, Name);
+	}
+	Then(9.f, [this]()
+	{
+		Note(TEXT("after the arrest"));
+		if (APolice* Police = APolice::Get(GetWorld()))
+		{
+			Police->SetOnHoliday(true);
+		}
+	});
 
 	Then(1.f, [this]()
 	{

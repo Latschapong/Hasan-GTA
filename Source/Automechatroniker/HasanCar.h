@@ -23,6 +23,7 @@ class UInputAction;
 class UInputMappingContext;
 class AHasanCharacter;
 class ACitizen;
+class UPoliceCarComponent;
 struct FInputActionValue;
 struct FHitResult;
 
@@ -110,6 +111,9 @@ public:
 
 	void SetBodyColor(const FLinearColor& NewColor);
 
+	/** Not Hasan's own: one paint all over, without his grey wing, the stripes and the spoiler. */
+	void MakeOrdinary(const FLinearColor& NewColor);
+
 	/** Forward speed, negative when reversing. */
 	UFUNCTION(BlueprintPure, Category = "Car")
 	float GetSpeedKmh() const;
@@ -159,6 +163,9 @@ public:
 	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
 	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
 	void SeatDriver(ACitizen* Somebody);
+	/** Where the middle of somebody on a front seat is, and one push at a door: it swings open and shut again by itself. Side: -1 left, 1 right */
+	FVector GetSeatPlace(float Side) const;
+	void ThrowDoorOpen(int32 Door) { SetDoorAngle(Door, DoorOpenAngle); DoorHold[Door] = 0.65f; }
 	/** The hardest crash since the last question: speed lost in cm/s. */
 	float TakeKnock();
 
@@ -215,6 +222,10 @@ public:
 	/** Horn, alarm and lights */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UCarElectricsComponent> Electrics;
+
+	/** Only in patrol cars: see UPoliceCarComponent::Make */
+	UPROPERTY(Transient)
+	TObjectPtr<UPoliceCarComponent> PoliceKit;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
@@ -509,6 +520,8 @@ private:
 	bool bRollingOn = false;
 	/** How far each door is open (degrees). */
 	float DoorAngles[2] = { 0.f, 0.f };
+	/** Somebody still gets through: seconds until it falls shut */
+	float DoorHold[2] = { 0.f, 0.f };
 	/** The door Hasan uses: -1 = driver's side (left), 1 = passenger side */
 	float DoorSide = -1.f;
 
@@ -615,6 +628,10 @@ private:
 	float NextSparkTime = 0.f;
 	float NextScrapeTime = 0.f;
 	float SmokeTime = 0.f;
+
+	/** Everybody else has a normal number on the plates instead of Hasan's name */
+	void WritePlates();
+	bool bPlatesDone = false;
 
 	/** Parked cars are frozen. Let this one move for a while. */
 	void WakeUp(float Seconds);

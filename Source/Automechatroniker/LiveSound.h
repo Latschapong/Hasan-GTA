@@ -38,6 +38,8 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
+	/** How far away one can still hear it (cm) */
+	virtual double GetReach() const { return 6600.0; }
 	/** Is there anything to hear, now or in a moment? */
 	virtual bool HasSound() const { return false; }
 	/** Adds this many samples (16 bit, mono). */

@@ -4,8 +4,10 @@
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "HasanCar.h"
+#include "Police.h"
 #include "StreetPeople.h"
 
+#include "Algo/Reverse.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SceneComponent.h"
@@ -91,6 +93,7 @@ void ADemoStreet::BeginPlay()
 			}
 		});
 	}
+	TellRoads();
 
 	UE_LOG(LogAuto, Log, TEXT("Demo street is ready"));
 }
@@ -101,6 +104,113 @@ void ADemoStreet::AddWalls(TConstArrayView<FAutoBox> Boxes)
 	{
 		AddWall(FVector(Box.Center[0], Box.Center[1], Box.Center[2]), FVector(Box.Size[0], Box.Size[1], Box.Size[2]), FRotator(Box.Pitch, Box.Yaw, 0.f));
 	}
+}
+
+void ADemoStreet::TellRoads()
+{
+	APolice* Police = APolice::Get(GetWorld());
+	if (!Police)
+	{
+		return;
+	}
+	// The ring road again, with one lane in each direction (right-hand traffic) and round corners
+	const FTransform Here = GetActorTransform();
+	const auto MakeLane = [Here](bool bClockwise)
+	{
+		constexpr double Corner = 700.0;
+		const double Out = bClockwise ? 200.0 : -200.0; // the lane to the right of the middle
+		const FVector2D Low(2100.0 - Out, -6000.0 - Out);
+		const FVector2D High(9900.0 + Out, 6000.0 + Out);
+		const FVector2D Corners[] = { Low, FVector2D(High.X, Low.Y), High, FVector2D(Low.X, High.Y) };
+		TArray<FVector> Lane;
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const FVector2D& From = Corners[Side];
+			const FVector2D& To = Corners[(Side + 1) % 4];
+			const FVector2D& After = Corners[(Side + 2) % 4];
+			const FVector2D Way = (To - From).GetSafeNormal();
+			const FVector2D Turn = (After - To).GetSafeNormal();
+			for (double Along = Corner; Along < (To - From).Size() - Corner; Along += 150.0)
+			{
+				const FVector2D Point = From + Way * Along;
+				Lane.Add(Here.TransformPosition(FVector(Point.X, Point.Y, 0.0)));
+			}
+			for (double Angle = 0.0; Angle < 90.0; Angle += 11.25)
+			{
+				const double Radians = FMath::DegreesToRadians(Angle);
+				const FVector2D Point = To - Way * (Corner * (1.0 - FMath::Sin(Radians))) + Turn * (Corner * (1.0 - FMath::Cos(Radians)));
+				Lane.Add(Here.TransformPosition(FVector(Point.X, Point.Y, 0.0)));
+			}
+		}
+		if (!bClockwise)
+		{
+			Algo::Reverse(Lane);
+		}
+		return Lane;
+	};
+	const TArray<FVector> Lanes[2] = { MakeLane(true), MakeLane(false) };
+	const auto FindNearest = [](const TArray<FVector>& Lane, const FVector& Place)
+	{
+		int32 Best = 0;
+		for (int32 Index = 1; Index < Lane.Num(); ++Index)
+		{
+			Best = (Lane[Index] - Place).SizeSquared2D() < (Lane[Best] - Place).SizeSquared2D() ? Index : Best;
+		}
+		return Best;
+	};
+	Police->SetRoads([Lanes](const FVector& Near, double Nearest, double Furthest, FTransform& Out)
+	{
+		for (int32 Try = 0; Try < 24; ++Try)
+		{
+			const TArray<FVector>& Lane = Lanes[FMath::RandRange(0, 1)];
+			const int32 Index = FMath::RandRange(0, Lane.Num() - 1);
+			const double Far = 0.01 * (Lane[Index] - Near).Size2D();
+			if (Far >= Nearest && Far <= Furthest)
+			{
+				Out = FTransform((Lane[(Index + 1) % Lane.Num()] - Lane[Index]).Rotation(), Lane[Index]);
+				return true;
+			}
+		}
+		return false;
+	}, [Lanes, FindNearest](const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces)
+	{
+		// The lane that goes the way the car points. The other one only if it is much shorter: then it has to turn round
+		const TArray<FVector>* Lane = nullptr;
+		int32 Index = 0;
+		int32 End = 0;
+		double Shortest = 1.0e9;
+		for (const TArray<FVector>& Each : Lanes)
+		{
+			const int32 First = FindNearest(Each, From);
+			const int32 Last = FindNearest(Each, To);
+			const bool bTurns = FVector::DotProduct(Each[(First + 1) % Each.Num()] - Each[First], Facing) < 0.0;
+			const double Length = (Last - First + Each.Num()) % Each.Num() + (bTurns ? 60.0 : 0.0);
+			if (Length < Shortest)
+			{
+				Shortest = Length;
+				Lane = &Each;
+				Index = First;
+				End = Last;
+			}
+		}
+		const int32 Num = Lane->Num();
+		OutPoints.Reset();
+		OutPaces.Reset();
+		for (int32 Count = 0; Count < Num; ++Count)
+		{
+			const FVector& Point = (*Lane)[Index];
+			OutPoints.Add(Point);
+			const FVector Before = (Point - (*Lane)[(Index + Num - 1) % Num]).GetSafeNormal2D();
+			const FVector After = ((*Lane)[(Index + 1) % Num] - Point).GetSafeNormal2D();
+			OutPaces.Add(FVector::DotProduct(Before, After) > 0.995 ? 1700.f : 620.f);
+			if (Index == End && Count > 1)
+			{
+				break;
+			}
+			Index = (Index + 1) % Num;
+		}
+		return OutPoints.Num() > 1;
+	}, /*bOnlyIfNone*/ true);
 }
 
 void ADemoStreet::AddWall(const FVector& Center, const FVector& Size, const FRotator& Rotation)

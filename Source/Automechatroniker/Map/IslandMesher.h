@@ -22,6 +22,8 @@ enum class EIslandLayer : uint8
 	Leaves,
 	Water,
 	Pavement,
+	/** White and yellow paint on the asphalt: no shadow, and wheels do not feel it */
+	Marks,
 	Count
 };
 

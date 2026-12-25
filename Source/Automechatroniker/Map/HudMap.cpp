@@ -5,6 +5,7 @@
 #include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
+#include "Police.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
@@ -56,6 +57,44 @@ namespace
 			const FVector2D Notch = Place - Ahead * (S * 0.35);
 			Shapes.Polygon({ Tip, Place - Ahead * (S * 0.8) + Side * (S * 0.72), Notch }, Color);
 			Shapes.Polygon({ Tip, Notch, Place - Ahead * (S * 0.8) - Side * (S * 0.72) }, Color);
+		}
+	}
+
+	/** Where the police search, and where each of them looks. OnScreen: map metres to pixels. */
+	template <typename FOnScreen>
+	void DrawPolice(FMapShapes& Shapes, const AIslandMap& Island, const FOnScreen& OnScreen, double PixelsPerMeter, float Unit)
+	{
+		const APolice* Police = APolice::Find(Island.GetWorld());
+		if (!Police || Police->GetStars() == 0)
+		{
+			return;
+		}
+		FVector Middle;
+		double Radius = 0.0;
+		if (Police->GetSearch(Middle, Radius))
+		{
+			const FVector Place = Island.MapPosition(Middle);
+			const FVector2D Spot = OnScreen(FVector2D(Place.X, Place.Y));
+			Shapes.Disc(Spot, static_cast<float>(Radius * 0.01 * PixelsPerMeter), FLinearColor(0.75f, 0.05f, 0.03f, 0.22f));
+		}
+		TArray<FPoliceEye> Eyes;
+		Police->GetEyes(Eyes);
+		// They blink red and blue while they see him
+		const bool bRed = Police->IsSeen() && FMath::Fmod(FApp::GetCurrentTime(), 0.7) < 0.35;
+		const FLinearColor Color = bRed ? FLinearColor(0.9f, 0.04f, 0.03f) : FLinearColor(0.05f, 0.2f, 0.95f);
+		for (const FPoliceEye& Eye : Eyes)
+		{
+			const FVector From = Island.MapPosition(Eye.Place), To = Island.MapPosition(Eye.Place + Eye.Way.GetSafeNormal2D() * Eye.Reach);
+			const FVector2D Spot = OnScreen(FVector2D(From.X, From.Y));
+			if (!Police->IsSeen())
+			{
+				const FVector2D Look = OnScreen(FVector2D(To.X, To.Y)) - Spot;
+				const FVector2D Aside(-Look.Y * 0.42, Look.X * 0.42);
+				Shapes.Polygon({ Spot, Spot + Look * 0.9 - Aside, Spot + Look, Spot + Look * 0.9 + Aside }, FLinearColor(0.1f, 0.3f, 1.f, 0.25f));
+			}
+			const float Size = (Eye.bCar ? 6.5f : 4.5f) * Unit;
+			Shapes.Disc(Spot, Size * 1.35f, FLinearColor(0.f, 0.f, 0.f, 0.9f));
+			Shapes.Disc(Spot, Size, Color);
 		}
 	}
 
@@ -431,6 +470,7 @@ void FHudMap::DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const F
 	{
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 1.5f * Unit);
 	}
+	DrawPolice(Shapes, *Island, OnScreen, 1.0 / Scale, Unit);
 	Shapes.Draw(Canvas);
 	const FVector2D North = OnMap(FVector2D(0.0, 100000.0));
 	DrawName(Hud, TEXT("N"), FLinearColor::White, static_cast<float>(North.X), static_cast<float>(North.Y) - 9.f * Unit, 1.1f * Unit, 0.5f);
@@ -555,6 +595,7 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	{
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 2.f * Unit);
 	}
+	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
 	Shapes.Draw(Canvas);
 
 	// Big places first; a name that would cover another one waits until you zoom in

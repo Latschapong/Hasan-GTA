@@ -132,7 +132,7 @@ void AIslandMap::ShowNight(float Darkness, float LitWindows, float LitShops, flo
 
 void AIslandMap::ShowWet(float Wetness)
 {
-	for (const EIslandLayer Layer : { EIslandLayer::Ground, EIslandLayer::Asphalt, EIslandLayer::Pavement })
+	for (const EIslandLayer Layer : { EIslandLayer::Ground, EIslandLayer::Asphalt, EIslandLayer::Pavement, EIslandLayer::Marks })
 	{
 		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[static_cast<int32>(Layer)]))
 		{
@@ -261,11 +261,14 @@ void AIslandMap::UpdateBlocks(const FVector& Viewer)
 		if (Block.bWantNear && !Block.bShowsNear && Block.TilesReady == AllTiles)
 		{
 			Block.bShowsNear = true;
-			for (const TWeakObjectPtr<UProceduralMeshComponent>& Tile : Block.Near)
+			for (int32 Tile = 0; Tile < TilesInBlock; ++Tile)
 			{
-				if (Tile.IsValid())
+				for (const TWeakObjectPtr<UProceduralMeshComponent>& Part : { Block.Near[Tile], Block.Marks[Tile] })
 				{
-					Tile->SetVisibility(true);
+					if (Part.IsValid())
+					{
+						Part->SetVisibility(true);
+					}
 				}
 			}
 			if (Block.Far.IsValid())
@@ -285,12 +288,18 @@ void AIslandMap::ForgetDetails(FBlock& Block)
 			Block.Near[Tile]->ClearAllMeshSections(); // the memory is free at once, not only at the next clean-up
 			Block.Near[Tile]->DestroyComponent();
 		}
+		if (Block.Marks[Tile].IsValid())
+		{
+			Block.Marks[Tile]->ClearAllMeshSections();
+			Block.Marks[Tile]->DestroyComponent();
+		}
 		if (Block.Solid[Tile].IsValid())
 		{
 			Block.Solid[Tile]->ClearAllMeshSections();
 			Block.Solid[Tile]->DestroyComponent();
 		}
 		Block.Near[Tile].Reset();
+		Block.Marks[Tile].Reset();
 		Block.Solid[Tile].Reset();
 	}
 	Block.TilesAsked = 0;
@@ -415,10 +424,20 @@ void AIslandMap::FinishJobs()
 			continue; // the player has already left again
 		}
 
+		FIslandMeshSet Paint;
+		Paint[EIslandLayer::Marks] = MoveTemp(Built->Visible[EIslandLayer::Marks]);
 		UProceduralMeshComponent* Near = MakeMeshComponent(true);
 		Near->SetVisibility(Block.bShowsNear);
 		Fill(Near, Built->Visible);
 		Block.Near[Tile] = Near;
+
+		if (Paint[EIslandLayer::Marks].Triangles.Num() > 0)
+		{
+			UProceduralMeshComponent* Marks = MakeMeshComponent(false);
+			Marks->SetVisibility(Block.bShowsNear);
+			Fill(Marks, Paint);
+			Block.Marks[Tile] = Marks;
+		}
 
 		if (Built->Solid.Triangles.Num() > 0)
 		{

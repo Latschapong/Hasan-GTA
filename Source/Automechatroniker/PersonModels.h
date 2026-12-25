@@ -30,7 +30,10 @@ namespace PersonModels
 	enum EKind : int32
 	{
 		Office, Worker, Senior, Gym, Casual, Manager, Grandma, Heavy,
-		Num
+		/** How many kinds just walk around. After them come those who are on duty. */
+		Num,
+		Police = Num, Policewoman, Special,
+		NumAll
 	};
 
 	const FPersonModel& Get(int32 Kind);

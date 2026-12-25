@@ -469,7 +469,7 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 	static const TCHAR* const Pictures[] = {
 		TEXT("T_MapGround.jpg"), TEXT("T_MapAsphalt.jpg"), TEXT("T_MapOldTown.png"), TEXT("T_MapCityBlock.png"), TEXT("T_MapApartments.png"),
 		TEXT("T_MapHouse.png"), TEXT("T_MapHall.png"), TEXT("T_MapGlass.png"), TEXT("T_MapGroundFloor.png"), TEXT("T_MapRoof.jpg"),
-		nullptr, TEXT("T_MapLeaves.png"), nullptr, TEXT("T_MapPavement.jpg") };
+		nullptr, TEXT("T_MapLeaves.png"), nullptr, TEXT("T_MapPavement.jpg"), TEXT("T_MapAsphalt.jpg") };
 	static_assert(UE_ARRAY_COUNT(Pictures) == static_cast<int32>(EIslandLayer::Count), "One picture (or none) for each layer");
 
 	if (Layer == EIslandLayer::Water)
@@ -487,7 +487,7 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 	const TCHAR* FileName = Pictures[static_cast<int32>(Layer)];
 	UTexture2D* Texture = FileName ? AutoMaterials::LoadTexture(FileName) : nullptr;
 	const bool bGround = Layer == EIslandLayer::Ground;
-	const bool bWide = bGround || Layer == EIslandLayer::Asphalt || Layer == EIslandLayer::Pavement;
+	const bool bWide = bGround || Layer == EIslandLayer::Asphalt || Layer == EIslandLayer::Pavement || Layer == EIslandLayer::Marks;
 	UMaterialInterface* Parent = !Texture ? ColoredParent(false) : Layer == EIslandLayer::Leaves ? LeavesParent(false) : bWide ? WideParent(bGround) : ColoredParent(true);
 	if (Parent && Layer == EIslandLayer::Plain)
 	{

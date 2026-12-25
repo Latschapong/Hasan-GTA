@@ -140,6 +140,21 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 	}
 }
 
+void UCarDamageComponent::SetBumperSection(int32 End, int32 SectionIndex, const TArray<FVector>& Positions, const TArray<FVector>& Normals, const TArray<int32>& Triangles)
+{
+	FDentedPart& Part = Parts[static_cast<int32>(End == 0 ? ECarPart::BumperFront : ECarPart::BumperRear)];
+	if (Part.Sections.Num() > 0)
+	{
+		return; // has dents already
+	}
+	Part.NewSection = SectionIndex;
+	Part.NewPositions = Positions;
+	Part.NewNormals = Normals;
+	UMaterialInterface* Material = Part.Mesh->GetMaterial(SectionIndex);
+	Part.Mesh->CreateMeshSection(SectionIndex, Positions, Triangles, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision*/ false);
+	Part.Mesh->SetMaterial(SectionIndex, Material);
+}
+
 void UCarDamageComponent::ReadModels()
 {
 	for (int32 PartIndex = 0; PartIndex < Parts.Num(); ++PartIndex)
@@ -157,6 +172,11 @@ void UCarDamageComponent::ReadModels()
 			FDentedSection& Section = Part.Sections[Index];
 			const uint32 Color = Part.Model->Sections[Index].Color;
 			AutoModels::ReadSection(*Part.Model, Index, Section.RestPositions, Section.RestNormals);
+			if (Index == Part.NewSection)
+			{
+				Section.RestPositions = Part.NewPositions;
+				Section.RestNormals = Part.NewNormals;
+			}
 			Section.Positions = Section.RestPositions;
 			Section.Normals = Section.RestNormals;
 			const int32 Count = Section.RestPositions.Num();
@@ -343,6 +363,10 @@ void UCarDamageComponent::Reshape(int32 PartIndex, FDentedSection& Section)
 
 void UCarDamageComponent::Relight(FDentedPart& Part, int32 SectionIndex)
 {
+	if (SectionIndex == Part.NewSection)
+	{
+		return; // flat letters
+	}
 	// Turn every normal as much as its faces have turned
 	FDentedSection& Section = Part.Sections[SectionIndex];
 	const FAutoModelSection& Source = Part.Model->Sections[SectionIndex];

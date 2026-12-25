@@ -5,7 +5,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | File | What |
 |---|---|
 | `hasan.py` | Hasan: shapes, painting, which bone moves what (about 16,000 triangles, 13 bones) |
-| `people.py` | The people on the street: eight bodies, three outfits each (about 5,000 triangles) |
+| `people.py` | The people on the street: eight bodies with three outfits each, and three for the police (about 5,000 triangles) |
 | `sdf.py` | Sculpting: smooth shapes that melt into each other |
 | `bake.py` | Unfolds a sculpture and paints it into one texture |
 | `car.py` | The Göppel GTI, its two doors and its wheel |

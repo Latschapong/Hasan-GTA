@@ -152,6 +152,8 @@ struct FTrafficDriver
 	float SwerveUntil = 0.f;
 	/** Number of the thing that it overtakes while that moves, INDEX_NONE = nothing */
 	int32 Overtakes = INDEX_NONE;
+	/** Somebody with a siren wants to get past: to the right, and slowly */
+	bool bMakesRoom = false;
 	float OvertakePause = 0.f;
 	/** 0..1: how much Hasan gets on their nerves. Then they tailgate, honk and overtake where they should not. */
 	float Anger = 0.f;

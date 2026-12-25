@@ -97,7 +97,7 @@ void ULiveSoundComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const APawn* Listener = Player ? Player->GetPawn() : nullptr;
 	const double Far = Listener ? (Listener->GetActorLocation() - GetOwner()->GetActorLocation()).Size() : 0.0;
-	const float Volume = static_cast<float>(FMath::Clamp(1.1 - Far / 6000.0, 0.0, 1.0));
+	const float Volume = static_cast<float>(FMath::Clamp(1.1 * (1.0 - Far / GetReach()), 0.0, 1.0));
 
 	const int32 Ahead = FMath::RoundToInt32(FMath::Max(LiveSoundAhead, 2.f * DeltaTime) * GunSounds::SampleRate);
 	const int32 Missing = FMath::Min(Ahead, GunSounds::SampleRate / 4) - Wave->GetAvailableAudioByteCount() / 2;

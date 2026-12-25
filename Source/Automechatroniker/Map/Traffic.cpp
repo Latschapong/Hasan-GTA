@@ -13,6 +13,8 @@
 #include "IslandMap.h"
 #include "IslandMesher.h"
 #include "PersonModels.h"
+#include "Police.h"
+#include "PoliceCar.h"
 #include "StreetPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -58,6 +60,19 @@ void ATraffic::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData)
 	Data = InData;
 	Dice.Initialize(FMath::Rand());
 	Lanes.Connect(*Data);
+
+	if (APolice* Police = APolice::Get(GetWorld()))
+	{
+		Police->SetRoads([Weak = TWeakObjectPtr<ATraffic>(this)](const FVector& Near, double Nearest, double Furthest, FTransform& Out)
+		{
+			ATraffic* Traffic = Weak.Get();
+			return Traffic && Traffic->FindPlaceOnLane(Near, Nearest, Furthest, Out);
+		}, [Weak = TWeakObjectPtr<ATraffic>(this)](const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces)
+		{
+			const ATraffic* Traffic = Weak.Get();
+			return Traffic && Traffic->FindRoute(From, Facing, To, OutPoints, OutPaces);
+		});
+	}
 }
 
 FVector ATraffic::WorldPlace(const FVector& MapPlace) const
@@ -160,6 +175,7 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		Numbers.Add(Cars[Index].Car.Get(), Index);
 	}
 	const AHasanCar* HasansCar = nullptr;
+	TArray<int32> Sirens; // numbers in Things
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
 		const FVector Place = Map->MapPosition(It->GetActorLocation());
@@ -178,6 +194,11 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		if (It->HasDriver())
 		{
 			HasansCar = *It;
+		}
+		const UPoliceCarComponent* Patrol = UPoliceCarComponent::Of(*It);
+		if (Patrol && Patrol->HasLights() && Thing.Speed.Size() > 3.0)
+		{
+			Sirens.Add(Things.Num() - 1);
 		}
 	}
 	const auto AddPerson = [&](const FVector& Feet, const FVector& Speed)
@@ -213,6 +234,16 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		Driver.Facing = MapWay(Car.GetActorForwardVector()).GetSafeNormal();
 		Driver.Speed = FMath::Max(0.f, Car.GetSpeedKmh() / 3.6f);
 		Driver.bResting = Cars[Index].Shock > 0.f;
+		// A siren from behind, on the same road
+		Driver.bMakesRoom = false;
+		for (const int32 Number : Sirens)
+		{
+			const FTrafficThing& Siren = Things[Number];
+			const FVector2D Way(Siren.Place.X - Driver.Place.X, Siren.Place.Y - Driver.Place.Y);
+			const double Ahead = FVector2D::DotProduct(Way, Driver.Facing);
+			Driver.bMakesRoom |= Ahead < 4.0 && Ahead > -70.0 && FMath::Abs(FVector2D::CrossProduct(Driver.Facing, Way)) < 12.0
+				&& FMath::Abs(Siren.Place.Z - Driver.Place.Z) < 5.0 && FVector2D::DotProduct(Siren.Way, Driver.Facing) > 0.7;
+		}
 	}
 	Drivers.Update(Lanes, Things, DeltaSeconds, Dice);
 	const ADayTime* Clock = ADayTime::Find(GetWorld());
@@ -397,7 +428,7 @@ bool ATraffic::PutOnRoad(int32 Index, const FVector& Viewer, bool bNew)
 			{
 				return false;
 			}
-			Car->SetBodyColor(AutoModels::ToLinear(TrafficPaints[Dice.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(TrafficPaints)) - 1)]));
+			Car->MakeOrdinary(AutoModels::ToLinear(TrafficPaints[Dice.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(TrafficPaints)) - 1)]));
 			Entry.Kind = Dice.RandRange(0, PersonModels::Num - 1);
 			Entry.Look = Dice.RandRange(0, FMath::Max(PersonModels::Get(Entry.Kind).NumLooks - 1, 0));
 			Car->OnTrafficDriverOut = [Weak = TWeakObjectPtr<ATraffic>(this), Kind = Entry.Kind, Look = Entry.Look](AHasanCar& Stolen, AHasanCharacter&)

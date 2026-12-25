@@ -8,6 +8,7 @@
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
 #include "PersonModels.h"
+#include "Police.h"
 #include "Throwable.h"
 
 #include "Engine/World.h"
@@ -22,6 +23,8 @@ namespace
 	constexpr double ForgetDistance = 9500.0;
 	/** The dead stay longer, as long as there is room for them */
 	constexpr double ForgetDead = 14000.0;
+	/** They belong to a patrol car, and the police take them away together */
+	constexpr double ForgetOfficer = 30000.0;
 	constexpr int32 MaxDead = 10;
 	constexpr double WaysRadius = 12000.0;
 	constexpr int32 MaxThings = 14;
@@ -95,7 +98,6 @@ void AStreetPeople::Tick(float DeltaSeconds)
 	}
 	SpeechPause -= DeltaSeconds;
 	ScreamPause -= DeltaSeconds;
-	CrimePause -= DeltaSeconds;
 
 	// ---- Where he is, and which cars are dangerous ----
 	HasanPlace = Hasan->GetActorLocation() - FVector(0.0, 0.0, 38.0 * Hasan->Body->GetSneak());
@@ -169,7 +171,7 @@ void AStreetPeople::ForgetFarOnes()
 		Dead += bDead ? 1 : 0;
 		const bool bTooMany = bDead && Dead > MaxDead && !IsInView(Somebody->GetMiddle());
 		const bool bFellOut = Somebody->GetActorLocation().Z < HasanPlace.Z - 20000.0;
-		if (Far > (bDead ? ForgetDead : ForgetDistance) || bTooMany || bFellOut)
+		if (Far > (bDead ? ForgetDead : (Somebody->IsOfficer() ? ForgetOfficer : ForgetDistance)) || bTooMany || bFellOut)
 		{
 			Somebody->Destroy();
 			Citizens.RemoveAt(Index);
@@ -205,7 +207,7 @@ void AStreetPeople::SpawnSomebody()
 	int32 Alive = 0;
 	for (const TObjectPtr<ACitizen>& Somebody : Citizens)
 	{
-		Alive += Somebody->IsDead() ? 0 : 1;
+		Alive += Somebody->IsDead() || Somebody->IsOfficer() ? 0 : 1;
 	}
 	if (Ways.Num() == 0 || Alive >= MaxPeople)
 	{
@@ -469,7 +471,7 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 	}
 	if (By && By == People->Hasan.Get())
 	{
-		People->ReportCrime(Noise == EStreetNoise::Fight ? 1 : 2, Place, nullptr);
+		People->ReportCrime(Noise == EStreetNoise::Fight || Noise == EStreetNoise::Scream ? ECrime::Fight : Noise == EStreetNoise::Shot ? ECrime::Shot : ECrime::Blast, Place, nullptr);
 	}
 }
 
@@ -537,19 +539,10 @@ void AStreetPeople::ReportBlast(UWorld* World, const FVector& Location, float Po
 	Report(World, EStreetNoise::Explosion, Location, People->Hasan.Get());
 }
 
-void AStreetPeople::ReportCrime(int32 HowBad, const FVector& Place, const ACitizen* Victim)
+void AStreetPeople::ReportCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim)
 {
-	if (!OnCrime || (CrimePause > 0.f && HowBad < 3))
+	if (APolice* Police = APolice::Get(GetWorld()))
 	{
-		return;
-	}
-	CrimePause = 1.f;
-	for (const TObjectPtr<ACitizen>& Somebody : Citizens)
-	{
-		if (IsValid(Somebody.Get()) && Somebody.Get() != Victim && Somebody->IsUpright() && (Somebody->GetActorLocation() - Place).Size() < 3500.0)
-		{
-			OnCrime(HowBad, Place, Somebody);
-			return;
-		}
+		Police->NoteCrime(Kind, Place, Victim);
 	}
 }

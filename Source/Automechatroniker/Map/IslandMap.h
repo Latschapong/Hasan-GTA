@@ -92,6 +92,7 @@ private:
 	{
 		TWeakObjectPtr<UProceduralMeshComponent> Far;
 		TWeakObjectPtr<UProceduralMeshComponent> Near[TilesInBlock];
+		TWeakObjectPtr<UProceduralMeshComponent> Marks[TilesInBlock];
 		TWeakObjectPtr<UProceduralMeshComponent> Solid[TilesInBlock];
 		uint32 TilesAsked = 0;     // one bit per tile
 		uint32 TilesReady = 0;

@@ -17,6 +17,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
+#include "Police.h"
 #include "StreetPeople.h"
 #include "AutoPlayerSettings.h"
 
@@ -508,6 +509,14 @@ void AHasanCar::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	if (!bPlatesDone)
+	{
+		bPlatesDone = true;
+		if (!bHasansCar)
+		{
+			WritePlates();
+		}
+	}
 	HandleCrashes(DeltaSeconds);
 	Damage->Swing(DeltaSeconds, GetVelocity());
 	UpdateFire(DeltaSeconds);
@@ -534,7 +543,8 @@ void AHasanCar::Tick(float DeltaSeconds)
 	// After a jump the door falls shut by itself, and in the end the car stops
 	for (int32 Door = 0; Door < 2; ++Door)
 	{
-		if (DoorAngles[Door] > 0.f && (!Driver || Door != GetDoor()))
+		DoorHold[Door] -= DeltaSeconds;
+		if (DoorHold[Door] <= 0.f && DoorAngles[Door] > 0.f && (!Driver || Door != GetDoor()))
 		{
 			SetDoorAngle(Door, DoorAngles[Door] < 1.f ? 0.f : FMath::FInterpTo(DoorAngles[Door], 0.f, DeltaSeconds, 2.5f));
 		}
@@ -1664,6 +1674,93 @@ void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
 	}
 }
 
+void AHasanCar::MakeOrdinary(const FLinearColor& NewColor)
+{
+	SetBodyColor(NewColor);
+	constexpr uint32 GreyWing = 0x77797c, Stripes = 0xecebe6, SpoilerLegs = 0x24252a;   // see Tools/Blender/car.py
+	const auto Repaint = [&NewColor](UProceduralMeshComponent* Part, const FAutoModel& Model, uint32 Which)
+	{
+		for (int32 Section = 0; Part && Section < Model.NumSections; ++Section)
+		{
+			if (Model.Sections[Section].Color == Which)
+			{
+				Part->SetMaterial(Section, AutoMaterials::CarPaint(Part, NewColor));
+			}
+		}
+	};
+	Repaint(BodyMesh, AutoModels::CarBody(), GreyWing);
+	Repaint(BonnetMesh, AutoModels::CarBonnet(), Stripes);
+	const FAutoModel& Hatch = AutoModels::CarHatch();
+	for (int32 Section = 0; Section < Hatch.NumSections; ++Section)
+	{
+		if (Section == Hatch.PaintSection || Hatch.Sections[Section].Color == SpoilerLegs)
+		{
+			HatchMesh->SetMeshSectionVisible(Section, false);
+		}
+	}
+}
+
+void AHasanCar::WritePlates()
+{
+	/** Letters and digits as lines on a field of 2 x 4: "x z x z" for each line */
+	struct FSign
+	{
+		TCHAR Letter;
+		const TCHAR* Lines;
+	};
+	static const FSign Signs[] = {
+		{ TEXT('0'), TEXT("0004042424202000") }, { TEXT('1'), TEXT("03141410") }, { TEXT('2'), TEXT("0424242222020200") TEXT("0020") },
+		{ TEXT('3'), TEXT("0424242020000222") }, { TEXT('4'), TEXT("040202222420") }, { TEXT('5'), TEXT("2404040202222220") TEXT("2000") },
+		{ TEXT('6'), TEXT("2404040000202022") TEXT("2202") }, { TEXT('7'), TEXT("04242410") }, { TEXT('8'), TEXT("0004042424202000") TEXT("0222") },
+		{ TEXT('9'), TEXT("2202020404242420") TEXT("2000") }, { TEXT('Z'), TEXT("042424000020") }, { TEXT('H'), TEXT("000420240222") },
+		{ TEXT('G'), TEXT("2404040000202022") TEXT("2212") }, { TEXT('L'), TEXT("04000020") }, { TEXT('U'), TEXT("040000202024") },
+		{ TEXT('A'), TEXT("0004042424200222") }, { TEXT('S'), TEXT("2404040202222220") TEXT("2000") }
+	};
+	const TCHAR* const Cantons[] = { TEXT("ZH"), TEXT("ZH"), TEXT("ZH"), TEXT("AG"), TEXT("ZG"), TEXT("LU"), TEXT("SG"), TEXT("SH") };
+	const FString Text = FString::Printf(TEXT("%s %d"), PoliceKit ? TEXT("ZH") : Cantons[FMath::RandRange(0, UE_ARRAY_COUNT(Cantons) - 1)], PoliceKit ? 117000 + FMath::RandRange(1, 99) : FMath::RandRange(10200, 989900));
+
+	for (int32 End = 0; End < 2; ++End)
+	{
+		// The name on it is a section of its own: the number goes to the same place
+		const FAutoModel& Model = AutoModels::CarBumper(End);
+		const int32 Section = Model.NumSections - 1;
+		TArray<FVector> Positions;
+		TArray<FVector> Normals;
+		AutoModels::ReadSection(Model, Section, Positions, Normals);
+		const FBox Name(Positions);
+		const FVector Middle = Name.GetCenter();
+		const double Unit = Name.GetSize().Z / 4.0;
+		const double Advance = 3.0 * Unit;
+		const FVector Out(End == 0 ? 1.0 : -1.0, 0.0, 0.0);
+		const FVector Right(0.0, End == 0 ? -1.0 : 1.0, 0.0);
+		const FVector Up(0.0, 0.0, 1.0);
+		Positions.Reset();
+		Normals.Reset();
+		TArray<int32> Triangles;
+		double Along = -0.5 * (Text.Len() * Advance - Unit);
+		for (int32 Index = 0; Index < Text.Len(); ++Index, Along += Advance)
+		{
+			for (const FSign& Sign : Signs)
+			{
+				const int32 Num = Sign.Letter == Text[Index] ? FCString::Strlen(Sign.Lines) : 0;
+				for (int32 Line = 0; Line + 3 < Num; Line += 4)
+				{
+					const auto Read = [&Sign](int32 Where) { return static_cast<double>(Sign.Lines[Where] - TEXT('0')); };
+					const FVector From = Middle + Right * (Along + Read(Line) * Unit) + Up * ((Read(Line + 1) - 2.0) * Unit);
+					const FVector To = Middle + Right * (Along + Read(Line + 2) * Unit) + Up * ((Read(Line + 3) - 2.0) * Unit);
+					const FVector Way = (To - From).GetSafeNormal() * (0.24 * Unit);
+					const FVector Across = FVector::CrossProduct(Out, Way);
+					const int32 First = Positions.Num();
+					Positions.Append({ From - Way - Across, To + Way - Across, To + Way + Across, From - Way + Across });
+					Normals.Append({ Out, Out, Out, Out });
+					Triangles.Append({ First, First + 2, First + 1, First, First + 3, First + 2 });
+				}
+			}
+		}
+		Damage->SetBumperSection(End, Section, Positions, Normals, Triangles);
+	}
+}
+
 void AHasanCar::HandbrakeOn()
 {
 	bHandbrake = true;
@@ -1719,6 +1816,11 @@ namespace
 	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
 }
 
+FVector AHasanCar::GetSeatPlace(float Side) const
+{
+	return FVector(SeatOffset.X, Side * FMath::Abs(SeatOffset.Y), VictimSeatHeight);
+}
+
 void AHasanCar::SeatDriver(ACitizen* Somebody)
 {
 	Seated = Somebody;
@@ -1751,6 +1853,10 @@ void AHasanCar::ThrowVictim()
 {
 	if (ACitizen* Somebody = Seated.Get())
 	{
+		if (AStreetPeople* People = AStreetPeople::Find(GetWorld()))
+		{
+			People->ReportCrime(ECrime::Theft, GetActorLocation(), Somebody);
+		}
 		Somebody->ThrowOut(GetActorRotation().RotateVector(FVector(-25.0, -310.0, 90.0)) + GetVelocity(), Driver);
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Swing, Somebody->GetActorLocation(), 0.8f);
 	}
@@ -2115,6 +2221,10 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		if (HotwireStep < UE_ARRAY_COUNT(Moments) && Progress >= Moments[HotwireStep])
 		{
 			++HotwireStep;
+			if (AStreetPeople* People = HotwireStep == 1 ? AStreetPeople::Find(GetWorld()) : nullptr)
+			{
+				People->ReportCrime(ECrime::Theft, GetActorLocation(), nullptr);
+			}
 			const FVector Wires = DoorMeshes[0]->GetComponentTransform().TransformPosition(UnderTheWheel);
 			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Zap, Wires, 0.8f);
 			if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
