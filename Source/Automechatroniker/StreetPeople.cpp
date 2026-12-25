@@ -439,6 +439,25 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 		}
 		People->ScreamPause = 0.8f;
 	}
+	if (Noise == EStreetNoise::Horn)
+	{
+		// Only who is in the way feels meant
+		const FVector Ahead = By ? By->GetActorForwardVector().GetSafeNormal2D() : FVector::ForwardVector;
+		for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)
+		{
+			if (!IsValid(Somebody.Get()) || Somebody->IsDead())
+			{
+				continue;
+			}
+			const FVector Way = Somebody->GetActorLocation() - Place;
+			const double Far = FVector::DotProduct(Way, Ahead);
+			if (Far > 0.0 && Far < 1400.0 && (Way - Ahead * Far).Size2D() < 190.0)
+			{
+				Somebody->HearHorn(Place, Ahead);
+			}
+		}
+		return;
+	}
 	const double Reach = Noise == EStreetNoise::Explosion ? 7000.0 : Noise == EStreetNoise::Shot ? 4200.0 : Noise == EStreetNoise::Scream ? 2200.0 : 1300.0;
 	for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)
 	{
@@ -450,6 +469,29 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 	if (By && By == People->Hasan.Get())
 	{
 		People->ReportCrime(Noise == EStreetNoise::Fight ? 1 : 2, Place, nullptr);
+	}
+}
+
+void AStreetPeople::ReportAlarm(UWorld* World, const FVector& Place)
+{
+	AStreetPeople* People = World ? Find(World) : nullptr;
+	if (!People || !People->MaySpeak())
+	{
+		return;
+	}
+	ACitizen* Nearest = nullptr;
+	double Far = 2600.0;
+	for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)
+	{
+		if (IsValid(Somebody.Get()) && Somebody->IsCalm() && (Somebody->GetActorLocation() - Place).Size() < Far)
+		{
+			Far = (Somebody->GetActorLocation() - Place).Size();
+			Nearest = Somebody.Get();
+		}
+	}
+	if (Nearest)
+	{
+		Nearest->Complain();
 	}
 }
 

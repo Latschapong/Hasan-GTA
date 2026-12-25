@@ -13,6 +13,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanMelee.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -360,7 +361,7 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 	}
 
 	// ---- Never two on his back: the second one is in his left hand. If he needs that hand, it hangs beside him ----
-	const bool bHandBusy = Body->IsLeftHandBusy() || Body->IsTumbling() || (bReloading && HasGun()) || !Hasan->GetController();
+	const bool bHandBusy = Body->IsLeftHandBusy() || Body->IsTumbling() || Hasan->Melee->NeedsBothHands() || (bReloading && HasGun()) || !Hasan->GetController();
 	float Carry = 0.f;
 	float OnBack = 0.f;
 	bool bStrap = false;

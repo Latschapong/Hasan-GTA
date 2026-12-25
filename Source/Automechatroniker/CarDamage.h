@@ -134,6 +134,9 @@ public:
 	 */
 	ECarSurface Shoot(const UProceduralMeshComponent* Mesh, int32 SectionIndex, const FVector& Point, float Power);
 
+	/** Something heavy goes through the window that is nearest to this place (car space). */
+	void SmashWindow(const FVector& Point);
+
 	/** Blown up: no windows, no lamps, no bonnet and bumpers, and the engine smokes. */
 	void Wreck();
 

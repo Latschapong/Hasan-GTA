@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py` and `cut_people.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py` and `cut_horn.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -25,3 +25,6 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `ScreamMale*.wav` | [Male Screams (1)](https://freesound.org/people/marc3122/sounds/556976/) | marc3122, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `PainMale*.wav` | [male_hurt7.ogg](https://freesound.org/people/micahlg/sounds/413183/) | micahlg, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `ScreamFemale*.wav` | [woman screaming of fear .wav](https://freesound.org/people/The_Sound_Side/sounds/319258/) | The_Sound_Side, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Horn.wav` | [Car Horn Honk.wav](https://freesound.org/people/DeVern/sounds/349922/) | DeVern, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `EngineCough*.wav` | [Car Engine, False Start 4x](https://freesound.org/people/Kinoton/sounds/478593/) | Kinoton, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Zap*.wav` | [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) | michael_grinnell, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
