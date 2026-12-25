@@ -38,16 +38,18 @@ struct FFurniture
 	double Reach;
 	const TCHAR* Hint;
 	void (AHasanHome::*Use)();
+
+	static const FFurniture Pieces[4];
 };
+
+const FFurniture FFurniture::Pieces[4] = {
+	{ FVector2D(-650.0, 655.0), 95.0, TEXT("sit down"), &AHasanHome::SitDown },
+	{ FVector2D(-795.0, 735.0), 75.0, TEXT("look into the fridge"), &AHasanHome::OpenFridge },
+	{ FVector2D(-800.0, 545.0), 85.0, TEXT("take a shower"), &AHasanHome::Shower },
+	{ FVector2D(-465.0, 690.0), 80.0, TEXT("change clothes"), &AHasanHome::ChangeClothes } };
 
 namespace
 {
-	const FFurniture HomePieces[] = {
-		{ FVector2D(-650.0, 655.0), 95.0, TEXT("sit down"), &AHasanHome::SitDown },
-		{ FVector2D(-795.0, 735.0), 75.0, TEXT("look into the fridge"), &AHasanHome::OpenFridge },
-		{ FVector2D(-800.0, 545.0), 85.0, TEXT("take a shower"), &AHasanHome::Shower },
-		{ FVector2D(-465.0, 690.0), 80.0, TEXT("change clothes"), &AHasanHome::ChangeClothes } };
-
 	/** The seats of the sofa: where the feet are below the hips, and the height of the cushions */
 	const FVector HomeSeatHasan(-592.0, 733.0, 0.0);
 	const FVector HomeSeatKevin(-712.0, 733.0, 0.0);
@@ -269,7 +271,7 @@ const FFurniture* AHasanHome::FindPiece(const AHasanCharacter& Hasan) const
 	const FVector Here = Garage->ToLocal(Hasan.GetActorLocation());
 	const FFurniture* Best = nullptr;
 	double Nearest = 1.0;
-	for (const FFurniture& Piece : HomePieces)
+	for (const FFurniture& Piece : FFurniture::Pieces)
 	{
 		const double Far = FVector2D::Distance(FVector2D(Here), Piece.Spot) / Piece.Reach;
 		if (Far < Nearest && Here.Z > 0.0 && Here.Z < 200.0)
@@ -658,7 +660,7 @@ void AHasanHome::Tick(float DeltaSeconds)
 	{
 		// The can stands in his hand, the slice lies on it. At his mouth both of them tip over
 		const FVector Palm = Hasan->Body->GetRightPalm();
-		const double Up = FMath::Clamp((Palm.Z - Hasan->GetActorLocation().Z - 34.0) / 28.0, 0.0, 1.0);
-		Food->SetWorldLocationAndRotation(Palm + FVector(0.0, 0.0, 3.0), FRotator(48.0 * Up, Hasan->GetActorRotation().Yaw, 0.0));
+		const double Up = FPersonActing::GetMouthPart(Hasan->Body->Acting->GetActTime());
+		Food->SetWorldLocationAndRotation(Palm + FVector(0.0, 0.0, 3.0), FRotator(48.0 * Up, Hasan->GetActorRotation().Yaw + 41.0 * Up, 0.0));
 	}
 }

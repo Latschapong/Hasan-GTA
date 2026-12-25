@@ -32,6 +32,8 @@ public:
 	float GetVest() const { return Vest / 100.f; }
 	/** As it was when the game was saved, 0..100 */
 	void Restore(float NewHealth, float NewVest);
+	/** Something to eat. 100 = everything */
+	void Feed(float Amount) { Health = IsDown() ? Health : FMath::Min(100.f, Health + Amount); }
 	/** Like new. */
 	void Heal();
 
@@ -44,7 +46,11 @@ public:
 	float GetPain() const { return Pain; }
 
 	/** Sprinting costs stamina all the time, a jump or a roll at once (100 = everything). */
-	void SetRunning(bool bNewRunning) { bRunning = bNewRunning; }
+	void SetRunning(bool bNewRunning, float NewEffort = 1.f)
+	{
+		bRunning = bNewRunning;
+		Effort = NewEffort;
+	}
 	void UseStamina(float Amount);
 	/** Out of breath: he only jogs until some of it is back. */
 	bool IsExhausted() const { return bExhausted; }
@@ -61,5 +67,6 @@ private:
 	float Stamina = 100.f;
 	float SinceEffort = 100.f;
 	bool bRunning = false;
+	float Effort = 1.f;
 	bool bExhausted = false;
 };

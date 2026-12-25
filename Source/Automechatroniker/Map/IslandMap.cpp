@@ -16,6 +16,7 @@
 #include "ImpoundYard.h"
 #include "IslandMaterials.h"
 #include "HasanWeapons.h"
+#include "KebabStand.h"
 #include "Laedeli.h"
 #include "Police.h"
 #include "StreetLife.h"
@@ -766,6 +767,15 @@ void AIslandMap::PutPlots()
 		Find(1845.23, 2659.63, -0.559, 0.829) })  // Zuerichstrasse, Knonau
 	{
 		AVilla::Put(GetWorld(), House.TransformPosition(FVector(60.0, 0.0, 0.0)), static_cast<float>(House.Rotator().Yaw));
+	}
+
+	// Kebab stands. The lane goes around behind the hut, so that one stands nearer to the road than the middle of its plot
+	for (const FTransform& Stand : {
+		Find(1455.47, 5448.5, -0.98, -0.2),       // Engstringerstrasse, Schlieren
+		Find(2445.48, 4800.16, -0.41, -0.91),     // Rautistrasse, Altstetten
+		Find(5868.47, 4744.37, 0.82, 0.58) })     // Zeughausstrasse, Winterthur
+	{
+		AKebabStand::Put(GetWorld(), Stand.TransformPosition(FVector(80.0, 0.0, 0.0)), static_cast<float>(Stand.Rotator().Yaw));
 	}
 }
 

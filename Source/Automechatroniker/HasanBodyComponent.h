@@ -227,7 +227,8 @@ public:
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
 	/** What he wears, and what the barber has left. BeardLength: how far it stands off (cm) */
-	void Dress(const FHasanLook& NewLook, float BeardLength);
+	/** Belly: 0 = as he was modelled, 1 = the largest one */
+	void Dress(const FHasanLook& NewLook, float BeardLength, float Belly);
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
@@ -316,6 +317,7 @@ private:
 	float Reading = 0.f;
 	FTransform ReadPlace;
 	float ClimbAlpha = 0.f;
+	float SnackAlpha = 0.f;
 	bool bSneaking = false;
 	float SneakAlpha = 0.f;
 	float Padding = 0.f;
@@ -341,6 +343,7 @@ private:
 	FHasanLook Wears;
 	/** The head as it has been modelled: the hair can be cut, and the beard grows */
 	TArray<FVector> HeadPositions;
+	TArray<FVector> FlatNormals;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> Hat;

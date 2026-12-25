@@ -862,7 +862,8 @@ void UHasanMeleeComponent::Interrupt()
 		Hostage = nullptr;
 		Held->Release(FVector::ZeroVector);
 	}
-	if (bGuard || bStriking || bTakedown || bThrowing || Hasan->Body->Acting->GetAct() != EPersonAct::None)
+	const EPersonAct Does = Hasan->Body->Acting->GetAct();
+	if (bGuard || bStriking || bTakedown || bThrowing || (Does != EPersonAct::None && Does != EPersonAct::Eat))
 	{
 		Hasan->Body->Acting->SetAct(EPersonAct::None);
 		Hasan->Body->Acting->StopMove();

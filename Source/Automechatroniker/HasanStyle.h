@@ -38,6 +38,8 @@ public:
 	void Wear(EWear Kind, int32 Index);
 	bool IsOwned(EWear Kind, int32 Index) const { return (Owned[static_cast<int32>(Kind)] >> Index & 1) != 0; }
 	void Give(EWear Kind, int32 Index) { Owned[static_cast<int32>(Kind)] |= 1 << Index; }
+	/** Something else about him has changed: his belly */
+	void Refresh() { Show(); }
 	/** Days since somebody has last touched his beard */
 	float GetBeardDays() const { return BeardDays; }
 

@@ -61,6 +61,9 @@ enum class EGunSound : uint8
 	/** A rubber duck under a shoe, and somebody who is asleep */
 	Squeak,
 	Snore,
+	/** A mouth full of kebab, and meat close to the fire */
+	Bite,
+	Sizzle,
 	Num
 };
 

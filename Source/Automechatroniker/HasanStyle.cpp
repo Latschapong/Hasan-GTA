@@ -5,6 +5,7 @@
 #include "AutoSave.h"
 #include "GameClock.h"
 #include "GunSounds.h"
+#include "HasanBelly.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
@@ -243,7 +244,7 @@ void UHasanStyleComponent::Show()
 	const int32 Beard = Look.Get(EWear::Beard);
 	if (Hasan)
 	{
-		Hasan->Body->Dress(Look, Beard == BeardWild ? 2.6f : Beard == BeardFull ? 0.8f : 0.f);
+		Hasan->Body->Dress(Look, Beard == BeardWild ? 2.6f : Beard == BeardFull ? 0.8f : 0.f, Hasan->Belly->GetBelly());
 	}
 }
 

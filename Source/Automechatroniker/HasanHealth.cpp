@@ -81,7 +81,7 @@ void UHasanHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	SinceEffort += DeltaTime;
 	if (bRunning)
 	{
-		UseStamina(100.f / SprintSeconds * DeltaTime);
+		UseStamina(100.f / SprintSeconds * Effort * DeltaTime);
 	}
 	else if (SinceEffort > RestBeforeRecovery)
 	{

@@ -5,6 +5,7 @@
 #include "AutoGameMode.h"
 #include "Automechatroniker.h"
 #include "HasanBalance.h"
+#include "HasanBelly.h"
 #include "HasanBodyComponent.h"
 #include "Explosive.h"
 #include "HasanCar.h"
@@ -151,6 +152,7 @@ AHasanCharacter::AHasanCharacter()
 	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
 	Bag = CreateDefaultSubobject<ULootBagComponent>(TEXT("Bag"));
 	Bag->SetupAttachment(Body);
+	Belly = CreateDefaultSubobject<UHasanBellyComponent>(TEXT("Belly"));
 	Haul = CreateDefaultSubobject<UHaulComponent>(TEXT("Haul"));
 	Haul->SetupAttachment(Body);
 	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
@@ -622,7 +624,7 @@ float AHasanCharacter::FindWalkSpeed() const
 	{
 		return bSprinting ? HaulRunSpeed : HaulSpeed;
 	}
-	return !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
+	return !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed * Belly->GetPace();
 }
 
 void AHasanCharacter::StartJump()
@@ -1082,7 +1084,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
-	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f);
+	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f, Belly->GetEffort());
 	if (!Health->IsDown() && !bArrested)
 	{
 		return;
@@ -1449,6 +1451,7 @@ void AHasanCharacter::StartAiming()
 		Phone->GoBack();
 		return;
 	}
+	Belly->Drop();
 	Weapons->SetAiming(true);
 	Melee->SetGuard(true);
 }
@@ -1475,6 +1478,7 @@ void AHasanCharacter::StartFiring()
 	{
 		return;
 	}
+	Belly->Drop();
 	if (Melee->IsInCharge())
 	{
 		Melee->Press();
@@ -1549,7 +1553,7 @@ void AHasanCharacter::WorkOn(const FVector& Thing)
 
 bool AHasanCharacter::AreHandsBusy() const
 {
-	return WorkTime > 0.f || Phone->IsOpen() || bFrozen || Haul->IsCarrying();
+	return WorkTime > 0.f || Phone->IsOpen() || bFrozen || Haul->IsCarrying() || Belly->IsEating();
 }
 
 void AHasanCharacter::UpdateSurrender()
@@ -1564,6 +1568,18 @@ void AHasanCharacter::UpdateSurrender()
 	{
 		Weapons->PutAwayFor(0.4f);
 		Body->Acting->SetAct(EPersonAct::Haul);
+	}
+	if (Belly->IsChewing())
+	{
+		if (!Body->IsSitting())
+		{
+			Weapons->PutAwayFor(0.4f);
+		}
+		Body->Acting->SetAct(EPersonAct::Eat);
+	}
+	else if (Body->IsSitting() && Body->Acting->GetAct() == EPersonAct::Eat)
+	{
+		Body->Acting->SetAct(EPersonAct::None);
 	}
 	if (Phone->IsOpen())
 	{

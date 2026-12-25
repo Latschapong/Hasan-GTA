@@ -336,6 +336,21 @@ void FPersonActing::SetAct(EPersonAct NewAct)
 	}
 }
 
+float FPersonActing::GetMouthPart(float NewActTime)
+{
+	const float Turnaround = FMath::Fmod(NewActTime, 2.3f) / 2.3f;
+	return SmoothRamp(Turnaround / 0.24f) * (1.f - SmoothRamp((Turnaround - 0.42f) / 0.24f));
+}
+
+void FPersonActing::EatInSeat(FHasanPose& Pose, float Amount) const
+{
+	const FHasanPose Eats = MakeAct(EPersonAct::Eat, ActTime, 0.f, 0.f);
+	for (const EHasanBone Bone : { EHasanBone::Head, EHasanBone::UpperArmR, EHasanBone::ForearmR })
+	{
+		Pose[Bone] = FQuat::Slerp(Pose[Bone], Eats.Rotation[static_cast<int32>(Bone)], Amount);
+	}
+}
+
 void FPersonActing::Start(EPersonMove NewMove, float Length, bool bNewMirrored)
 {
 	Move = NewMove;
@@ -686,13 +701,12 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 	case EPersonAct::Eat:
 	{
 		// Up, a bite, down, and then he chews
-		const float Turnaround = FMath::Fmod(Time, 2.3f) / 2.3f;
-		const float Up = SmoothRamp(Turnaround / 0.24f) * (1.f - SmoothRamp((Turnaround - 0.42f) / 0.24f));
+		const float Up = GetMouthPart(Time);
 		const float Chews = (1.f - Up) * FMath::Sin(Time * 9.f);
 		Pose[EHasanBone::Chest] = Lean(4.f + 4.f * Up);
 		Pose[EHasanBone::Head] = Lean(3.f + 9.f * Up + 1.1f * Chews) * Turn(-5.f * Up);
-		Pose[EHasanBone::UpperArmR] = Turn(-24.f) * Spread(6.f + 24.f * Up, 1.f) * Swing(FMath::Lerp(20.f, 75.f, Up));
-		Pose[EHasanBone::ForearmR] = Turn(-20.f) * Swing(FMath::Lerp(82.f, 118.f, Up));
+		Pose[EHasanBone::UpperArmR] = Turn(FMath::Lerp(-24.f, -15.f, Up)) * Spread(6.f + 9.f * Up, 1.f) * Swing(FMath::Lerp(20.f, 48.f, Up));
+		Pose[EHasanBone::ForearmR] = Turn(-20.f - 11.f * Up) * Swing(FMath::Lerp(82.f, 112.f, Up));
 		break;
 	}
 	default:
