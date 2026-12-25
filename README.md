@@ -27,6 +27,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Jump. In front of a wall, a fence or a car: over it or up on it (up to 2.3 m) | Space | X / Square |
 | Roll where the stick points (while aiming) | Space | X / Square |
 | Crouch and hide, up again | C | Left stick pressed |
+| Lean against a wall, a car or something else that hides him; again: away from it | Q | RB / R1 |
 | Get into car | F | Y / Triangle |
 | Camera distance | V | View / Share |
 
@@ -50,6 +51,8 @@ Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbang
 Crouching he aims better, is a smaller target, and nobody notices him from behind or from far away.
 Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
 one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
+
+Behind something: the stick moves him along it, aiming makes him look out over it or around the corner, and shooting without aiming is blind, only the hands come out. Pull the stick away from it, or press the button again, to leave. Jump climbs over a low one.
 
 ### Fists, tools and people
 

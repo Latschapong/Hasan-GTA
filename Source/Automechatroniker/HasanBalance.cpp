@@ -28,7 +28,7 @@ namespace
 	/** The longest step he can save himself with, and how far his weight may be beside his feet (cm) */
 	constexpr double LongestStep = 60.0;
 	constexpr double WeightTooFar = 64.0;
-	constexpr int32 MostSteps = 8;
+	constexpr int32 MostSteps = 10;
 	/** His weight is this high above the ground (cm) */
 	constexpr double WeightHeight = 95.0;
 	/** The arm reaches this far (cm) */
@@ -226,7 +226,7 @@ void UHasanBalanceComponent::Reel(float DeltaSeconds)
 		Speed += (Weight - Support) * (Tipping * Tipping * Step);
 		// The player leans against it, and a hand on the wall is worth a leg
 		Speed += Stick * (150.0 * Step);
-		Speed *= FMath::Exp(-(0.35 + 5.0 * HoldPart) * Step);
+		Speed *= FMath::Exp(-(0.8 + 5.0 * HoldPart) * Step);
 		Weight += Speed * Step;
 		if ((Weight - Support).Size() > WeightTooFar * (1.0 + 0.5 * HoldPart))
 		{
@@ -436,6 +436,7 @@ void UHasanBalanceComponent::Update(float DeltaSeconds)
 	if (bReeling)
 	{
 		Reel(DeltaSeconds);
+		Stick = FVector::ZeroVector; // comes anew with every picture
 	}
 	if (bFallen)
 	{

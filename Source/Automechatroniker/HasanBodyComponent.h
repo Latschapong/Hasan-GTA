@@ -42,6 +42,8 @@ struct FHasanPose
 	static FHasanPose Walk(float StepPhase, float RunAlpha, float CycleLength, float Sneak = 0.f);
 	/** Low on his knees, back round: standing still while he hides */
 	static FHasanPose Sneaking(float Time);
+	/** His back against a wall: standing, or down behind a low one. bArmed: a pistol ready beside his head */
+	static FHasanPose Cover(float Time, float Low, bool bArmed);
 	/** Knees bent and arms back, about to jump. */
 	static FHasanPose BeforeJump();
 	/** Rising: 1 = just left the floor, 0 = highest point, -1 = about to land. RunAlpha: 0 = from standing, 1 = a leap, left leg first. */
@@ -220,6 +222,10 @@ public:
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
 	void SetBalance(const FBalancePose& NewBalance) { Balance = NewBalance; }
+	/** 0..1: leans with his back against a wall. Low: 1 = sits down behind it */
+	void SetCover(float Amount, float Low) { CoverAlpha = Amount; CoverLow = Low; }
+	/** 0..1: he does not look, only the gun is held over a wall or around a corner, at this place in the world. */
+	void SetBlindGun(float Amount, const FVector& Place) { BlindAlpha = Amount; BlindPlace = Amount > 0.f && !Place.IsNearlyZero() ? Place : BlindPlace; }
 	/** Nothing holds him up any more: from his last pose on he falls like a real body, with this speed. */
 	void Collapse(const FVector& Velocity);
 	/** Gets up from the way he lies there; it takes this many seconds. The character has to stand in the right place already. */
@@ -320,6 +326,10 @@ private:
 	TUniquePtr<class FPersonRagdoll> Ragdoll;
 	bool bLimp = false;
 	FBalancePose Balance;
+	float CoverAlpha = 0.f;
+	float CoverLow = 0.f;
+	float BlindAlpha = 0.f;
+	FVector BlindPlace = FVector::ZeroVector;
 	/** The bones in the last picture, and where he lay when he began to get up */
 	FQuat LastRotation[FHasanPose::NumBones];
 	FVector LastPosition[FHasanPose::NumBones];

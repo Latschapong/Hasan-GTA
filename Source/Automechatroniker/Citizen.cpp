@@ -8,6 +8,7 @@
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanCover.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
@@ -1400,7 +1401,7 @@ void ACitizen::FireGun(const FVector& Target)
 		const FVector ToHim = Hasan->GetActorLocation() - Muzzle;
 		const double Along = FVector::DotProduct(ToHim, Shot);
 		const FVector Miss = Muzzle + Shot * Along - Hasan->GetActorLocation();
-		if (Along > 0.0 && Along < (End - Muzzle).Size() + 40.0 && Miss.Size2D() < 26.0 && Miss.Z > -85.0 && Miss.Z < 85.0 - 45.0 * Hasan->Body->GetSneak())
+		if (Along > 0.0 && Along < (End - Muzzle).Size() + 40.0 && Miss.Size2D() < 26.0 && Miss.Z > -85.0 && Miss.Z < 85.0 - 45.0 * Hasan->Body->GetSneak() - Hasan->Cover->GetDucked())
 		{
 			End = Muzzle + Shot * (Along - 14.0);
 			Blow.Point = End;

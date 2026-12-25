@@ -405,9 +405,9 @@ void AHelicopter::UpdateLight(float DeltaSeconds)
 	Glare->SetVisibility(Shine > 0.01f);
 	if (Shine > 0.01f && GlareMaterial)
 	{
-		const double Size = (35.0 + 0.035 * ToCamera.Size()) * (0.4 + 0.6 * Shine);
+		const double Size = (26.0 + 0.02 * ToCamera.Size()) * (0.4 + 0.6 * Shine);
 		Glare->SetWorldTransform(FTransform(ToCamera.Rotation().Quaternion(), Eye + ToCamera.GetSafeNormal() * 45.0, FVector(1.0, Size, Size)));
-		GlareMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(9.f, 8.4f, 7.f, 0.85f * Shine));
+		GlareMaterial->SetVectorParameterValue(TEXT("Color"), FLinearColor(2.1f, 1.95f, 1.65f, 0.7f * Shine));
 	}
 }
 

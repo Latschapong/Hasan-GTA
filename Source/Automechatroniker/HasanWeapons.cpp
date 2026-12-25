@@ -14,6 +14,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanCover.h"
 #include "HasanMelee.h"
 #include "Map/Cow.h"
 #include "StreetFire.h"
@@ -103,6 +104,8 @@ namespace
 	constexpr float DrawTime = 0.26f;
 	constexpr float RaiseTime = 0.16f;
 	constexpr float KeepRaisedTime = 0.9f;
+	/** Shooting without looking: at least this far away (cm) */
+	constexpr double BlindDistance = 900.0;
 	/** Shotgun: when he pumps after a shot, and how long that takes (s) */
 	constexpr float PumpStart = 0.26f;
 	constexpr float PumpTime = 0.4f;
@@ -674,7 +677,11 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		// The distance glides: from a near car to the far street his arms would jump
 		AimDistance = FMath::Exp(FMath::FInterpTo(static_cast<float>(FMath::Loge(AimDistance)), static_cast<float>(FMath::Loge(FMath::Max(150.0, Aim.Distance))), DeltaTime, 14.f));
 		// In the car he turns his chest, not the car
-		Off = Ride.IsValid() ? 0.0 : FMath::Abs(FRotator::NormalizeAxis(Way.Rotation().Yaw - Hasan->GetActorRotation().Yaw));
+		if (Hasan->Cover->IsBlind())
+		{
+			AimDistance = FMath::Max(AimDistance, BlindDistance); // not at the wall in front of him
+		}
+		Off = Ride.IsValid() || Hasan->Cover->IsBlind() ? 0.0 : FMath::Abs(FRotator::NormalizeAxis(Way.Rotation().Yaw - Hasan->GetActorRotation().Yaw));
 		Body->SetGunAim(Raised, Eye + Way * AimDistance);
 	}
 	else
@@ -974,7 +981,8 @@ void UHasanWeaponsComponent::Fire()
 	FVector Eye;
 	FVector Way;
 	const FBulletHit Aim = FindAim(Eye, Way);
-	const FVector Target = Eye + Way * Aim.Distance;
+	const bool bBlind = Hasan->Cover->IsBlind();
+	const FVector Target = Eye + Way * (bBlind ? FMath::Max(static_cast<double>(Aim.Distance), BlindDistance) : static_cast<double>(Aim.Distance));
 	const FTransform& Place = GunMesh->GetComponentTransform();
 	const FVector Muzzle = Place.TransformPosition(Gun.Muzzle);
 	const FVector Barrel = Place.TransformVectorNoScale(FVector(1.0, 0.0, 0.0));
@@ -987,7 +995,7 @@ void UHasanWeaponsComponent::Fire()
 	}
 
 	OpenWindow(ToTarget);
-	const double Opening = FMath::DegreesToRadians(GetSpread() + (Ride.IsValid() ? 0.7f : 0.f));
+	const double Opening = FMath::DegreesToRadians(GetSpread() + (Ride.IsValid() ? 0.7f : 0.f) + (bBlind ? 4.5f : 0.f));
 	const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToTarget).GetSafeNormal();
 	const FVector Above = FVector::CrossProduct(ToTarget, Right);
 	if (Gun.Kind == EGunKind::Rocket)
