@@ -181,19 +181,19 @@ void AShopHouse::SayOne(TArrayView<const TCHAR* const> Lines)
 	}
 }
 
-bool AShopHouse::IsAimedAt(const AHasanCharacter& Hasan) const
+bool AShopHouse::IsAimedAt(const AHasanCharacter& Hasan, const AMate* Somebody) const
 {
-	if (!HasClerk() || !Hasan.GetController() || !Hasan.Weapons->HasFirearm() || !(Hasan.Weapons->IsAiming() || Hasan.Weapons->GetRaised() > 0.6f))
+	if (!Somebody || !Somebody->IsUpright() || !Hasan.GetController() || !Hasan.Weapons->HasFirearm() || !(Hasan.Weapons->IsAiming() || Hasan.Weapons->GetRaised() > 0.6f))
 	{
 		return false;
 	}
-	if ((Clerk->GetActorLocation() - Hasan.GetActorLocation()).Size() > 1100.0 || ToLocal(Hasan.GetActorLocation()).X > Front + 120.0)
+	if ((Somebody->GetActorLocation() - Hasan.GetActorLocation()).Size() > 1100.0 || ToLocal(Hasan.GetActorLocation()).X > Front + 120.0)
 	{
 		return false;
 	}
 	// How far the line through the middle of the picture passes them
 	const FVector Way = Hasan.GetControlRotation().Vector();
-	const FVector ToClerk = Clerk->GetActorLocation() + FVector(0.0, 0.0, 15.0) - Hasan.FollowCamera->GetComponentLocation();
+	const FVector ToClerk = Somebody->GetActorLocation() + FVector(0.0, 0.0, 15.0) - Hasan.FollowCamera->GetComponentLocation();
 	const FVector Miss = ToClerk - Way * FVector::DotProduct(ToClerk, Way);
 	return FVector::DotProduct(ToClerk, Way) > 0.0 && Miss.Size2D() < 55.0 && FMath::Abs(Miss.Z) < 95.0;
 }

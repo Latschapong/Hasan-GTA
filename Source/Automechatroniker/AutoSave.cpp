@@ -145,6 +145,8 @@ bool AutoSaves::Save(UWorld* World, bool bAuto)
 	Game->Vest = 100.f * Hasan->Health->GetVest();
 	Game->Cash = Hasan->Wallet->GetCash();
 	Game->Account = Hasan->Wallet->GetAccount();
+	Game->Numbers.Add(TEXT("Loan"), Hasan->Wallet->GetLoan());
+	Game->Numbers.Add(TEXT("Loan.Rate"), Hasan->Wallet->GetLoanRate());
 	Game->Unpaid = Hasan->Wallet->GetUnpaid();
 	for (int32 Slot = 0; Slot < UHasanWeaponsComponent::NumSlots; ++Slot)
 	{
@@ -250,6 +252,7 @@ bool AutoSaves::Load(UWorld* World)
 	}
 	Hasan->Health->Restore(Game->Health, Game->Vest);
 	Hasan->Wallet->Restore(Game->Cash, Game->Account, Game->Unpaid);
+	Hasan->Wallet->RestoreLoan(FMath::RoundToInt32(Game->Numbers.FindRef(TEXT("Loan"))), FMath::RoundToInt32(Game->Numbers.FindRef(TEXT("Loan.Rate"))));
 	Hasan->Weapons->Restore(Game->InTrunk, Game->Ammo);
 	for (const TPair<FString, FSavePart>& Part : SaveParts())
 	{

@@ -53,7 +53,8 @@ protected:
 	bool HasClerk() const;
 	void SayOne(TArrayView<const TCHAR* const> Lines);
 	/** Is his gun on the shopkeeper right now? */
-	bool IsAimedAt(const AHasanCharacter& Hasan) const;
+	bool IsAimedAt(const AHasanCharacter& Hasan) const { return IsAimedAt(Hasan, Clerk.Get()); }
+	bool IsAimedAt(const AHasanCharacter& Hasan, const AMate* Somebody) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> Place;

@@ -86,6 +86,15 @@ public:
 	/** Part: 0..1 of the notes in his pocket are gone */
 	void LoseCash(float Part);
 
+	/** What he still owes the bank for a small loan */
+	int32 GetLoan() const { return Loan; }
+	/** Francs in cash now, Back later: a tenth of it every day, from wherever he has it. False: he has one already */
+	bool Borrow(int32 Francs, int32 Back);
+	/** All of it at once. False: not enough */
+	bool PayBackLoan();
+	void RestoreLoan(int32 NewLoan, int32 NewRate) { Loan = FMath::Max(0, NewLoan); LoanRate = FMath::Max(0, NewRate); }
+	int32 GetLoanRate() const { return LoanRate; }
+
 	/** The open fines, or as much of them as he has: first from the account, then the notes */
 	void PayFines();
 
@@ -124,6 +133,12 @@ private:
 	int32 Account = 1240;
 	int32 Unpaid = 0;
 	int32 MarkedCash = 0;
+	int32 Loan = 0;
+	int32 LoanRate = 0;
+	/** Hours since the last rate */
+	double LoanHours = 0.0;
+	double LastHour = -1.0;
+	void UpdateLoan();
 	/** Seconds until the police know about a marked note, and where that was */
 	float HintTime = -1.f;
 	FVector HintPlace = FVector::ZeroVector;

@@ -2,6 +2,7 @@
 
 #include "HasanWallet.h"
 #include "Automechatroniker.h"
+#include "GameClock.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
 #include "HasanWeapons.h"
@@ -15,6 +16,7 @@ namespace
 	constexpr float MoneyShowTime = 6.f;
 	/** So much cash paid in within a day or so, and the bank writes a letter (CHF) */
 	constexpr float CuriousSum = 3000.f;
+	constexpr int32 BankReminder = 60;
 	constexpr float CuriousForget = 2.f;
 	constexpr int32 MostLetters = 6;
 	constexpr int32 MostReminders = 3;
@@ -160,6 +162,57 @@ bool UHasanWalletComponent::Withdraw(int32 Francs)
 	Cash += Francs;
 	Show(0);
 	return true;
+}
+
+bool UHasanWalletComponent::Borrow(int32 Francs, int32 Back)
+{
+	if (Loan > 0)
+	{
+		return false;
+	}
+	Loan = Back;
+	LoanRate = FMath::CeilToInt32(0.1f * Back);
+	LoanHours = 0.0;
+	AddCash(Francs);
+	return true;
+}
+
+bool UHasanWalletComponent::PayBackLoan()
+{
+	if (Loan <= 0 || !Pay(Loan, /*bAtTill*/ false))
+	{
+		return false;
+	}
+	Loan = 0;
+	return true;
+}
+
+void UHasanWalletComponent::UpdateLoan()
+{
+	const double Hour = GameClock::GetHour(GetWorld());
+	const double Before = LastHour;
+	LastHour = Hour;
+	if (Loan <= 0 || Hour < 0.0 || Before < 0.0)
+	{
+		return;
+	}
+	const double Gone = FMath::Fmod(Hour - Before + 24.0, 24.0);
+	// Somebody has put the clock back a bit: that is no whole day
+	LoanHours += Gone < 23.0 ? Gone : 0.0;
+	if (LoanHours < 24.0)
+	{
+		return;
+	}
+	LoanHours -= 24.0;
+	const AHasanCharacter* Hasan = Cast<AHasanCharacter>(GetOwner());
+	const int32 Rate = FMath::Min(Loan, LoanRate);
+	const bool bPaid = Pay(Rate, /*bAtTill*/ false);
+	Loan += bPaid ? -Rate : BankReminder;
+	if (Hasan)
+	{
+		Hasan->Weapons->Say(*(bPaid ? FString::Printf(TEXT("The bank has taken its rate: %s, %s to go"), *ToText(Rate), *ToText(Loan))
+			: FString::Printf(TEXT("No money for the bank. Reminder fee: %s"), *ToText(BankReminder))));
+	}
 }
 
 void UHasanWalletComponent::LoseCash(float Part)
@@ -351,6 +404,7 @@ void UHasanWalletComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	UpdateLoan();
 	ShowTime = FMath::Max(0.f, ShowTime - DeltaTime);
 	Change = ShowTime > 0.f ? Change : 0;
 	PostPause = FMath::Max(0.f, PostPause - DeltaTime);

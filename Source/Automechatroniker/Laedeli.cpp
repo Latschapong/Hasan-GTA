@@ -369,6 +369,7 @@ void ALaedeli::UpdateRobbery(AHasanCharacter& Hasan, float DeltaSeconds)
 		if ((bAimed && bInside) || (bHurt && bInside) || (bShot && bInside))
 		{
 			SetRobbery(ERobbery::HandsUp);
+			SinceAimed = 0.f;
 			Clerk->Play(EPersonAct::HandsUp);
 			SayOne(ClerkHandsLines);
 			FearNow = bShot ? 0.4f : 0.f;

@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "Explosive.h"
+#include "Bank.h"
 #include "AutoHud.h"
 #include "AutoModel.h"
 #include "CrashEffects.h"
@@ -335,6 +336,10 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->TakeBlast(Away, Push);
 	}
 	for (TActorIterator<ALaedeli> It(World); It; ++It)
+	{
+		It->TakeBlast(Location, Power);
+	}
+	for (TActorIterator<ABank> It(World); It; ++It)
 	{
 		It->TakeBlast(Location, Power);
 	}
