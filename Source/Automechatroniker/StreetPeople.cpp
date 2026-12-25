@@ -257,16 +257,27 @@ void AStreetPeople::SpawnSomebody()
 			Kind = (Kind + 3) % PersonModels::Num;
 		}
 		LastKind = Kind;
+		if (Way.bWild)
+		{
+			// Every third one is after chamois. Nobody goes up there in a suit
+			Kind = FMath::FRand() < 0.35f ? PersonModels::Hunter : Kind == PersonModels::Office || Kind == PersonModels::Manager ? PersonModels::Senior : Kind;
+			LastKind = Kind;
+		}
+		const bool bHunter = Kind == PersonModels::Hunter;
 		int32 Dice = FMath::RandRange(0, 99);
-		int32 Temper = 0;
-		while (Temper < 3 && Dice >= Tempers[Kind][Temper])
+		int32 Temper = bHunter ? static_cast<int32>(ETemper::Brave) : 0;
+		while (!bHunter && Temper < 3 && Dice >= Tempers[Kind][Temper])
 		{
 			Dice -= Tempers[Kind][Temper];
 			++Temper;
 		}
 		// The army rifle at home in the cupboard, or a pistol for the dog walk
 		int32 GunSlot = 0;
-		if (FMath::FRand() < 0.07f && Temper != 0)
+		if (bHunter)
+		{
+			GunSlot = 3; // the shotgun, slung on his back
+		}
+		else if (FMath::FRand() < 0.07f && Temper != 0)
 		{
 			GunSlot = Kind == PersonModels::Worker || Kind == PersonModels::Heavy || FMath::FRand() < 0.3f ? 4 : 1;
 		}

@@ -71,6 +71,8 @@ public:
 	void AimGun(float Raised, const FVector& Target);
 	/** Where the gun in the right hand is, in the world */
 	FTransform GetRightHand() const;
+	/** A long gun slung on the back, muzzle up, in the world. Middle: of the gun, in its own space. HalfThick: from there to its side */
+	FTransform GetSlungGun(const FVector& Middle, double HalfThick) const;
 
 	// ---- Falling ----
 	/** Lets go of everything. Velocity in cm/s. */
@@ -115,6 +117,8 @@ private:
 
 	const FPersonModel* Person = nullptr;
 	int32 LookIndex = 0;
+	/** Where the back is, behind the chest (cm, as drawn) */
+	double BackX = -14.0;
 	float Size = 1.f;
 	bool bBuilt = false;
 

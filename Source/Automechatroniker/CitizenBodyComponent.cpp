@@ -69,6 +69,15 @@ void UCitizenBodyComponent::BuildMesh()
 	const FAutoModel& Model = *Person->Model;
 	AutoModels::ReadSection(Model, 0, RestPositions, RestNormals);
 	BloodColors.Init(FColor::White, RestPositions.Num());
+	const double ChestZ = Person->Joints[static_cast<int32>(EHasanBone::Chest)].Z;
+	BackX = 0.0;
+	for (const FVector& Point : RestPositions)
+	{
+		if (FMath::Abs(Point.Y) < 9.0 && Point.Z > ChestZ - 8.0 && Point.Z < ChestZ + 20.0)
+		{
+			BackX = FMath::Min(BackX, Point.X);
+		}
+	}
 	AutoModels::Build(this, Model);
 	if (UMaterialInterface* Material = AutoMaterials::Person(this, Person->Looks[LookIndex]))
 	{
@@ -305,6 +314,17 @@ FTransform UCitizenBodyComponent::GetRightHand() const
 	const FVector Place = BonePosition[6] + BoneRotation[6].RotateVector(ForeRest) * Size + Hand.RotateVector(FVector(9.0, -2.5, 0.0)) * Size;
 	const FTransform& World = GetComponentTransform();
 	return FTransform(World.GetRotation() * Hand, World.TransformPosition(Place));
+}
+
+FTransform UCitizenBodyComponent::GetSlungGun(const FVector& Middle, double HalfThick) const
+{
+	const int32 Chest = static_cast<int32>(EHasanBone::Chest);
+	const FVector Joint(Person->Joints[Chest]);
+	const FQuat Slung = BoneRotation[Chest] * FRotationMatrix::MakeFromXZ(FVector(0.0, -0.26, 0.97), FVector(0.0, 0.97, 0.26)).ToQuat();
+	const FVector Spot = FVector(BackX - HalfThick, 0.0, Joint.Z + 6.0) - Joint;
+	const FVector Place = BonePosition[Chest] + BoneRotation[Chest].RotateVector(Spot) * Size - Slung.RotateVector(Middle);
+	const FTransform& World = GetComponentTransform();
+	return FTransform(World.GetRotation() * Slung, World.TransformPosition(Place));
 }
 
 void UCitizenBodyComponent::BendSkin(const FQuat* InRotation, const FVector* InPosition)

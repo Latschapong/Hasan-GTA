@@ -19,6 +19,8 @@ struct FWalkway
 	bool bRing = false;
 	/** How far beside the line they may walk (cm) */
 	float HalfWidth = 50.f;
+	/** Up in the mountains or in the forest: hikers and hunters instead of a crowd */
+	bool bWild = false;
 };
 
 enum class ECrime : uint8;

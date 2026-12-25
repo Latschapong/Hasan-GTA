@@ -51,6 +51,13 @@ namespace
 		TEXT("Hoi Grosse, isch d Garage ohni dich z leise?"), TEXT("Suubere Buuch. Winterreife inklusive?"), TEXT("Mit dem Hoodie chunsch nöd is Tram."),
 		TEXT("Schaffsch du au, oder luegsch nume?"), TEXT("Bisch du de Lehrling oder de Reifestapel?"), TEXT("Zum Znüni scho de dritti Gipfeli, gäll."),
 		TEXT("Zieh de Buuch ii, da chunnt en Bus."), TEXT("Du riechsch nach Motorenöl und Paprika-Chips.") };
+	const TCHAR* const HunterLines[] = {
+		TEXT("Pssst! Du verschüüchsch mir d Gämse!"), TEXT("Mit dem Buuch gsehsch us wie en Dachs."), TEXT("Weidmannsheil! Oder was au immer du da machsch."),
+		TEXT("Letscht Jahr han ich en Wanderer verwütscht. Fascht."), TEXT("Häsch en Hirsch gseh? Nei? Lüüg nöd."), TEXT("Kei Hund, kei Goof, kei Handy. So isch Jagd.") };
+	const TCHAR* const HunterStrapLines[] = {
+		TEXT("Schöni Flinte! Häsch s Patent?"), TEXT("Uf was gahsch? Gäms oder Steuerbehörd?"), TEXT("Das isch MIS Revier, gäll.") };
+	const TCHAR* const HunterShootLines[] = {
+		TEXT("Dich häng ich i d Stube!"), TEXT("Blattschuss, Bürschtli!"), TEXT("S isch Jagdsaison!"), TEXT("Du bisch z fett zum Verfähle!") };
 	const TCHAR* const StrapLines[] = {
 		TEXT("Aha, WK?"),
 		TEXT("Muesch no is Schützehuus?"),
@@ -907,7 +914,7 @@ void ACitizen::SeeHasan(float DeltaSeconds)
 			Enter(ECitizenState::Stare);
 			if (People->MaySpeak())
 			{
-				Say(AnyOf(StrapLines));
+				Say(HasSlungGun() ? AnyOf(HunterStrapLines) : AnyOf(StrapLines));
 			}
 			return;
 		}
@@ -992,7 +999,7 @@ void ACitizen::SeeHasan(float DeltaSeconds)
 		Body->LookAt(People->GetHasanPlace(), 0.85f);
 		if (Far < 300.0 && Temper != ETemper::Scared && People->MaySpeak() && FMath::FRand() < 0.05f)
 		{
-			Say(AnyOf(LooksLines), 3.2f);
+			Say(HasSlungGun() ? AnyOf(HunterLines) : AnyOf(LooksLines), 3.2f);
 			if (Temper == ETemper::Aggressive)
 			{
 				Enter(ECitizenState::Confront);
@@ -1394,7 +1401,7 @@ void ACitizen::PullOutGun()
 		AttackPause = FMath::FRandRange(0.35f, 0.8f);
 		if (People.IsValid() && People->MaySpeak())
 		{
-			Say(AnyOf(GunmanLines), 3.f);
+			Say(HasSlungGun() ? AnyOf(HunterShootLines) : AnyOf(GunmanLines), 3.f);
 		}
 	}
 	if (bGunOut)
@@ -1402,6 +1409,12 @@ void ACitizen::PullOutGun()
 		return;
 	}
 	bGunOut = true;
+	MakeGun();
+	GunMesh->SetVisibility(true);
+}
+
+void ACitizen::MakeGun()
+{
 	if (!GunMesh)
 	{
 		GunMesh = NewObject<UProceduralMeshComponent>(this);
@@ -1410,7 +1423,11 @@ void ACitizen::PullOutGun()
 		GunMesh->RegisterComponent();
 		AutoModels::Build(GunMesh, AutoModels::Weapon(GunSlot - 1));
 	}
-	GunMesh->SetVisibility(true);
+}
+
+bool ACitizen::HasSlungGun() const
+{
+	return GunSlot == ShotgunSlot && !IsOfficer() && &Body->GetPerson() == &PersonModels::Get(PersonModels::Hunter);
 }
 
 FVector ACitizen::FindWayTo(const FVector& Him) const
@@ -1434,7 +1451,8 @@ void ACitizen::Shoot(float DeltaSeconds)
 	bFacing = true;
 	FacePlace = Him;
 	Danger = Him;
-	if (Hasan && Hasan->GetDownTime() >= 0.f)
+	const ACitizen* Other = Hasan ? nullptr : Cast<ACitizen>(Target);
+	if (Hasan ? Hasan->GetDownTime() >= 0.f : Other && (Other->GetState() == ECitizenState::Wounded || Other->GetState() == ECitizenState::Dead))
 	{
 		Say(AnyOf(WonLines));
 		bGunOut = false;
@@ -1614,11 +1632,18 @@ void ACitizen::UpdateGun(float DeltaSeconds)
 		const FTransform Hand = Body->GetRightHand();
 		GunMesh->SetWorldLocationAndRotation(Hand.GetLocation(), Hand.GetRotation());
 	}
+	else if (HasSlungGun())
+	{
+		MakeGun();
+		GunMesh->SetVisibility(Body->IsVisible());
+		const FTransform Slung = Body->GetSlungGun(FVector(15.0, 0.0, 2.5), 3.2);
+		GunMesh->SetWorldLocationAndRotation(Slung.GetLocation(), Slung.GetRotation());
+	}
 }
 
 void ACitizen::LoseGun()
 {
-	if (bGunOut && GunMesh)
+	if ((bGunOut || HasSlungGun()) && GunMesh)
 	{
 		ALoosePart::BreakOff(GunMesh, GetVelocity() + FMath::VRand() * 120.0 + FVector(0.0, 0.0, 160.0), FMath::VRand() * 300.0);
 		GunMesh->SetVisibility(false);
