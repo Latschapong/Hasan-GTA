@@ -480,12 +480,21 @@ def segment(y, z, a, b):
     return np.linalg.norm(q - t[..., None] * d, axis=-1)
 
 
-def paint_hoodie(p, n):
+# What hangs in his wardrobe. The first one is what he always wears
+OUTFITS = [
+    dict(cloth="#34373f", ridge="#5a5c62", fold="#16171b", rib="#24262c", print="#d6a53a", jeans="#3d5069", worn="#8495a8", crease="#1b2536", stitch="#b98645"),
+    dict(cloth="#27405f", ridge="#4d6787", fold="#101c2c", rib="#1c2f47", print="#dfe3e4", jeans="#34363b", worn="#6b6e75", crease="#141519", stitch="#8d9096"),
+    dict(cloth="#6b2f2f", ridge="#935652", fold="#331314", rib="#4b2021", print="#e6d9b8", jeans="#23252a", worn="#54575e", crease="#0f1013", stitch="#5a5d63"),
+    dict(cloth="#b5af9f", ridge="#d3cebf", fold="#787263", rib="#98917f", print="#b0201c", jeans="#4f6684", worn="#9fb1c4", crease="#26344a", stitch="#b98645"),
+]
+
+
+def paint_hoodie(p, n, wear=OUTFITS[0]):
     m = mirror(p)
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
-    col = np.broadcast_to(rgb("#34373f"), p.shape) * (1 + 0.09 * noise(p, 7, 31) + 0.07 * noise(p, 0.6, 32, 2))[..., None]
-    col = lay(col, rgb("#5a5c62"), 0.30 * ramp(folds(p), 0.35, 1.0))          # washed-out ridges
-    col = lay(col, rgb("#16171b"), 0.55 * ramp(folds(p), -0.25, -1.0))
+    col = np.broadcast_to(rgb(wear["cloth"]), p.shape) * (1 + 0.09 * noise(p, 7, 31) + 0.07 * noise(p, 0.6, 32, 2))[..., None]
+    col = lay(col, rgb(wear["ridge"]), 0.30 * ramp(folds(p), 0.35, 1.0))          # washed-out ridges
+    col = lay(col, rgb(wear["fold"]), 0.55 * ramp(folds(p), -0.25, -1.0))
     # ribbed hem and cuffs
     low = z < 89.6
     tip = (m - WRIST) @ ((WRIST - ELBOW) / np.linalg.norm(WRIST - ELBOW))
@@ -493,7 +502,7 @@ def paint_hoodie(p, n):
     ang = np.where(cuff, np.arctan2(x - WRIST[0], m[..., 1] - WRIST[1]) * 5.5, np.arctan2(p[..., 1], x) * 20)
     rib = 0.5 + 0.5 * np.sin(ang * 5)
     ribbed = (low & (m[..., 1] < 24)) | cuff
-    col = np.where(ribbed[..., None], rgb("#24262c") * (0.72 + 0.5 * rib)[..., None], col)
+    col = np.where(ribbed[..., None], rgb(wear["rib"]) * (0.72 + 0.5 * rib)[..., None], col)
     seam = np.where(cuff | (m[..., 1] > 24), np.abs(tip + 2.5), np.abs(z - 89.7))
     col = lay(col, rgb("#101114"), 0.8 * ramp(seam, 0.55, 0.15))
     front = (n[..., 0] > 0.15) & (m[..., 1] < 20)
@@ -515,7 +524,7 @@ def paint_hoodie(p, n):
         jaw = np.maximum(np.hypot(along, across) - 3.3, -np.maximum(np.abs(across) - 1.25, -along - 0.3))
         d = np.minimum(d, jaw)
     worn = 0.92 - 0.35 * ramp(noise(p, 1.3, 41), 0.35, 0.8)
-    gold = rgb("#d6a53a") * (1 + 0.10 * noise(p, 3, 42))[..., None]
+    gold = rgb(wear["print"]) * (1 + 0.10 * noise(p, 3, 42))[..., None]
     col = lay(col, gold, (x > 5) * ramp(d, 0.12, -0.12) * worn)
     # drawstrings
     for s in (1, -1):
@@ -525,28 +534,28 @@ def paint_hoodie(p, n):
     return col
 
 
-def paint_jeans(p, n):
+def paint_jeans(p, n, wear=OUTFITS[0]):
     m = mirror(p)
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
     f = jean_folds(p)
     weave = np.sin((z * 1.0 + np.arctan2(x, y - 10.5) * 9) * 7) * 0.5 + noise(p * V(1, 1, .3), 0.5, 51, 2) * 0.8
-    col = np.broadcast_to(rgb("#3d5069"), p.shape) * (1 + 0.06 * weave + 0.10 * noise(p, 9, 52))[..., None]
+    col = np.broadcast_to(rgb(wear["jeans"]), p.shape) * (1 + 0.06 * weave + 0.10 * noise(p, 9, 52))[..., None]
     fade = ramp(n[..., 0], 0.25, 0.95) * (0.75 * np.exp(-((z - 70) / 13) ** 2) + 0.6 * np.exp(-((z - 47) / 8) ** 2))
-    col = lay(col, rgb("#8495a8"), 0.55 * fade)
-    col = lay(col, rgb("#8294a9"), 0.35 * ramp(f, 0.3, 1.0))
-    col = lay(col, rgb("#1b2536"), 0.65 * ramp(f, -0.2, -1.0))
+    col = lay(col, rgb(wear["worn"]), 0.55 * fade)
+    col = lay(col, rgb(wear["worn"]), 0.35 * ramp(f, 0.3, 1.0))
+    col = lay(col, rgb(wear["crease"]), 0.65 * ramp(f, -0.2, -1.0))
     seam = np.abs(np.arctan2(x - 0.2, y - 10.6)) * 9
     outer = (y > 11)
-    col = lay(col, rgb("#22314e"), 0.7 * ramp(seam, 0.5, 0.15) * outer)
-    col = lay(col, rgb("#b98645"), 0.6 * ramp(np.abs(seam - 0.8), 0.22, 0.08) * outer * (np.sin(z * 6) > -0.3))
+    col = lay(col, rgb(wear["crease"]), 0.7 * ramp(seam, 0.5, 0.15) * outer)
+    col = lay(col, rgb(wear["stitch"]), 0.6 * ramp(np.abs(seam - 0.8), 0.22, 0.08) * outer * (np.sin(z * 6) > -0.3))
     # fly and front pockets
     fly = (n[..., 0] > 0.3) & (z > 72)
-    col = lay(col, rgb("#22314e"), fly * 0.8 * ramp(np.abs(p[..., 1] - 0.4), 0.45, 0.12))
+    col = lay(col, rgb(wear["crease"]), fly * 0.8 * ramp(np.abs(p[..., 1] - 0.4), 0.45, 0.12))
     pk = np.abs(np.hypot(y - 17.5, z - 94) - 9.5)
-    col = lay(col, rgb("#22314e"), (x > 2) * 0.75 * ramp(pk, 0.5, 0.15))
-    col = lay(col, rgb("#b98645"), (x > 2) * 0.55 * ramp(np.abs(np.hypot(y - 17.5, z - 94) - 10.3), 0.22, 0.08))
+    col = lay(col, rgb(wear["crease"]), (x > 2) * 0.75 * ramp(pk, 0.5, 0.15))
+    col = lay(col, rgb(wear["stitch"]), (x > 2) * 0.55 * ramp(np.abs(np.hypot(y - 17.5, z - 94) - 10.3), 0.22, 0.08))
     hem = 3.2 + 0.18 * (x + 6)
-    col = lay(col, rgb("#26375a"), 0.6 * ramp(z - hem, 2.2, 1.7))
+    col = lay(col, rgb(wear["crease"]), 0.6 * ramp(z - hem, 2.2, 1.7))
     return lay(col, rgb("#6d6553"), 0.55 * ramp(z, 12, 4) * (0.5 + 0.5 * noise(p, 2.5, 54)))
 
 
@@ -580,3 +589,9 @@ def paint_hand(p, n):
 
 
 PAINTERS = {"head": paint_head, "glasses": paint_glasses, "hair": paint_hair, "hoodie": paint_hoodie, "jeans": paint_jeans, "shoe": paint_shoe, "hand": paint_hand}
+
+
+class Outfit:
+    """The same Hasan in other clothes"""
+    def __init__(self, wear):
+        self.PAINTERS = {**PAINTERS, "hoodie": lambda p, n: paint_hoodie(p, n, wear), "jeans": lambda p, n: paint_jeans(p, n, wear)}

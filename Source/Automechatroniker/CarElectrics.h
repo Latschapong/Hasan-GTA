@@ -38,8 +38,12 @@ public:
 
 	/** Honks and flashes for a while. Some cars are too old to have one. */
 	void StartAlarm();
+	/** All indicators twice: somebody has opened it with the key */
+	void Greet() { GreetTime = 1.1f; }
 	void StopAlarm() { AlarmTime = 0.f; }
 	bool IsAlarmOn() const { return AlarmTime > 0.f; }
+	/** The same car always has one or never */
+	bool HasAlarm() const;
 	/** Burnt out */
 	void Kill();
 
@@ -70,6 +74,7 @@ private:
 	float Pitch = 1.f;
 	float HornTime = 0.f;
 	float AlarmTime = 0.f;
+	float GreetTime = 0.f;
 	float NextWarning = 0.f;
 	float NextComplaint = 0.f;
 	EHeadlights Headlights = EHeadlights::Off;

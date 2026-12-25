@@ -42,6 +42,8 @@ private:
 
 	void SetTarget(const FVector2D& Place, const FVector& From);
 	void ClearTarget();
+	/** The goal of a mission goes before the place he has chosen himself, which comes back afterwards. */
+	void FollowMission(const FVector& Place);
 	/** Notices when he is there, and finds a new way when he drives another one. */
 	void UpdateRoute(const FVector& Place);
 
@@ -56,6 +58,9 @@ private:
 
 	TOptional<FVector2D> Target;                // where he wants to go, map metres
 	TOptional<FVector> Restored;                // see SetWaypoint
+	bool bForMission = false;                   // the target is the goal of a mission
+	TOptional<FVector2D> MissionGoal;
+	TOptional<FVector2D> OwnTarget;             // what he had chosen before that
 	FRoadRoute Route;
 	float NextPlan = 0.f;                       // seconds until it may look for a new way again
 	float ArrivedTime = 0.f;                    // how long the message is still shown

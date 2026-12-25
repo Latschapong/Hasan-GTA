@@ -26,6 +26,7 @@ SIGNAL_LEFT, SIGNAL_RIGHT = "#d98121", "#d98122"
 RING_LEFT, RING_RIGHT, LETTERS = "#b9bcc1", "#b9bcc2", "#b9bcc3"            # chrome that goes dull when its lamp breaks
 # Every window has its own shade, so each becomes its own section and can break by itself (see AHasanCar)
 GLASS_FRONT, GLASS_REAR, GLASS_LEFT, GLASS_RIGHT = "#1c2a33", "#1c2a34", "#1c2a35", "#1c2a36"
+DOOR_GLASS_LEFT, DOOR_GLASS_RIGHT = "#1c2a37", "#1c2a38"
 
 # The two doors: from their hinges (front) to the handle side
 DOOR_X, DOOR_Y = (-52, 52), 80
@@ -276,8 +277,24 @@ def build_door(s):
     m.rbox((47, 87.5 * s, 96), (10, 17, 12), PLASTIC if s > 0 else "#2f5c86", 4.5)
     m.quad([(41.8, 81.5 * s, 92), (41.8, 93.5 * s, 92), (41.8, 93.5 * s, 100), (41.8, 81.5 * s, 100)], CHROME, (-1, 0, 0))
     m.rbeam((48, 76 * s, 89), (47, 83 * s, 94), 4.5, 3.2, PLASTIC, n=8)
+    side_glass(m, s, -48, 50.5, DOOR_GLASS_LEFT if s > 0 else DOOR_GLASS_RIGHT)
     m.verts = [v - shift for v in m.verts]
     return m
+
+
+def side_glass(m, s, x0, x1, color):
+    """The pane beside the front seats from x0 to x1: up to the roof, and in front up to the sloping pillar."""
+    grid = []
+    for i in range(5):
+        row = []
+        for k in range(11):
+            x = x0 + (x1 - x0) * k / 10
+            top = min(ROOF - 1.5, BELT + (ROOF - BELT) * (A0 - 2 - x) / (A0 - A1))
+            z = BELT + (top - BELT) * i / 4
+            row.append(Vector((x, (BELT_Y + (ROOF_Y - BELT_Y) * (z - BELT) / (ROOF - BELT) + 0.6 * math.sin(math.pi * i / 4)) * s, z)))
+        grid.append(row)
+    m.patch(grid, color, (0, s, 0.2))
+    m.patch([[p - Vector((0, 0.8 * s, 0)) for p in row] for row in grid], color, (0, -s, -0.2))
 
 
 def window(m, corners, color, bow, facing, n=8):
@@ -357,7 +374,7 @@ def build():
     m.rbeam(rim[0], rim[8], 4, 2, PLASTIC, up=axis, n=6)
     m.rbeam(hub, hub - axis * 26, 4, 4, PLASTIC, up=(0, 1, 0), n=8)
 
-    # ---- glass house: roof, pillars, windows. Front side windows are open (broken since 2019) ----
+    # ---- glass house: roof, pillars, windows. The front side windows are in the doors; Hasan's are open (broken since 2019, see AHasanCar) ----
     def roof(x, y, drop=0.0):
         u, v = (x - (A1 + C1) / 2) / ((A1 - C1) / 2 + 3), y / (ROOF_Y + 2.5)
         return Vector((x, y, ROOF + 6.5 - 3.6 * abs(u) ** 5 - 1.2 * u * u - 6.0 * abs(v) ** 6 - 1.6 * v * v - drop))
@@ -372,6 +389,7 @@ def build():
         m.rbeam((C0 - 1, BELT_Y * s, BELT - 2), (C1 + 2, (ROOF_Y + .2) * s, ROOF - 2), 8, 15, PAINT, end=(5, 10))
         m.rbeam((-50, BELT_Y * s, BELT - 2), (-53, (ROOF_Y + .4) * s, ROOF), 4.5, 9, PLASTIC, up=(1, 0, 0))
         window(m, [(-52, BELT_Y * s, BELT), (C0 + 6, BELT_Y * s, BELT), (C1 + 3, ROOF_Y * s, ROOF), (-54, ROOF_Y * s, ROOF)], glass, 1.2, (0, s, 0.2))
+        side_glass(m, s, 52.5, A0 - 3, glass)                       # the small corner in front of the door
         # black rubber around the windscreen
         m.rbeam((A0 + 1, (BELT_Y - 4) * s, BELT + 1), (A1 + 2, (ROOF_Y - 3.5) * s, ROOF), 2.2, 2.2, BLACK, n=6)
         for xa, xb in ((-87, -53.4), (53.4, 87)):

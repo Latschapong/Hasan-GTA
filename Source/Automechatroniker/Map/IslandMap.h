@@ -133,6 +133,8 @@ private:
 	void ConnectSaving();
 	/** The map and the names of the towns in his phone. */
 	void ConnectPhone();
+	/** The yard of the police and the car wash: their ground is made flat in Tools/Map/regions.py. */
+	void PutPlots();
 	bool PutOnRoad(APawn* Player, double MapX, double MapY);
 
 	/** Cars far away sleep, or they would fall through the ground that is not there. */
@@ -154,6 +156,8 @@ private:
 	/** Where the player waits until the ground is there. */
 	TOptional<FTransform> Hold;
 	float HoldTime = 0.f;
+	/** Where the player was a moment ago, map metres. Zero: not known */
+	FVector PlayerPlace = FVector::ZeroVector;
 
 	TSet<TWeakObjectPtr<AHasanCar>> SleepingCars;
 	FString CurrentPlace;

@@ -5,6 +5,7 @@
 #include "AutoMaterials.h"
 #include "AutoSave.h"
 #include "Automechatroniker.h"
+#include "CarWash.h"
 #include "DayTime.h"
 #include "GameClock.h"
 #include "HasanCar.h"
@@ -128,10 +129,17 @@ void AIslandMap::BeginPlay()
 		const ADayTime* Clock = ADayTime::Find(World);
 		return Clock ? Clock->GetHour() : -1.0;
 	});
-	// The yard of the police at the Bernstrasse in Schlieren. The ground is flat there, see YARD in Tools/Map/regions.py
-	const FVector YardPlace(1459.15, 5621.6, Data->GroundHeight(1459.15, 5621.6));
-	const FVector YardWay = WorldPosition(YardPlace + FVector(0.08, 0.997, 0.0)) - WorldPosition(YardPlace);
-	AImpoundYard::Put(GetWorld(), WorldPosition(YardPlace), static_cast<float>(YardWay.Rotation().Yaw));
+	GameClock::SetSetter([](UWorld* World, double Hour)
+	{
+		if (ADayTime* Clock = ADayTime::Find(World))
+		{
+			// Always forwards: whoever sleeps until seven wakes up on the next day
+			const double Now = Clock->GetHoursSinceStart();
+			const double Midnight = FMath::FloorToDouble(Now / 24.0) * 24.0;
+			Clock->SetHoursSinceStart(Midnight + Hour + (Midnight + Hour < Now - 0.01 ? 24.0 : 0.0));
+		}
+	});
+	PutPlots();
 	ConnectSaving();
 	ConnectPhone();
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
@@ -289,6 +297,17 @@ void AIslandMap::Tick(float DeltaSeconds)
 	FinishJobs();
 	StartJobs(Viewer);
 
+	if (Player && !Hold.IsSet() && !PlayerPlace.IsZero() && FVector::Dist2D(PlayerPlace, Viewer) > 40.0)
+	{
+		// Somebody has put him somewhere else, a mission for example
+		double Height = 0.0;
+		if (!FindSolidGround(Viewer, Height))
+		{
+			Hold = FTransform(Player->GetActorRotation(), Player->GetActorLocation() + FVector(0.0, 0.0, 3.0));
+			HoldTime = 0.f;
+		}
+	}
+	PlayerPlace = Player ? Viewer : FVector::ZeroVector;
 	if (Player && Hold.IsSet())
 	{
 		HoldTime += DeltaSeconds;
@@ -673,6 +692,19 @@ bool AIslandMap::TravelTo(const FString& PlaceName)
 	}
 	UE_LOG(LogAuto, Warning, TEXT("No place called \"%s\" on the map"), *PlaceName);
 	return false;
+}
+
+void AIslandMap::PutPlots()
+{
+	// Middle and the way to the road, in map metres
+	const auto Turn = [this](const FVector& Middle, const FVector2D& Way)
+	{
+		return static_cast<float>((WorldPosition(Middle + FVector(Way.X, Way.Y, 0.0)) - WorldPosition(Middle)).Rotation().Yaw);
+	};
+	const FVector Yard(1459.15, 5621.6, Data->GroundHeight(1459.15, 5621.6));    // Bernstrasse, Schlieren
+	AImpoundYard::Put(GetWorld(), WorldPosition(Yard), Turn(Yard, FVector2D(0.08, 0.997)));
+	const FVector Wash(587.7, 5666.65, Data->GroundHeight(587.7, 5666.65));      // Fahrweidstrasse, Dietikon
+	ACarWash::Put(GetWorld(), WorldPosition(Wash), Turn(Wash, FVector2D(0.86, 0.51)));
 }
 
 bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)

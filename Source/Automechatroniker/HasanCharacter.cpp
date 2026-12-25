@@ -13,10 +13,10 @@
 #include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
-#include "ImpoundYard.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "TsueriLive.h"
+#include "UsePlace.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
@@ -512,6 +512,7 @@ void AHasanCharacter::Look(const FInputActionValue& Value)
 		Weapons->PointWheel(FVector2D(Way.X, -Way.Y), /*bMouse*/ true);
 		return;
 	}
+	AimHelp.NoteMouse();
 	const FVector2D Axis = Value.Get<FVector2D>() * Weapons->GetLookSpeed();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
@@ -526,15 +527,34 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 		Weapons->PointWheel(FVector2D(Axis.X, -Axis.Y), /*bMouse*/ false);
 		return;
 	}
-	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * GetWorld()->GetDeltaSeconds();
+	AimHelp.NoteStick(Axis);
+	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * AimHelp.GetStickSpeed() * GetWorld()->GetDeltaSeconds();
 	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
+}
+
+void AHasanCharacter::UpdateAimHelp(float DeltaSeconds)
+{
+	AController* Player = GetController();
+	if (!Player)
+	{
+		return; // sits in a car, which asks for help itself
+	}
+	if (!Weapons->IsAiming() || Weapons->IsWheelOpen())
+	{
+		AimHelp.Stop();
+		return;
+	}
+	FRotator View = Player->GetControlRotation();
+	View += AimHelp.Update(GetWorld(), FollowCamera->GetComponentLocation(), View, this, DeltaSeconds);
+	View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch), -85.0, 85.0);
+	Player->SetControlRotation(View);
 }
 
 void AHasanCharacter::Rumble(const UWorld* World, float Strength, float Seconds)
 {
 	APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
-	if (Player && Strength > 0.02f)
+	if (Player && Strength > 0.02f && UAutoPlayerSettings::Get()->HasRumble())
 	{
 		// The big motor for blows, the small one for everything
 		Player->PlayDynamicForceFeedback(FMath::Clamp(Strength, 0.f, 1.f), Seconds, Strength > 0.25f, true, Strength > 0.25f, true);
@@ -543,7 +563,7 @@ void AHasanCharacter::Rumble(const UWorld* World, float Strength, float Seconds)
 
 void AHasanCharacter::ShakeCamera(float Strength)
 {
-	CameraShake = FMath::Min(1.2f, CameraShake + Strength);
+	CameraShake = FMath::Min(1.2f, CameraShake + Strength * UAutoPlayerSettings::Get()->GetShake());
 	Rumble(GetWorld(), 0.2f + Strength, 0.12f + 0.3f * FMath::Min(1.f, Strength));
 }
 
@@ -975,6 +995,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	UpdateHealth(DeltaSeconds);
 	UpdateSurrender();
 	UpdateFacing(DeltaSeconds);
+	UpdateAimHelp(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 }
 
@@ -1195,10 +1216,7 @@ void AHasanCharacter::UseTrunk()
 	AHasanCar* Car = FindTrunk();
 	if (!Car && DownTime < 0.f && !IsHelpless() && !IsRolling() && EnterCarCountdown < 0.f && !Weapons->IsWheelOpen())
 	{
-		if (AImpoundYard* Yard = AImpoundYard::Find(GetWorld(), GetActorLocation()))
-		{
-			Yard->Use(*this);
-		}
+		UsePlaces::Use(*this);
 		return;
 	}
 	if (!Car || IsHelpless() || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())
@@ -1259,7 +1277,7 @@ void AHasanCharacter::SwapInTrunk()
 
 void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 {
-	Body->SetAttentive(Trunk.IsValid());
+	Body->SetAttentive(Trunk.IsValid() || bFrozen);
 	bAtTrunk = Controller && !Trunk.IsValid() && !IsHelpless() && DownTime < 0.f && FindTrunk() != nullptr;
 	AHasanCar* Car = Trunk.Get();
 	if (!Car)
@@ -1498,9 +1516,15 @@ void AHasanCharacter::SwitchSurrender()
 void AHasanCharacter::WorkOn(const FVector& Thing)
 {
 	WorkTime = 0.12f;
+	WorkHigh = Thing.Z - GetActorLocation().Z;
 	const float Wanted = static_cast<float>((Thing - GetActorLocation()).Rotation().Yaw);
 	const FRotator Now = GetActorRotation();
 	SetActorRotation(FRotator(0.0, FMath::FixedTurn(static_cast<float>(Now.Yaw), Wanted, 300.f * GetWorld()->GetDeltaSeconds()), 0.0));
+}
+
+bool AHasanCharacter::AreHandsBusy() const
+{
+	return WorkTime > 0.f || Phone->IsOpen() || bFrozen;
 }
 
 void AHasanCharacter::UpdateSurrender()
@@ -1509,11 +1533,20 @@ void AHasanCharacter::UpdateSurrender()
 	{
 		WorkTime -= GetWorld()->GetDeltaSeconds();
 		Weapons->PutAwayFor(0.4f);
-		Body->Acting->SetAct(EPersonAct::Fiddle);
+		Body->Acting->SetAct(WorkHigh < -45.0 ? EPersonAct::Wrench : WorkHigh < -4.0 ? EPersonAct::BendOver : EPersonAct::Fiddle);
 	}
 	if (Phone->IsOpen())
 	{
 		Body->Acting->SetAct(EPersonAct::Read);
+	}
+	if (bFrozen)
+	{
+		Weapons->PutAwayFor(0.4f);
+		Health->Protect(0.3f);
+		if (!IsHelpless() && !Body->IsBusyWithCar())
+		{
+			Body->Acting->SetAct(SceneAct);
+		}
 	}
 	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
 	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || IsHelpless() || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
@@ -1525,6 +1558,33 @@ void AHasanCharacter::UpdateSurrender()
 		Weapons->PutAwayFor(0.4f);
 		Body->Acting->SetAct(EPersonAct::HandsUp);
 	}
+}
+
+void AHasanCharacter::Freeze(bool bNewFrozen)
+{
+	bFrozen = bNewFrozen;
+	SceneAct = EPersonAct::None;
+	if (!bFrozen)
+	{
+		EnableInput(nullptr);
+		return;
+	}
+	DisableInput(nullptr);
+	StopSprint();
+	StopAiming();
+	StopFiring();
+	EnterCarCountdown = -1.f;
+	EndRoll();
+	Weapons->CloseWheel(false);
+	SetSlowMotion(false);
+	CloseTrunk();
+	Phone->Close();
+	Cover->Leave();
+	Climb->Cancel();
+	Melee->Interrupt();
+	bSneaking = false;
+	bSurrendered = false;
+	GetCharacterMovement()->StopMovementImmediately();
 }
 
 void AHasanCharacter::GetArrested()

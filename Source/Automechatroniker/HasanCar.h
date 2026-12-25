@@ -24,6 +24,7 @@ class UInputMappingContext;
 class AHasanCharacter;
 class ACitizen;
 class UPoliceCarComponent;
+class UTowCraneComponent;
 struct FInputActionValue;
 struct FHitResult;
 
@@ -72,7 +73,11 @@ enum class EDoorAction : uint8
 	/** The same from the passenger seat */
 	PushOut,
 	/** Not his car: two wires under the wheel */
-	Hotwire
+	Hotwire,
+	/** Not his car either: through the window, or with a tool. See ECarLock */
+	BreakIn,
+	/** Pulls at the handle, and that is all */
+	Rattle
 };
 
 /** Something hard touched the car during the last physics step. */
@@ -81,6 +86,36 @@ struct FCarHit
 	TWeakObjectPtr<const UBoxComponent> Other;
 	FVector Point = FVector::ZeroVector;
 	FVector Normal = FVector::ZeroVector;
+};
+
+/** How somebody without a key gets into a parked car */
+enum class ECarLock : uint8
+{
+	Open,
+	/** An old car: an elbow through the window. Fast and loud */
+	Old,
+	/** A slim tool beside the window. Nobody hears it, but it takes a while */
+	Newer,
+	/** Only opens to its own key, or to something that says it is the key: see UHasanPhoneComponent::HasCloner */
+	Clever
+};
+
+/** See AHasanCar::GetFacts. The same car always answers the same, apart from what has happened to it. */
+struct FCarFacts
+{
+	int32 Year = 2000;
+	int32 Kilometres = 0;
+	/** In francs, as it stands there. 0: nobody may sell it */
+	int32 Value = 0;
+	/** The same without its dents and flat tyres */
+	int32 Worth = 0;
+	/** 0..1 */
+	float Damage = 0.f;
+	int32 FlatTyres = 0;
+	ECarLock Lock = ECarLock::Open;
+	bool bAlarm = false;
+	/** Its owner can look where it is. Whoever buys it has to take that out first */
+	bool bTracker = false;
 };
 
 /**
@@ -111,6 +146,10 @@ public:
 
 	void SetBodyColor(const FLinearColor& NewColor);
 	const FLinearColor& GetBodyColor() const { return BodyColor; }
+	/** How somebody on the phone would call it: red, silver and so on */
+	const TCHAR* GetPaintName() const;
+	/** No dents, new windows, tyres and bumpers. Not for a car that has burnt out */
+	void Repair();
 	/** Stands there, asleep, until somebody needs it. Works even where there is no ground yet. */
 	void Park(const FTransform& Place);
 
@@ -132,7 +171,23 @@ public:
 	/** Hasan's own car: his weapons are in its trunk. */
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
+	/** Somebody has lent it to him: no wires, no alarm, and nobody phones the police */
+	void GiveKey() { bHotwired = true; }
+	/** His own car, a borrowed one, or one that he has started already */
+	bool HasKey() const { return bHasansCar || bHotwired; }
+	/** Hangs on the hook of a crane: one axle rolls freely, the other one is in the air. See UTowCraneComponent */
+	void SetTowed(bool bNewTowed, float Braking = 0.f);
+	bool IsTowed() const { return bTowed; }
+	/** 0..1, only if it slows the car down */
+	float GetBraking() const { return IsDriven() && GetSpeedKmh() > 2.f ? FMath::Max(BrakeInput, bHandbrake ? 1.f : 0.f) : 0.f; }
+	/** The doors are not locked (any more) */
+	void Unlock() { bUnlocked = true; }
+	/** He shoots out of the driver's window */
+	void OpenForGun();
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
+
+	/** What a mechanic with a phone finds out about it */
+	FCarFacts GetFacts() const;
 	/** Where he stands to open it (in the world, on the road) */
 	FVector GetTrunkPlace() const;
 	/** Puts these weapons on the floor of the trunk (slots of UHasanWeaponsComponent). */
@@ -144,6 +199,8 @@ public:
 
 	/** Shot or blown up: the air goes out. Wheel: 0 front left, 1 front right, 2 rear left, 3 rear right. */
 	void BurstTyre(int32 Wheel);
+	/** The same without a bang, and back again: somebody has put on a new one */
+	void SetFlatTyre(int32 Wheel, bool bFlat);
 	/** 0 = full of air, 1 = flat */
 	float GetFlat(int32 Wheel) const { return Wheels[Wheel].Flat; }
 	/** How much a wheel slides or spins over the road: 0 = it rolls, 1 = smoke */
@@ -166,6 +223,9 @@ public:
 	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
 	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
 	void SeatDriver(ACitizen* Somebody);
+	/** Somebody sits beside him: he only gets in on the left now. Null: the seat is free */
+	void SetPassenger(ACitizen* Somebody) { Passenger = Somebody; }
+	ACitizen* GetPassenger() const { return Passenger.Get(); }
 	/** Where the middle of somebody on a front seat is, and one push at a door: it swings open and shut again by itself. Side: -1 left, 1 right */
 	FVector GetSeatPlace(float Side) const;
 	void ThrowDoorOpen(int32 Door) { SetDoorAngle(Door, DoorOpenAngle); DoorHold[Door] = 0.65f; }
@@ -231,6 +291,10 @@ public:
 	/** Only in patrol cars: see UPoliceCarComponent::Make */
 	UPROPERTY(Transient)
 	TObjectPtr<UPoliceCarComponent> PoliceKit;
+
+	/** Only on the tow car: see UTowCraneComponent::Make */
+	UPROPERTY(Transient)
+	TObjectPtr<UTowCraneComponent> Crane;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
@@ -539,14 +603,28 @@ private:
 	TObjectPtr<AHasanCharacter> Driver;
 
 	bool bTrafficDriver = false;
+	bool bTowed = false;
+	/** Brakes together with the car in front of it, 0..1 */
+	float TowBraking = 0.f;
 	/** Sits in his way */
 	TWeakObjectPtr<ACitizen> Seated;
+	TWeakObjectPtr<ACitizen> Passenger;
 	float KnockToTell = 0.f;
 
 	bool bHasansCar = false;
 	/** He has started it once: the wires stay together */
 	bool bHotwired = false;
 	bool bBelt = false;
+	/** He took it from somebody, and nobody has lent it to him */
+	bool bStolen = false;
+	/** He has opened it once */
+	bool bUnlocked = false;
+	/** Without noise: then the alarm has not noticed anything */
+	bool bQuietly = false;
+	ECarLock Opening = ECarLock::Open;
+	int32 OpenStep = 0;
+	/** One picture of EDoorAction::BreakIn */
+	void BreakOpen(float DeltaSeconds);
 	bool bCarAim = false;
 	bool bCarFire = false;
 	int32 HotwireStep = 0;
@@ -641,7 +719,11 @@ private:
 
 	/** Everybody else has a normal number on the plates instead of Hasan's name */
 	void WritePlates();
+	/** Everything new, as it came out of the factory */
+	void BuildLook();
 	bool bPlatesDone = false;
+	/** What is written on them */
+	FString Plate;
 
 	/** Parked cars are frozen. Let this one move for a while. */
 	void WakeUp(float Seconds);

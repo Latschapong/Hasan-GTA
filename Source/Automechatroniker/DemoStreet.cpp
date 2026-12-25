@@ -10,6 +10,7 @@
 #include "Police.h"
 #include "SpeedCamera.h"
 #include "StreetPeople.h"
+#include "Tiefgarage.h"
 
 #include "Algo/Reverse.h"
 #include "Components/BoxComponent.h"
@@ -73,7 +74,22 @@ void ADemoStreet::BeginPlay()
 	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(2765.0, -2600.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 30.f, TEXT("Garagenweg, Schlieren"));
 
 	// ---- The yard of the police, across the ring road ----
-	AImpoundYard::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(12050.0, 700.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 180.0));
+	if (!bIslandAround) // on the island it stands somewhere else in Schlieren
+	{
+		AImpoundYard::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(12050.0, 700.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 180.0));
+	}
+
+	// ---- The garage of number 14, where Hasan lives, between two blocks. Its gate looks at the ring road ----
+	if (const ATiefgarage* Garage = ATiefgarage::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(350.0, 4900.0, 0.0)), static_cast<float>(GetActorRotation().Yaw)))
+	{
+		const TPair<int32, uint32> Neighbours[] = { { 3, 0x3d6b47 }, { 5, 0x8c8f94 }, { 13, 0x2f5c86 } };
+		for (const TPair<int32, uint32>& Each : Neighbours)
+		{
+			const FTransform Bay = Garage->GetBay(Each.Key);
+			const FVector Local = GetActorTransform().InverseTransformPosition(Bay.GetLocation());
+			AddParkedCar(FVector(Local.X, Local.Y, 0.0), static_cast<float>(Bay.Rotator().Yaw - GetActorRotation().Yaw), Each.Value);
+		}
+	}
 
 	// ---- The pavements on both sides of the ring road: here people walk ----
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))

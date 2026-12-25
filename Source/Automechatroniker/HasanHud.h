@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "HasanWeapons.h"
+#include "MissionScreen.h"
 #include "PhoneScreen.h"
 #include "UObject/StrongObjectPtr.h"
 
@@ -75,4 +76,5 @@ private:
 	bool bHasPictures = false;
 
 	FPhoneScreen PhoneScreen;
+	FMissionScreen MissionScreen;
 };

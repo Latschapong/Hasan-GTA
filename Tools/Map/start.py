@@ -19,7 +19,8 @@ def ring(more):
 
 
 EXITS = [(GATE_X - HALF, GATE_X + HALF, Y1, BOUNDS[3]), (GATE_X - HALF, GATE_X + HALF, BOUNDS[2], Y0), (X1, BOUNDS[1], -HALF, HALF)]
-YARDS = [(-1500, X0, -1500, 1100), (-740, 1440, 1100, 2440), (2900, 9100, -1900, 1500), (X0 + 2 * HALF, 2900, -500, 100)]  # in front of the garage, below it, the parking lot and its entrance
+YARDS = [(-1500, X0, -1500, 1100), (-740, 1440, 1100, 2440), (2900, 9100, -1900, 1500), (X0 + 2 * HALF, 2900, -500, 100),
+         (-970, 970, -5720, -4080), (970, X0, -5260, -4540)]  # the garage of number 14 and its way out; before that: in front of the garage, below it, the parking lot and its entrance
 
 # Apartment blocks: middle, width, depth, floors, colour, colour of the balconies, side of the balconies (Y = north)
 BLOCKS = [
@@ -33,5 +34,5 @@ BLOCKS = [
 
 TREES = [(3000, 5200), (5700, 4700), (5700, 3300), (5800, -4600), (5900, -3500), (2900, -2400), (4600, -2500), (6200, -2600),
          (7800, -2400), (9000, -2700), (3100, 2300), (4700, 2300), (6300, 2200), (7900, 2300), (9000, 1900), (-1100, -1900),
-         (-1700, 300), (-1800, 3300), (-1200, 7200), (1000, 7000), (-2500, -5000), (11200, 900), (12700, 700), (11700, -5300),
+         (-1700, 300), (-1800, 3300), (-1200, 7200), (1000, 7000), (-2500, -5000), (11200, 900), (12700, 700), (13500, -7700),
          (12500, 6200), (6300, 8600), (6200, -8500), (1200, -8600), (-2500, 1500), (-2600, -1500)]

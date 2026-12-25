@@ -2,6 +2,7 @@
 
 #include "Citizen.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "Automechatroniker.h"
 #include "BulletMarks.h"
 #include "CrashEffects.h"
@@ -1690,7 +1691,7 @@ bool ACitizen::TakeHit(const FPersonHit& Hit)
 void ACitizen::LosePart(PersonParts::EPart Part, const FVector& Way, float Strength)
 {
 	FBodyPiece Piece;
-	if (!Body->CutOff(Part, Piece))
+	if (UAutoPlayerSettings::Get()->GetBlood() != EBloodAmount::All || !Body->CutOff(Part, Piece))
 	{
 		return;
 	}

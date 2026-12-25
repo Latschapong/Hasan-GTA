@@ -503,6 +503,46 @@ void APeopleShow::Plan()
 	Picture(0.55f, TEXT("vault"));
 	Then(1.2f, [this]() { Note(TEXT("after")); });
 
+	// ---- Into other people's cars: loud, and quiet ----
+	for (const ECarLock Kind : { ECarLock::Old, ECarLock::Newer })
+	{
+		Scene(Kind == ECarLock::Old ? TEXT("break-in") : TEXT("slim-tool"), FVector(330.0, -330.0, 70.0), FVector(170.0, -60.0, 20.0));
+		Then(0.1f, [this, Kind]()
+		{
+			if (Block.IsValid())
+			{
+				Block->Destroy();
+			}
+			// The next one of the right age
+			for (int32 Try = 0; Try < 40 && (!Car.IsValid() || Car->GetFacts().Lock != Kind); ++Try)
+			{
+				if (Car.IsValid())
+				{
+					Car->Destroy();
+				}
+				PutCar(200.0, 0.0, 0.f);
+			}
+			Hasan->SetActorLocation(Home.TransformPosition(FVector(60.0, -230.0, 0.0)));
+		});
+		Then(0.4f, [this]()
+		{
+			if (Car.IsValid())
+			{
+				Car->EnterCar(Hasan.Get());
+			}
+		});
+		Picture(1.45f, Kind == ECarLock::Old ? TEXT("break-in") : TEXT("slim-tool"));
+		Then(9.f, [this]()
+		{
+			Note(Car.IsValid() && Car->HasDriver() ? TEXT("he drives") : TEXT("he does NOT drive"));
+			if (Car.IsValid() && Car->HasDriver())
+			{
+				Car->ExitCar();
+			}
+		});
+		Then(2.5f, [this]() { Note(TEXT("after")); });
+	}
+
 	// ---- Cars ----
 	Scene(TEXT("lights"), FVector(620.0, -300.0, 60.0), FVector(250.0, 0.0, -20.0));
 	Then(0.1f, [this]() { if (Block.IsValid()) { Block->Destroy(); } PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
@@ -532,6 +572,7 @@ void APeopleShow::Plan()
 		if (Car.IsValid())
 		{
 			Car->Electrics->SetHeadlights(EHeadlights::Off);
+			Car->Unlock();
 			Hasan->SetActorLocation(Home.TransformPosition(FVector(200.0, -220.0, 0.0)));
 			Car->EnterCar(Hasan.Get());
 		}

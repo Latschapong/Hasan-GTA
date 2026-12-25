@@ -33,6 +33,8 @@ namespace PersonModels
 		/** How many kinds just walk around. After them come those who are on duty. */
 		Num,
 		Police = Num, Policewoman, Special,
+		/** Only in the missions, and only once each */
+		Kevin, Buenzli, Edi, Hufschmid,
 		NumAll
 	};
 

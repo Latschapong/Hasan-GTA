@@ -3,6 +3,7 @@
 #include "HasanBodyComponent.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "HasanCar.h"
 #include "PersonActing.h"
 #include "PersonModels.h"
@@ -601,8 +602,19 @@ void UHasanBodyComponent::BeginPlay()
 	}
 	PrepareHands();
 
-	// The same picture as before, but blood can be painted on it
-	if (UMaterialInterface* Material = AutoMaterials::Person(this, Model.Texture))
+	Dress(Outfit);
+}
+
+int32 UHasanBodyComponent::GetNumOutfits()
+{
+	return static_cast<int32>(UE_ARRAY_COUNT(AutoData_Hasan::Looks));
+}
+
+void UHasanBodyComponent::Dress(int32 NewOutfit)
+{
+	Outfit = FMath::Clamp(NewOutfit, 0, GetNumOutfits() - 1);
+	// The same picture as on the model, but blood can be painted on it
+	if (UMaterialInterface* Material = AutoMaterials::Person(this, AutoData_Hasan::Looks[Outfit]))
 	{
 		SetMaterial(0, Material);
 	}
@@ -1080,7 +1092,8 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 	// Against the wall behind him
 	const double Back = -29.0 * SmoothRamp(CoverAlpha);
-	ApplyPose(Pose, OnFeet, FVector(Acting->GetLunge() + Back, Onto, 0.f) * OnFeet);
+	const float Lies = Acting->GetLying() * (Seated > 0.f || Reach > 0.f ? 0.f : 1.f);
+	ApplyPose(Pose, OnFeet * (1.f - Lies), FVector(Acting->GetLunge() + Back, Onto, 0.f) * (OnFeet * (1.f - Lies)), Lies);
 }
 
 void UHasanBodyComponent::SetHandTarget(const USceneComponent* Thing, const FVector& PlaceOnIt)
@@ -1639,6 +1652,13 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	{
 		HoldGun(BoneRotation, BonePosition);
 	}
+	else
+	{
+		// Where something small in his hand would be
+		const int32 ForeR = static_cast<int32>(EHasanBone::ForearmR);
+		const FVector WristNow = BonePosition[ForeR] + BoneRotation[ForeR].RotateVector(WristJoints[1] - FVector(AutoData_Hasan::Joints[ForeR]));
+		RightPalm = WristNow + (BoneRotation[ForeR] * HandAtRest(1)).RotateVector(FVector(PalmAlong, -PalmDepth - 1.5, 0.0));
+	}
 	if (LeftCarry > 0.f)
 	{
 		CarryOnTheLeft(BoneRotation, BonePosition);
@@ -1870,6 +1890,12 @@ int32 UHasanBodyComponent::FindVertex(const FVector& Place) const
 
 void UHasanBodyComponent::AddWound(const FVector& Place, float Size)
 {
+	const EBloodAmount Blood = UAutoPlayerSettings::Get()->GetBlood();
+	if (Blood == EBloodAmount::None)
+	{
+		return;
+	}
+	Size *= Blood == EBloodAmount::Less ? 0.6f : 1.f;
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex >= 0 && RestSections.Num() > 0)
 	{
@@ -1881,6 +1907,10 @@ void UHasanBodyComponent::AddWound(const FVector& Place, float Size)
 
 void UHasanBodyComponent::AddStain(const FVector& Place, float Size)
 {
+	if (UAutoPlayerSettings::Get()->GetBlood() != EBloodAmount::All)
+	{
+		return;
+	}
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex >= 0 && RestSections.Num() > 0)
 	{

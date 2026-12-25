@@ -61,9 +61,9 @@ void UHasanHealthComponent::Heal()
 
 void UHasanHealthComponent::UseStamina(float Amount)
 {
-	Stamina = FMath::Max(0.f, Stamina - Amount);
-	SinceEffort = 0.f;
-	bExhausted |= Stamina <= 0.f;
+	Stamina = FMath::Clamp(Stamina - Amount, 0.f, 100.f); // less than nothing: something to drink
+	SinceEffort = Amount > 0.f ? 0.f : SinceEffort;
+	bExhausted = Stamina <= 0.f || (bExhausted && Amount > 0.f);
 }
 
 void UHasanHealthComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

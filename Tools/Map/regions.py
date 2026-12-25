@@ -102,14 +102,21 @@ def in_pad(x, y, margin=0.0):
     return (x > PAD[0] + x0 - margin) & (x < PAD[0] + x1 + margin) & (y > PAD[1] + y0 - margin) & (y < PAD[1] + y1 + margin)
 
 
-# The yard of the police where Hasan's car stands after an arrest, at the Bernstrasse in Schlieren: middle, height, half sizes (along the road, away from it)
-YARD = (1459.15, 5621.6, 12.64, 11.0, 11.0)  # also in IslandMap.cpp; as high as the pavement in front of it
-YARD_WAY = (0.08, 0.997)  # its gate looks this way, to the road
+# The yard of the police where Hasan's car stands after an arrest, at the Bernstrasse in Schlieren:
+# middle, height, half sizes (along the road, away from it), and the way to the road
+YARD = (1459.15, 5621.6, 12.64, 11.0, 11.0, 0.08, 0.997)
+# Cousin Edi's car wash in Dietikon, at the Fahrweidstrasse
+WASH = (587.7, 5666.65, 9.78, 10.8, 12.0, 0.86, 0.51)
+PLOTS = (YARD, WASH)  # flat, and nothing stands on them. Places and ways also in IslandMap.cpp; as high as the pavement in front
 
 
-def in_yard(x, y, margin=0.0):
-    dx, dy = x - YARD[0], y - YARD[1]
-    return (np.abs(dx * YARD_WAY[1] - dy * YARD_WAY[0]) < YARD[3] + margin) & (np.abs(dx * YARD_WAY[0] + dy * YARD_WAY[1]) < YARD[4] + margin)
+def in_plot(plot, x, y, margin=0.0):
+    dx, dy = x - plot[0], y - plot[1]
+    return (np.abs(dx * plot[6] - dy * plot[5]) < plot[3] + margin) & (np.abs(dx * plot[5] + dy * plot[6]) < plot[4] + margin)
+
+
+def in_plots(x, y, margin=0.0):
+    return in_plot(YARD, x, y, margin) | in_plot(WASH, x, y, margin)
 
 
 # The airport: a flat rectangle on the north coast, see airport.py

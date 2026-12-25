@@ -10,6 +10,7 @@
 #include "HasanWeapons.h"
 #include "Map/Herds.h"
 #include "PersonModels.h"
+#include "Mission.h"
 #include "Police.h"
 #include "Throwable.h"
 
@@ -168,6 +169,10 @@ void AStreetPeople::ForgetFarOnes()
 	for (int32 Index = Citizens.Num() - 1; Index >= 0; --Index)
 	{
 		ACitizen* Somebody = Citizens[Index];
+		if (Somebody->IsFriend())
+		{
+			continue; // the mission takes them away
+		}
 		const double Far = (Somebody->GetMiddle() - HasanPlace).Size();
 		const bool bDead = Somebody->IsDead();
 		Dead += bDead ? 1 : 0;
@@ -209,7 +214,7 @@ void AStreetPeople::SpawnSomebody()
 	int32 Alive = 0;
 	for (const TObjectPtr<ACitizen>& Somebody : Citizens)
 	{
-		Alive += Somebody->IsDead() || Somebody->IsOfficer() ? 0 : 1;
+		Alive += Somebody->IsDead() || Somebody->IsOfficer() || Somebody->IsFriend() ? 0 : 1;
 	}
 	if (Ways.Num() == 0 || Alive >= MaxPeople)
 	{
@@ -466,6 +471,13 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 	if (Noise == EStreetNoise::Shot)
 	{
 		AHerds::Startle(World, Place);
+	}
+	if (Noise == EStreetNoise::Shot || Noise == EStreetNoise::Explosion)
+	{
+		if (AMissions* Missions = AMissions::Find(World))
+		{
+			Missions->HearBang(Place);
+		}
 	}
 	const double Reach = Noise == EStreetNoise::Explosion ? 7000.0 : Noise == EStreetNoise::Shot ? 4200.0 : Noise == EStreetNoise::Scream ? 2200.0 : 1300.0;
 	for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)

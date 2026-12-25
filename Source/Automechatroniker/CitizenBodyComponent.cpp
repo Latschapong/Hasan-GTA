@@ -3,6 +3,7 @@
 #include "CitizenBodyComponent.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "PersonModels.h"
 #include "PoseMath.h"
 
@@ -449,6 +450,12 @@ EHasanBone UCitizenBodyComponent::FindBone(const FVector& Place) const
 
 void UCitizenBodyComponent::AddWound(const FVector& Place, float WoundSize)
 {
+	const EBloodAmount Blood = UAutoPlayerSettings::Get()->GetBlood();
+	if (Blood == EBloodAmount::None)
+	{
+		return;
+	}
+	WoundSize *= Blood == EBloodAmount::Less ? 0.6f : 1.f;
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex < 0)
 	{
@@ -461,6 +468,10 @@ void UCitizenBodyComponent::AddWound(const FVector& Place, float WoundSize)
 
 void UCitizenBodyComponent::AddStain(const FVector& Place, float StainSize)
 {
+	if (UAutoPlayerSettings::Get()->GetBlood() != EBloodAmount::All)
+	{
+		return;
+	}
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex < 0)
 	{

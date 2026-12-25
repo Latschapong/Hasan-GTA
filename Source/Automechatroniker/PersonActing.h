@@ -40,7 +40,19 @@ enum class EPersonAct : uint8
 	/** Something small in the right hand, eyes on it: his phone */
 	Read,
 	/** Holds a phone up with both hands and films */
-	Film
+	Film,
+	/** Deep in a sofa */
+	Lounge,
+	/** Asleep on the back, hands on the belly */
+	Sleep,
+	/** Both hands in the hair, under a shower */
+	Wash,
+	/** Something in the right hand goes to the mouth again and again */
+	Eat,
+	/** On one knee, both hands at something low in front: turns a bolt */
+	Wrench,
+	/** Standing, bent over something at the height of the belly: an engine */
+	BendOver
 };
 
 /** A short movement on top of that. */
@@ -59,7 +71,9 @@ enum class EPersonMove : uint8
 	Takedown,
 	Throw, PickUp,
 	FlinchHigh, FlinchLow, FlinchBack,
-	DodgeLeft, DodgeRight, DodgeBack
+	DodgeLeft, DodgeRight, DodgeBack,
+	/** Through a window */
+	Elbow
 };
 
 /** Mixes these poses over standing, walking and running. The same for Hasan and for everybody else. */

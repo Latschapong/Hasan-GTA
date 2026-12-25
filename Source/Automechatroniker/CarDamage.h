@@ -122,7 +122,7 @@ class AUTOMECHATRONIKER_API UCarDamageComponent : public UActorComponent
 	GENERATED_BODY()
 
 public:
-	/** Once, after the models are built. One mesh per ECarPart. */
+	/** After the models are built. One mesh per ECarPart. Later again: then all damage is forgotten */
 	void Setup(const TArray<UProceduralMeshComponent*>& Meshes);
 	/** This section of a bumper looks different from the model from now on, for example another number plate. End: 0 = front, 1 = back */
 	void SetBumperSection(int32 End, int32 SectionIndex, const TArray<FVector>& Positions, const TArray<FVector>& Normals, const TArray<int32>& Triangles);
@@ -142,6 +142,11 @@ public:
 
 	/** Something heavy goes through the window that is nearest to this place (car space). */
 	void SmashWindow(const FVector& Point);
+	/** The pane beside a front seat. Door: 0 = left, 1 = right */
+	bool IsDoorWindowOpen(int32 Door) const { return Windows[FirstDoorWindow + Door].bGone; }
+	/** From now on it is down for good */
+	void RollWindowDown(int32 Door);
+	void SmashDoorWindow(int32 Door);
 
 	/** Blown up: no windows, no lamps, no bonnet and bumpers, and the engine smokes. */
 	void Wreck();
@@ -174,6 +179,7 @@ private:
 	void LoosenParts(const FCrashPush& Push);
 	void BreakLamps();
 	void BreakLamp(int32 Lamp);
+	static constexpr int32 FirstDoorWindow = 4;
 	void HurtWindows(const FVector& Point, const FVector& Inwards, float Speed);
 	void CrackWindow(const FCarWindow& Window, const FVector& Point);
 	void BreakWindow(FCarWindow& Window);

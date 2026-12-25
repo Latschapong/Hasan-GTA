@@ -192,7 +192,7 @@ def build():
 
     # ---- apartment blocks ----
     for i, (cx, cy, ww, dd, fl, col, acc, bal) in enumerate(start.BLOCKS):
-        w.block(far, cx, cy, ww, dd, fl, col, acc, 14 if i == 0 else 2 + 3 * i, bal)
+        w.block(far, cx, cy, ww, dd, fl, col, acc, 14 if i == 4 else 3 if i == 0 else 2 + 3 * i, bal)
 
     # ---- the middle: parking lot with a ramp, recycling point, kebab stand, park ----
     for i in range(12):

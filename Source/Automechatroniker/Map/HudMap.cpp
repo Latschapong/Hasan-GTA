@@ -5,9 +5,12 @@
 #include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
+#include "AutoPlayerSettings.h"
 #include "HasanCar.h"
 #include "ImpoundYard.h"
+#include "Mission.h"
 #include "Police.h"
+#include "Tiefgarage.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
@@ -138,6 +141,50 @@ namespace
 			}
 		}
 		return nullptr;
+	}
+
+	/** Missions, jobs and Hasan's home. Where: map metres to the screen, false if it cannot be seen there. bFar: it may stand at the edge. */
+	template <typename FWhere>
+	void DrawPlaces(FMapShapes& Shapes, const AIslandMap& Island, float Size, const FWhere& Where)
+	{
+		const auto ToMap = [&Island](const FVector& Place)
+		{
+			const FVector Spot = Island.MapPosition(Place);
+			return FVector2D(Spot.X, Spot.Y);
+		};
+		FVector2D Spot;
+		if (const ATiefgarage* Home = ATiefgarage::Find(Island.GetWorld()); Home && Where(ToMap(Home->GetActorLocation()), false, Spot))
+		{
+			// A little house
+			for (const double S : { Size * 1.3, Size * 0.95 })
+			{
+				const FLinearColor Color = S > Size ? FLinearColor::Black : FLinearColor(0.75f, 0.9f, 1.f);
+				Shapes.Polygon({ Spot + FVector2D(-S * 0.7, -S * 0.1), Spot + FVector2D(S * 0.7, -S * 0.1), Spot + FVector2D(S * 0.7, S * 0.8), Spot + FVector2D(-S * 0.7, S * 0.8) }, Color);
+				Shapes.Polygon({ Spot + FVector2D(0.0, -S), Spot + FVector2D(S, -S * 0.05), Spot + FVector2D(-S, -S * 0.05) }, Color);
+			}
+		}
+		const AMissions* Missions = AMissions::Find(Island.GetWorld());
+		if (!Missions)
+		{
+			return;
+		}
+		TArray<FMissionMarker> Markers;
+		Missions->GetMarkers(Markers);
+		const FLinearColor Mark = UAutoPlayerSettings::Get()->GetInk(EInk::Mark);
+		for (const FMissionMarker& Marker : Markers)
+		{
+			if (!Where(ToMap(Marker.Place), !Marker.bJob, Spot))
+			{
+				continue;
+			}
+			const float Round = Size * (Marker.bJob ? 0.55f : 0.85f);
+			Shapes.Disc(Spot, Round * 1.35f, FLinearColor::Black);
+			Shapes.Disc(Spot, Round, Mark);
+			if (Marker.bStart && !Marker.bJob)
+			{
+				Shapes.Disc(Spot, Round * 0.4f, FLinearColor::Black);
+			}
+		}
 	}
 
 	/** A blue square with a white bar, like a sign of the police */
@@ -397,6 +444,11 @@ bool FHudMap::DrawInto(AHUD& Hud, UCanvas& Canvas, const FBox2D& Area, float Met
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 5.f * Unit, 1.5f * Unit);
 	}
 	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
+	DrawPlaces(Shapes, *Island, 7.f * Unit, [&](const FVector2D& Map, bool, FVector2D& Out)
+	{
+		Out = OnScreen(Map);
+		return Area.IsInside(Out);
+	});
 	if (Target.IsSet())
 	{
 		DrawTarget(Shapes, OnScreen(*Target), 8.f * Unit);
@@ -452,6 +504,7 @@ bool FHudMap::Draw(AHUD& Hud, UCanvas& Canvas)
 		Restored.Reset();
 		SetTarget(FVector2D(Goal.X, Goal.Y), Place);
 	}
+	FollowMission(Place);
 	UpdateRoute(Place);
 
 	if (bOpen)
@@ -488,11 +541,12 @@ bool FHudMap::GetWaypoint(FVector& OutPlace) const
 		OutPlace = Restored.GetValue();
 		return true;
 	}
-	if (!Target.IsSet() || !Island.IsValid())
+	const TOptional<FVector2D>& Own = bForMission ? OwnTarget : Target;
+	if (!Own.IsSet() || !Island.IsValid())
 	{
 		return false;
 	}
-	OutPlace = Island->WorldPosition(FVector(Target->X, Target->Y, Island->GetData().GroundHeight(Target->X, Target->Y)));
+	OutPlace = Island->WorldPosition(FVector(Own->X, Own->Y, Island->GetData().GroundHeight(Own->X, Own->Y)));
 	return true;
 }
 
@@ -500,6 +554,50 @@ void FHudMap::ClearTarget()
 {
 	Target.Reset();
 	Route.Clear();
+}
+
+void FHudMap::FollowMission(const FVector& Place)
+{
+	const AMissions* Missions = AMissions::Find(Island->GetWorld());
+	if (Missions && Missions->IsInScene())
+	{
+		return;
+	}
+	TArray<FMissionMarker> Markers;
+	if (Missions)
+	{
+		Missions->GetMarkers(Markers);
+	}
+	const FMissionMarker* Goal = Markers.FindByPredicate([](const FMissionMarker& Marker) { return !Marker.bStart; });
+	if (Goal)
+	{
+		const FVector Spot = Island->MapPosition(Goal->Place);
+		const FVector2D Wanted(Spot.X, Spot.Y);
+		if (!MissionGoal.IsSet() || (*MissionGoal - Wanted).Size() > 40.0) // it may walk or drive
+		{
+			if (!bForMission)
+			{
+				OwnTarget = Target;
+			}
+			MissionGoal = Wanted;
+			bForMission = true;
+			SetTarget(Wanted, Place);
+		}
+	}
+	else if (MissionGoal.IsSet())
+	{
+		MissionGoal.Reset();
+		if (bForMission)
+		{
+			bForMission = false;
+			ClearTarget();
+			if (OwnTarget.IsSet())
+			{
+				SetTarget(FVector2D(*OwnTarget), Place);
+			}
+		}
+		OwnTarget.Reset();
+	}
 }
 
 void FHudMap::UpdateRoute(const FVector& Place)
@@ -517,7 +615,7 @@ void FHudMap::UpdateRoute(const FVector& Place)
 	if ((Here - *Target).Size() < ArrivedDistance || (!Route.IsEmpty() && Route.GetRemaining() < ArrivedDistance && Beside < ArrivedDistance))
 	{
 		ClearTarget();
-		ArrivedTime = 3.f;
+		ArrivedTime = bForMission ? 0.f : 3.f; // there the mission says what comes next
 	}
 	else if ((Beside > LostDistance || Route.IsEmpty()) && NextPlan <= 0.f)
 	{
@@ -592,6 +690,11 @@ void FHudMap::DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const F
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 1.5f * Unit);
 	}
 	DrawPolice(Shapes, *Island, OnScreen, 1.0 / Scale, Unit);
+	DrawPlaces(Shapes, *Island, 8.f * Unit, [&](const FVector2D& Map, bool bFar, FVector2D& Out)
+	{
+		Out = OnMap(Map - Here);
+		return bFar || (OnScreen(Map) - Out).Size() < 1.0;
+	});
 	Shapes.Draw(Canvas);
 	const FVector2D North = OnMap(FVector2D(0.0, 100000.0));
 	DrawName(Hud, TEXT("N"), FLinearColor::White, static_cast<float>(North.X), static_cast<float>(North.Y) - 9.f * Unit, 1.1f * Unit, 0.5f);
@@ -698,10 +801,12 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	const bool bOnTarget = Target.IsSet() && (OnScreen(*Target) - *Pointer).Size() < 16.0 * Unit;
 	if (bRemove || (bChoose && bOnTarget))
 	{
+		bForMission = false;
 		ClearTarget();
 	}
 	else if (bChoose)
 	{
+		bForMission = false;
 		SetTarget(Center + FromMiddle(*Pointer) / Scale, Place);
 	}
 
@@ -721,6 +826,11 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 2.f * Unit);
 	}
 	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
+	DrawPlaces(Shapes, *Island, 11.f * Unit, [&](const FVector2D& Map, bool, FVector2D& Out)
+	{
+		Out = OnScreen(Map);
+		return true;
+	});
 	Shapes.Draw(Canvas);
 
 	// Big places first; a name that would cover another one waits until you zoom in

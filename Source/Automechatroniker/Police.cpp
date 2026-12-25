@@ -276,7 +276,7 @@ void APolice::FindWitnesses(ECrime Kind, const FVector& Place, const ACitizen* V
 	bool bSomebody = false;
 	for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
 	{
-		if (!IsValid(Somebody.Get()) || !Somebody->IsUpright() || Somebody->IsOfficer() || Somebody->GetState() == ECitizenState::Held)
+		if (!IsValid(Somebody.Get()) || !Somebody->IsUpright() || Somebody->IsOfficer() || Somebody->IsFriend() || Somebody->GetState() == ECitizenState::Held)
 		{
 			continue;
 		}

@@ -7,6 +7,7 @@
 #include "PhoneLines.h"
 #include "HasanPhone.generated.h"
 
+class AHasanCar;
 class AHasanCharacter;
 class AHUD;
 class UAutoSaveGame;
@@ -24,7 +25,10 @@ enum class EPhoneApp : uint8
 	Stream,
 	Map,
 	Bank,
-	Save
+	Save,
+	Settings,
+	/** What a car is worth, and what is inside it that somebody should know */
+	CarCheck
 };
 
 struct FPhoneMessage
@@ -68,6 +72,8 @@ public:
 
 	/** Hasan did something, or something happened to him. Tsüri Live and everybody he knows hear of it. */
 	static void Report(const UWorld* World, EDeed Deed, const FVector& Place);
+	/** Somebody writes this right now, because of the story. Voice: seconds of a voice note */
+	void Bring(EContact Who, const TCHAR* Text, int32 Voice = 0);
 	/** The people he knows have heard of it: one or two of them will write. */
 	void Hear(EDeed Deed);
 
@@ -90,7 +96,7 @@ public:
 	// ---- For the screen ----
 	EPhoneApp GetApp() const { return App; }
 	int32 GetRow() const { return Row; }
-	static constexpr int32 NumHomeRows = 5;
+	static constexpr int32 NumHomeRows = 7;
 	/** Which app is in this row of the first screen */
 	static EPhoneApp GetHomeApp(int32 Index);
 	const FPhoneChat& GetChat(EContact Who) const { return Chats[static_cast<int32>(Who)]; }
@@ -102,6 +108,13 @@ public:
 	bool IsFamilyIn() const;
 	/** The last thing the bank or the save app has said */
 	const FString& GetAnswer() const { return Answer; }
+	/** The car he points the phone at, or null, and how much of it is read (0..1) */
+	const AHasanCar* GetChecked() const { return Checked.Get(); }
+	float GetCheckPart() const { return FMath::Min(1.f, CheckTime / CheckLength); }
+	/** Edi's little box that says it is the key */
+	bool HasCloner() const { return bCloner; }
+	/** He would have needed it: now Edi has one for sale */
+	void OfferCloner();
 	/** Metres across the screen of the map */
 	double GetMapWidth() const;
 	/** A new message, for a few seconds. Null if there is none. */
@@ -126,7 +139,7 @@ private:
 		EContact Who = EContact::Mama;
 		int32 Line = INDEX_NONE;
 		/** Instead of a line */
-		const TCHAR* Text = nullptr;
+		FString Text;
 		float Due = 0.f;
 	};
 
@@ -136,10 +149,13 @@ private:
 	void Arrive(EContact Who, const FPhoneMessage& Message, bool bWantsAnswer);
 	void UpdateMama(float DeltaTime);
 	void UpdateModel();
+	void UpdateCheck(float DeltaTime);
 	bool CanHold() const;
 	void Enter(EPhoneApp NewApp);
 	int32 CountRows() const;
 	void ReplyTo(int32 Index);
+	/** Business with Edi: his list, and the box if he has offered it */
+	void AddEdiReplies(EContact Who, TArray<const FPhoneReply*>& Out) const;
 	AHasanCharacter* GetHasan() const;
 
 	UPROPERTY(Transient)
@@ -152,6 +168,15 @@ private:
 	EContact Partner = EContact::Mama;
 	FString Answer;
 	int32 MapZoom = 1;
+	bool bCloner = false;
+	bool bClonerOffered = false;
+	/** The last list of Edi that he has read, see AEdiDeals::GetListNumber */
+	int32 ListRead = INDEX_NONE;
+
+	/** Seconds until the phone knows everything about a car */
+	static constexpr float CheckLength = 1.1f;
+	TWeakObjectPtr<AHasanCar> Checked;
+	float CheckTime = 0.f;
 
 	FPhoneChat Chats[PhoneLines::NumContacts];
 	TArray<FComing> Coming;

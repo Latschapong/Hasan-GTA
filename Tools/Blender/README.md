@@ -11,6 +11,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `car.py` | The Göppel GTI, its two doors and its wheel |
 | `helicopter.py` | The police helicopter, its two rotors and its searchlight |
 | `radar.py` | The speed camera and its foot |
+| `towing.py` | The crane of the tow car with its hook, the job board and a pizza box |
 | `yard.py` | The yard where the police keep cars, and its gate |
 | `cracks.py` | The picture of cracked glass (run it alone) |
 | `blood.py` | Splashes, pools, drips and footprints of blood (run it alone) |

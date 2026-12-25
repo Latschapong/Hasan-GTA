@@ -15,6 +15,7 @@
 #include "PersonModels.h"
 #include "Police.h"
 #include "StreetPeople.h"
+#include "UsePlace.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -130,6 +131,14 @@ void AImpoundYard::BeginPlay()
 
 	AutoModels::Build(Yard, AutoData_ImpoundYard::Model);
 	AutoModels::Build(Gate, AutoData_ImpoundGate::Model);
+
+	const TWeakObjectPtr<AImpoundYard> Self(this);
+	FUsePlace Button;
+	Button.Owner = this;
+	Button.GetHint = [Self](const AHasanCharacter& Hasan) { return Self.IsValid() ? Self->GetHint(Hasan) : FString(); };
+	Button.Use = [Self](AHasanCharacter& Hasan) { return Self.IsValid() && Self->Use(Hasan); };
+	Button.GetPart = [Self]() { return Self.IsValid() ? Self->GetPicking() : -1.f; };
+	UsePlaces::Add(Button);
 
 	const double High = 0.5 * YardFence;
 	AddWall(FVector(-YardHalfX, 0.0, High), FVector(8.0, YardHalfY, High));

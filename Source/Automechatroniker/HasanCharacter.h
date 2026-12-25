@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AimHelp.h"
 #include "GameFramework/Character.h"
 #include "Gore.h"
 #include "HasanCharacter.generated.h"
@@ -26,6 +27,7 @@ class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+enum class EPersonAct : uint8;
 struct FPersonHit;
 
 /**
@@ -88,6 +90,13 @@ public:
 	bool HasSurrendered() const { return bSurrendered; }
 	/** Both hands at this thing, for as long as somebody calls it every frame */
 	void WorkOn(const FVector& Thing);
+	/** With a screw, his phone, or whatever a scene wants */
+	bool AreHandsBusy() const;
+	/** While a story scene goes on: he stops whatever he does, and the player only watches. */
+	void Freeze(bool bNewFrozen);
+	bool IsFrozen() const { return bFrozen; }
+	/** What he does with his body while he is frozen */
+	void ActOut(EPersonAct Act) { SceneAct = Act; }
 	/** Hands up, or down again */
 	void SwitchSurrender();
 	/** The police have him. Goes on like a knockout, but he stays on his feet. */
@@ -162,6 +171,9 @@ public:
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanEarsComponent> Ears;
+
+	/** For whoever aims with a stick */
+	FAimHelp AimHelp;
 
 	/** The car radio. It stays with him from car to car. */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -366,6 +378,7 @@ private:
 	void UpdateFacing(float DeltaSeconds);
 	/** Puts together the camera from its normal place and the place over his shoulder. */
 	void UpdateCamera(float DeltaSeconds);
+	void UpdateAimHelp(float DeltaSeconds);
 
 	/** Red footprints */
 	void UpdateSteps();
@@ -386,8 +399,12 @@ private:
 	float WakingUp = 0.f;
 
 	bool bSneaking = false;
+	bool bFrozen = false;
+	EPersonAct SceneAct = {};
 	bool bSurrendered = false;
 	float WorkTime = 0.f;
+	/** How high it is, from the middle of his body: kneels, bends over it or stands (cm) */
+	double WorkHigh = 0.0;
 	bool bArrested = false;
 	bool bSprinting = false;
 	bool bTumbling = false;

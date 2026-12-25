@@ -40,6 +40,10 @@ private:
 	void DrawBank(const AHasanCharacter& Hasan);
 	void DrawMap(const AHasanCharacter& Hasan);
 	void DrawSave(const UHasanPhoneComponent& Phone);
+	void DrawSettings(const UHasanPhoneComponent& Phone);
+	void DrawCarCheck(const UHasanPhoneComponent& Phone);
+	/** One line of a table */
+	void DrawFact(const TCHAR* Name, const FString& Value, const FLinearColor& Color, float Y);
 	void DrawHeader(const FString& Title, const FLinearColor& Color);
 	void DrawFooter(const TCHAR* Text);
 	void DrawAppIcon(EPhoneApp App, float X, float Y);

@@ -210,7 +210,7 @@ ACitizen* UTsueriLiveComponent::FindWitness(const FVector& Place, double Nearest
 	double BestValue = 0.0;
 	for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
 	{
-		if (!IsValid(Somebody.Get()) || Somebody->IsOfficer() || !Somebody->IsUpright() || Somebody->IsFighting() || Somebody->GetState() == ECitizenState::Held)
+		if (!IsValid(Somebody.Get()) || Somebody->IsOfficer() || Somebody->IsFriend() || !Somebody->IsUpright() || Somebody->IsFighting() || Somebody->GetState() == ECitizenState::Held)
 		{
 			continue;
 		}

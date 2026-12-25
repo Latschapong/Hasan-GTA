@@ -219,6 +219,11 @@ void UHasanWeaponsComponent::SetCarAim(bool bAim, bool bShoot)
 		}
 		Select(Small);
 	}
+	if ((bAim || bShoot) && Ride.IsValid())
+	{
+		// No time to wind it down
+		Ride->OpenForGun();
+	}
 	bAimWanted = bAim;
 	if (bShoot != bTriggerHeld)
 	{

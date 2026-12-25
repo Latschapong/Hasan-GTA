@@ -48,11 +48,15 @@ EHeadlights UCarElectricsComponent::NextHeadlights()
 	return Headlights;
 }
 
+bool UCarElectricsComponent::HasAlarm() const
+{
+	const AActor* Car = GetOwner();
+	return !bDead && Car && Car->GetUniqueID() % 5 < 3;
+}
+
 void UCarElectricsComponent::StartAlarm()
 {
-	// The same car always has one or never
-	const AActor* Car = GetOwner();
-	if (!bDead && Car && Car->GetUniqueID() % 5 < 3)
+	if (HasAlarm())
 	{
 		if (AlarmTime <= 0.f)
 		{
@@ -121,6 +125,7 @@ void UCarElectricsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		NextWarning = 0.45f;
 		AStreetPeople::Report(GetWorld(), EStreetNoise::Horn, GetOwner()->GetActorLocation(), GetOwner());
 	}
+	GreetTime = FMath::Max(0.f, GreetTime - DeltaTime);
 	ShowLamps();
 }
 
@@ -171,10 +176,11 @@ void UCarElectricsComponent::MakeLamps()
 void UCarElectricsComponent::ShowLamps()
 {
 	const bool bFlash = AlarmTime > 0.f && FMath::Fmod(AlarmTime * AlarmPace, 1.f) < 0.5f;
+	const bool bGreets = GreetTime > 0.f && FMath::Fmod(GreetTime, 0.55f) > 0.22f;
 	const bool bBlink = Indicator != 0 && FMath::Fmod(IndicatorTime, IndicatorPace) < 0.55f * IndicatorPace;
 	const float Beam = Headlights == EHeadlights::Full || bFlash ? 1.f : Headlights == EHeadlights::Dipped ? 0.6f : 0.f;
 	const float Wanted[NumGroups] = { Beam, bDead ? 0.f : bBraking ? 1.f : Headlights != EHeadlights::Off ? 0.35f : 0.f,
-		bFlash || (bBlink && Indicator < 0) ? 1.f : 0.f, bFlash || (bBlink && Indicator > 0) ? 1.f : 0.f };
+		bFlash || bGreets || (bBlink && Indicator < 0) ? 1.f : 0.f, bFlash || bGreets || (bBlink && Indicator > 0) ? 1.f : 0.f };
 	bool bChanged = false;
 	bool bAnything = false;
 	for (int32 Group = 0; Group < NumGroups; ++Group)
