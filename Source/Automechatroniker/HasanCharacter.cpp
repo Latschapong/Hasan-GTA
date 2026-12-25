@@ -1512,6 +1512,15 @@ void AHasanCharacter::UpdateSurrender()
 	{
 		Body->Acting->SetAct(EPersonAct::Read);
 	}
+	if (bFrozen)
+	{
+		Weapons->PutAwayFor(0.4f);
+		Health->Protect(0.3f);
+		if (!IsHelpless() && !Body->IsBusyWithCar())
+		{
+			Body->Acting->SetAct(SceneAct);
+		}
+	}
 	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
 	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || IsHelpless() || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
 	{
@@ -1522,6 +1531,33 @@ void AHasanCharacter::UpdateSurrender()
 		Weapons->PutAwayFor(0.4f);
 		Body->Acting->SetAct(EPersonAct::HandsUp);
 	}
+}
+
+void AHasanCharacter::Freeze(bool bNewFrozen)
+{
+	bFrozen = bNewFrozen;
+	SceneAct = EPersonAct::None;
+	if (!bFrozen)
+	{
+		EnableInput(nullptr);
+		return;
+	}
+	DisableInput(nullptr);
+	StopSprint();
+	StopAiming();
+	StopFiring();
+	EnterCarCountdown = -1.f;
+	EndRoll();
+	Weapons->CloseWheel(false);
+	SetSlowMotion(false);
+	CloseTrunk();
+	Phone->Close();
+	Cover->Leave();
+	Climb->Cancel();
+	Melee->Interrupt();
+	bSneaking = false;
+	bSurrendered = false;
+	GetCharacterMovement()->StopMovementImmediately();
 }
 
 void AHasanCharacter::GetArrested()

@@ -4,12 +4,14 @@
 #include "AutoHud.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
+#include "CarWash.h"
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
 #include "HasanWeapons.h"
 #include "ImpoundYard.h"
+#include "Mission.h"
 
 #include "Engine/Engine.h"
 #include "Engine/StaticMeshActor.h"
@@ -56,6 +58,8 @@ void AAutoGameMode::StartPlay()
 	{
 		BuildDemoStreet(StartTransform);
 	}
+
+	AMissions::Get(World);
 
 	if (GEngine)
 	{
@@ -248,4 +252,8 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	World->SpawnActor<ADemoStreet>(ADemoStreet::StaticClass(), Ground, FRotator(0.f, StartTransform.Rotator().Yaw, 0.f), Params);
+
+	// Dietikon is not that near, but this street has no other place for Edi
+	const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
+	ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 }

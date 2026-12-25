@@ -1900,7 +1900,7 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 
 	// ---- The nearer door, unless there is a wall ----
 	const FVector Local = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
-	DoorSide = Local.Y > 0.0 ? 1.f : -1.f;
+	DoorSide = Local.Y > 0.0 && !Passenger.IsValid() ? 1.f : -1.f;
 	if (!IsDoorFree(DoorSide, Driver) && IsDoorFree(-DoorSide, Driver))
 	{
 		DoorSide = -DoorSide;

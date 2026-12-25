@@ -68,6 +68,8 @@ public:
 
 	/** Hasan did something, or something happened to him. Tsüri Live and everybody he knows hear of it. */
 	static void Report(const UWorld* World, EDeed Deed, const FVector& Place);
+	/** Somebody writes this right now, because of the story. Voice: seconds of a voice note */
+	void Bring(EContact Who, const TCHAR* Text, int32 Voice = 0);
 	/** The people he knows have heard of it: one or two of them will write. */
 	void Hear(EDeed Deed);
 

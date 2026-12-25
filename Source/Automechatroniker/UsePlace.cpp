@@ -4,6 +4,7 @@
 #include "HasanCharacter.h"
 
 #include "Engine/World.h"
+#include "GameFramework/Controller.h"
 
 namespace
 {
@@ -29,6 +30,10 @@ void UsePlaces::Add(const FUsePlace& Place)
 FString UsePlaces::FindHint(const AHasanCharacter& Hasan, float& OutPart)
 {
 	OutPart = -1.f;
+	if (!Hasan.GetController() || Hasan.IsFrozen())
+	{
+		return FString(); // sits in a car, or only watches
+	}
 	for (const FUsePlace& Place : KnownUsePlaces())
 	{
 		if (!IsUseful(Place, Hasan))

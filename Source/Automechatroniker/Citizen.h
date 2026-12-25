@@ -71,6 +71,8 @@ public:
 
 	/** Looks after the streets, not a passer-by */
 	virtual bool IsOfficer() const { return false; }
+	/** Belongs to the story: does not phone the police and does not go away by itself */
+	virtual bool IsFriend() const { return false; }
 	/** Makes no noise and no light goes on: sneaks */
 	virtual bool IsQuiet() const { return false; }
 

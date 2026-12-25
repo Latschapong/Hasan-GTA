@@ -14,6 +14,7 @@
 #include "HasanMelee.h"
 #include "HasanWallet.h"
 #include "Helicopter.h"
+#include "Mission.h"
 #include "Police.h"
 #include "StreetPeople.h"
 #include "UsePlace.h"
@@ -273,6 +274,14 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	FontHeight = 0.f;
 	Hud->GetTextSize(TEXT("Hg"), LetterWidth, FontHeight, Font, 1.f);
 
+	const AMissions* Missions = AMissions::Find(Hud->GetWorld());
+	if (Missions && Missions->IsInScene() && Missions->GetFade() < 1.f)
+	{
+		// Now one only watches
+		MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, false);
+		Hud = nullptr;
+		return;
+	}
 	DrawInstinct(Hasan);
 	DrawTalk(Hasan);
 	DrawHealth(Hasan);
@@ -301,6 +310,10 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	DrawMoney(Hasan, bOnFoot);
 	DrawLetter(Hasan);
 	PhoneScreen.Draw(*Hud, Hasan, bOnFoot, Font, FontHeight, Unit, Wide);
+	if (Missions)
+	{
+		MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, Hasan.Phone->IsOpen());
+	}
 	DrawKnockout(Hasan);
 	Hud = nullptr;
 }

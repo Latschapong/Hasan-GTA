@@ -26,6 +26,7 @@ class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+enum class EPersonAct : uint8;
 struct FPersonHit;
 
 /**
@@ -88,6 +89,11 @@ public:
 	bool HasSurrendered() const { return bSurrendered; }
 	/** Both hands at this thing, for as long as somebody calls it every frame */
 	void WorkOn(const FVector& Thing);
+	/** While a story scene goes on: he stops whatever he does, and the player only watches. */
+	void Freeze(bool bNewFrozen);
+	bool IsFrozen() const { return bFrozen; }
+	/** What he does with his body while he is frozen */
+	void ActOut(EPersonAct Act) { SceneAct = Act; }
 	/** Hands up, or down again */
 	void SwitchSurrender();
 	/** The police have him. Goes on like a knockout, but he stays on his feet. */
@@ -386,6 +392,8 @@ private:
 	float WakingUp = 0.f;
 
 	bool bSneaking = false;
+	bool bFrozen = false;
+	EPersonAct SceneAct = {};
 	bool bSurrendered = false;
 	float WorkTime = 0.f;
 	bool bArrested = false;

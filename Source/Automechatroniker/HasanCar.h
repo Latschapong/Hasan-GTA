@@ -129,6 +129,8 @@ public:
 	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
+	/** Somebody has lent it to him: no wires, no alarm, and nobody phones the police */
+	void GiveKey() { bHotwired = true; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
 	/** Where he stands to open it (in the world, on the road) */
 	FVector GetTrunkPlace() const;
@@ -163,6 +165,9 @@ public:
 	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
 	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
 	void SeatDriver(ACitizen* Somebody);
+	/** Somebody sits beside him: he only gets in on the left now. Null: the seat is free */
+	void SetPassenger(ACitizen* Somebody) { Passenger = Somebody; }
+	ACitizen* GetPassenger() const { return Passenger.Get(); }
 	/** Where the middle of somebody on a front seat is, and one push at a door: it swings open and shut again by itself. Side: -1 left, 1 right */
 	FVector GetSeatPlace(float Side) const;
 	void ThrowDoorOpen(int32 Door) { SetDoorAngle(Door, DoorOpenAngle); DoorHold[Door] = 0.65f; }
@@ -538,6 +543,7 @@ private:
 	bool bTrafficDriver = false;
 	/** Sits in his way */
 	TWeakObjectPtr<ACitizen> Seated;
+	TWeakObjectPtr<ACitizen> Passenger;
 	float KnockToTell = 0.f;
 
 	bool bHasansCar = false;

@@ -42,5 +42,19 @@ def roof_sign():
     return m
 
 
+def grinder():
+    """The angle grinder with Kevin's own silencer, made out of a Thermos. Origin = the right hand."""
+    m = Model("Grinder")
+    m.loft([tube_ring((x, 0, 0), (1, 0, 0), r, r, 10, ref=(0, 1, 0)) for x, r in ((-13, 2.4), (-11, 3.0), (6, 2.9), (13, 3.5), (19, 3.3))], "#1f4d3a")
+    m.box((1, 0, -3.2), (12, 1.6, 1.4), DARK)                                   # the switch
+    m.beam((14, 0, 0), (14, 12, 0), 2.6, 2.6, DARK)                             # second handle
+    m.loft([tube_ring((x, 0, 0), (1, 0, 0), r, r, 14, ref=(0, 1, 0)) for x, r in ((8, 5.4), (25, 5.4), (27, 4.6))], "#a5452a", cap0=False)
+    for x in (10, 23):
+        m.loft([tube_ring((x + d, 0, 0), (1, 0, 0), 5.7, 5.7, 14, ref=(0, 1, 0)) for d in (0, 2.4)], "#c9ccc6")      # tape
+    m.loft([tube_ring((29, 0, z), (0, 0, 1), 7.5, 7.5, 18) for z in (-5.2, -4.8)], "#6d6256")
+    m.box((27, 0, -2.6), (5, 5, 5), STEEL)
+    return m
+
+
 def build_all():
-    return [burner(), bottle(), roof_sign()]
+    return [burner(), bottle(), roof_sign(), grinder()]

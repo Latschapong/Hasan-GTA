@@ -258,6 +258,15 @@ void UHasanPhoneComponent::Arrive(EContact Who, const FPhoneMessage& Message, bo
 	AHasanCharacter::Rumble(GetWorld(), 0.16f, 0.35f);
 }
 
+void UHasanPhoneComponent::Bring(EContact Who, const TCHAR* Text, int32 Voice)
+{
+	FPhoneMessage Message;
+	Message.Text = Text;
+	Message.Hour = GetHourText(GetWorld());
+	Message.Voice = Voice;
+	Arrive(Who, Message, false);
+}
+
 bool UHasanPhoneComponent::IsFamilyIn() const
 {
 	return MamaStep > FamilyStep;
