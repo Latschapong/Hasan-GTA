@@ -73,6 +73,15 @@ public:
 	/** The quick roll while he aims */
 	bool IsRolling() const { return RollTime >= 0.f; }
 
+	/** Hands up: he gives up, and nobody shoots at him any more */
+	bool HasSurrendered() const { return bSurrendered; }
+	/** Hands up, or down again */
+	void SwitchSurrender();
+	/** The police have him. Goes on like a knockout, but he stays on his feet. */
+	void GetArrested();
+	/** The black picture right now is because of the police */
+	bool WasArrested() const { return bArrested; }
+
 	/** Knocked out: seconds since then in real time, or negative. */
 	float GetDownTime() const { return DownTime; }
 	/** Back on his feet at the garage: how much of the black picture is left, 1 to 0. */
@@ -187,6 +196,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SneakAction;
 
+	/** H: hands up, and down again */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SurrenderAction;
+
 	/** G: sets off the sticky bombs */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -257,6 +270,7 @@ private:
 	void CloseWheel();
 	void SetSlowMotion(bool bSlow);
 	void SwitchSneaking();
+	void UpdateSurrender();
 	float FindWalkSpeed() const;
 
 	void UseTrunk();
@@ -299,6 +313,8 @@ private:
 	float WakingUp = 0.f;
 
 	bool bSneaking = false;
+	bool bSurrendered = false;
+	bool bArrested = false;
 	bool bSprinting = false;
 	bool bTumbling = false;
 	float TumbleTime = 0.f;

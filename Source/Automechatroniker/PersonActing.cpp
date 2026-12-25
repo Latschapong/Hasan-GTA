@@ -530,6 +530,17 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		break;
 	case EPersonAct::Sit:
 		return FHasanPose::Drive(0.f);
+	case EPersonAct::Phone:
+	{
+		const float Talk = FMath::Sin(Time * 5.2f) * (0.5f + 0.5f * FMath::Sin(Time * 1.3f));
+		Pose[EHasanBone::Chest] = Lean(6.f + 2.f * Talk);
+		Pose[EHasanBone::Head] = Tip(9.f) * Lean(4.f) * Turn(6.f * FMath::Sin(Time * 0.9f));
+		Pose[EHasanBone::UpperArmR] = Turn(-21.f) * Spread(65.f + 1.5f * Talk, 1.f) * Swing(70.f);
+		Pose[EHasanBone::ForearmR] = Turn(16.f) * Spread(-15.f, 1.f) * Swing(135.f);
+		Pose[EHasanBone::UpperArmL] = Spread(10.f, -1.f) * Swing(20.f + 16.f * Talk);
+		Pose[EHasanBone::ForearmL] = Turn(14.f) * Swing(58.f + 26.f * Talk);
+		break;
+	}
 	default:
 		break;
 	}

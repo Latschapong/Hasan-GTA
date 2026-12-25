@@ -21,6 +21,8 @@ struct FWalkway
 	float HalfWidth = 50.f;
 };
 
+enum class ECrime : uint8;
+
 enum class EStreetNoise : uint8
 {
 	Shot,
@@ -65,9 +67,12 @@ public:
 	/** Everybody near an explosion */
 	static void ReportBlast(UWorld* World, const FVector& Location, float Power, double Radius);
 
-	/** For the police later: called when somebody saw that Hasan did something. How bad: 1 = a fist fight, 2 = shots, 3 = somebody is dead. */
-	TFunction<void(int32 HowBad, const FVector& Place, ACitizen* Witness)> OnCrime;
-	void ReportCrime(int32 HowBad, const FVector& Place, const ACitizen* Victim);
+	/** Hasan did something that the police should not know: see APolice::NoteCrime. */
+	void ReportCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim);
+	/** Somebody who was made elsewhere, like a police officer, belongs to the street from now on. */
+	void Adopt(ACitizen* Somebody) { Citizens.Add(Somebody); }
+	/** Can the player see this place right now? */
+	bool IsInView(const FVector& Place) const;
 
 	// ---- For the citizens ----
 	AHasanCharacter* GetHasan() const { return Hasan.Get(); }
@@ -102,7 +107,6 @@ private:
 	/** Bottles, bricks and cones along the ways */
 	void SpawnThing();
 	void ForgetFarOnes();
-	bool IsInView(const FVector& Place) const;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<ACitizen>> Citizens;
@@ -119,7 +123,6 @@ private:
 	float SpawnPause = 0.f;
 	float SpeechPause = 0.f;
 	float ScreamPause = 0.f;
-	float CrimePause = 0.f;
 	int32 LastKind = -1;
 	bool bFirstCrowd = true;
 

@@ -4,6 +4,7 @@
 #include "AutoGameMode.h"
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
+#include "Explosive.h"
 #include "HasanCar.h"
 #include "HasanClimb.h"
 #include "CarRadio.h"
@@ -12,6 +13,7 @@
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
+#include "Police.h"
 #include "PersonHit.h"
 #include "GunSounds.h"
 #include "AutoPlayerSettings.h"
@@ -180,6 +182,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(ReloadAction, TEXT("IA_Reload_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
 	MakeAction(SneakAction, TEXT("IA_Sneak_Code"), EInputActionValueType::Boolean);
+	MakeAction(SurrenderAction, TEXT("IA_Surrender_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(WheelAction, TEXT("IA_WeaponWheel_Code"), EInputActionValueType::Boolean);
@@ -248,6 +251,9 @@ void AHasanCharacter::EnsureDefaultInput()
 	// Crouch: C / left stick pressed, like in GTA
 	Context->MapKey(SneakAction, EKeys::C);
 	Context->MapKey(SneakAction, EKeys::Gamepad_LeftThumbstick);
+
+	// Hands up: H. On the controller it is D-pad down, as long as there are no bombs to set off
+	Context->MapKey(SurrenderAction, EKeys::H);
 
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
@@ -377,6 +383,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	if (SneakAction)
 	{
 		Input->BindAction(SneakAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSneaking);
+	}
+	if (SurrenderAction)
+	{
+		Input->BindAction(SurrenderAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSurrender);
 	}
 	if (SetOffAction)
 	{
@@ -835,6 +845,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	UpdateSteps();
 	UpdateTrunk(DeltaSeconds);
 	UpdateHealth(DeltaSeconds);
+	UpdateSurrender();
 	UpdateFacing(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 }
@@ -870,7 +881,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
 	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f);
-	if (!Health->IsDown())
+	if (!Health->IsDown() && !bArrested)
 	{
 		return;
 	}
@@ -887,11 +898,11 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 		StopFiring();
 		StopSprint();
 		EnterCarCountdown = -1.f;
-		UE_LOG(LogAuto, Log, TEXT("Hasan is knocked out"));
+		UE_LOG(LogAuto, Log, TEXT("Hasan is %s"), bArrested ? TEXT("arrested") : TEXT("knocked out"));
 	}
 	DownTime += RealSeconds;
 	Weapons->PutAwayFor(0.5f);
-	if (!Body->IsBusyWithCar() && !GetCharacterMovement()->IsFalling())
+	if (!bArrested && !Body->IsBusyWithCar() && !GetCharacterMovement()->IsFalling())
 	{
 		Body->SetCollapsed(true);
 	}
@@ -909,6 +920,19 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	{
 		Game->BringHome(this);
 	}
+	if (bArrested)
+	{
+		// They keep what everybody can see. As long as there is no shop to buy new ones, he finds it in his trunk again
+		for (int32 Slot = 0; Slot < UHasanWeaponsComponent::NumSlots; ++Slot)
+		{
+			if (UHasanWeaponsComponent::IsLong(Slot) && Weapons->GetPlace(Slot) == EWeaponPlace::OnHasan)
+			{
+				Weapons->MoveTo(Slot, EWeaponPlace::InTrunk);
+			}
+		}
+	}
+	bArrested = false;
+	bSurrendered = false;
 	bTumbling = false;
 	Body->SetTumbling(false);
 	Body->SetCollapsed(false);
@@ -1179,7 +1203,53 @@ void AHasanCharacter::ReloadWeapon()
 
 void AHasanCharacter::SetOffBombs()
 {
+	const APolice* Police = APolice::Find(GetWorld());
+	if (AExplosive::CountStickies(GetWorld()) == 0 && ((Police && Police->GetStars() > 0) || bSurrendered))
+	{
+		SwitchSurrender();
+		return;
+	}
 	Weapons->SetOffBombs();
+}
+
+void AHasanCharacter::SwitchSurrender()
+{
+	if (bSurrendered)
+	{
+		bSurrendered = false;
+	}
+	else if (!Trunk.IsValid() && !bTumbling && !IsRolling() && !IsClimbing() && DownTime < 0.f && !Body->IsBusyWithCar() && EnterCarCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	{
+		Melee->Interrupt();
+		StopAiming();
+		StopFiring();
+		StopSprint();
+		bSneaking = false;
+		bSurrendered = true;
+	}
+}
+
+void AHasanCharacter::UpdateSurrender()
+{
+	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
+	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || bTumbling || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
+	{
+		bSurrendered = false; // changed his mind
+	}
+	if (bRaised && !Body->IsBusyWithCar())
+	{
+		Weapons->PutAwayFor(0.4f);
+		Body->Acting->SetAct(EPersonAct::HandsUp);
+	}
+}
+
+void AHasanCharacter::GetArrested()
+{
+	if (DownTime < 0.f)
+	{
+		bArrested = true;
+		Melee->Interrupt();
+	}
 }
 
 void AHasanCharacter::NextWeapon()

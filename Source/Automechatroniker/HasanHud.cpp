@@ -10,6 +10,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
+#include "Police.h"
 #include "StreetPeople.h"
 
 #include "Engine/Engine.h"
@@ -22,6 +23,7 @@ namespace
 	constexpr int32 HudIconSize = 256;
 	constexpr int32 HudPieceSize = 512;
 	constexpr int32 HudEdgesSize = 64;
+	constexpr int32 HudStarSize = 96;
 	/** The wheel on a screen with 1080 lines: outer radius, and the inner one as a part of it */
 	constexpr float HudWheelRadius = 318.f;
 	constexpr float HudWheelHole = 0.54f;
@@ -166,6 +168,32 @@ void FHasanHud::MakePictures()
 	}
 	Piece.Reset(AutoMaterials::MakePicture(MoveTemp(Pixels), HudPieceSize));
 
+	// ---- A star: distance to the nearest of its ten sides ----
+	for (int32 Kind = 0; Kind < 2; ++Kind)
+	{
+		Pixels.SetNumUninitialized(HudStarSize * HudStarSize);
+		for (int32 Y = 0; Y < HudStarSize; ++Y)
+		{
+			for (int32 X = 0; X < HudStarSize; ++X)
+			{
+				const FVector2D Point(X + 0.5 - 0.5 * HudStarSize, 0.53 * HudStarSize - Y - 0.5);
+				// All tips are the same: turn and mirror the point into the half tip that points up
+				const double Fifth = UE_TWO_PI / 5.0;
+				double Angle = FMath::Atan2(Point.X, Point.Y);
+				Angle = FMath::Abs(Angle - Fifth * FMath::RoundToDouble(Angle / Fifth));
+				const FVector2D Folded = FVector2D(FMath::Sin(Angle), FMath::Cos(Angle)) * Point.Size();
+				const FVector2D Tip(0.0, 0.49 * HudStarSize);
+				const FVector2D Notch = FVector2D(FMath::Sin(0.5 * Fifth), FMath::Cos(0.5 * Fifth)) * (0.215 * HudStarSize);
+				const FVector2D Side = (Notch - Tip).GetSafeNormal();
+				const double Inside = (Folded.X - Tip.X) * Side.Y - (Folded.Y - Tip.Y) * Side.X;
+				const double Filled = FMath::Clamp(Inside + 0.5, 0.0, 1.0);
+				const double Hole = FMath::Clamp(Inside - 6.5, 0.0, 1.0);
+				Pixels[Y * HudStarSize + X] = FColor(255, 255, 255, static_cast<uint8>(255.0 * (Kind == 0 ? Filled : Filled - Hole)));
+			}
+		}
+		Star[Kind].Reset(AutoMaterials::MakePicture(MoveTemp(Pixels), HudStarSize));
+	}
+
 	Pixels.SetNumUninitialized(HudEdgesSize * HudEdgesSize);
 	for (int32 Y = 0; Y < HudEdgesSize; ++Y)
 	{
@@ -237,6 +265,7 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 
 	DrawTalk(Hasan);
 	DrawHealth(Hasan);
+	DrawStars(Hasan);
 	if (bOnFoot)
 	{
 		DrawGun(*Hasan.Weapons);
@@ -271,11 +300,28 @@ void FHasanHud::DrawTalk(const AHasanCharacter& Hasan)
 	}
 	for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
 	{
-		if (!IsValid(Somebody.Get()) || !Somebody->GetLine() || Somebody->GetLineTime() <= 0.f)
+		if (!IsValid(Somebody.Get()))
 		{
 			continue;
 		}
 		const FVector Head = Somebody->Body->GetHeadPlace() + FVector(0.0, 0.0, 34.0);
+		if (Somebody->GetCallPart() > 0.f)
+		{
+			// Has the police on the phone: how long there is left to stop it. To be seen from far away
+			const FVector Over = Hud->Project(Head);
+			if (Over.Z > 0.0)
+			{
+				const float X = static_cast<float>(Over.X) / Unit;
+				const float Y = static_cast<float>(Over.Y) / Unit;
+				Write(TEXT("117"), HudRed, X, Y - 74.f, 26.f, EAlign::Middle);
+				Box(FLinearColor(0.f, 0.f, 0.f, 0.65f), X - 37.f, Y - 45.f, 74.f, 10.f);
+				Box(HudRed, X - 35.f, Y - 43.f, 70.f * Somebody->GetCallPart(), 6.f);
+			}
+		}
+		if (!Somebody->GetLine() || Somebody->GetLineTime() <= 0.f)
+		{
+			continue;
+		}
 		const double Far = (Head - People->GetHasanPlace()).Size();
 		const FVector Screen = Far < 2600.0 ? Hud->Project(Head) : FVector::ZeroVector;
 		if (Screen.Z <= 0.0)
@@ -460,6 +506,40 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	}
 }
 
+void FHasanHud::DrawStars(const AHasanCharacter& Hasan)
+{
+	const APolice* Police = APolice::Find(Hud->GetWorld());
+	if (!Police || Police->GetStars() == 0 || Hasan.GetDownTime() > 3.f)
+	{
+		return;
+	}
+	const float Now = Hud->GetWorld()->GetRealTimeSeconds();
+	// Full: they see him. Hollow and blinking: they search, faster when they are about to give up
+	const bool bSeen = Police->IsSeen();
+	const float Beat = FMath::Lerp(1.6f, 4.f, Police->GetEscapePart());
+	const bool bBright = bSeen || FMath::Fmod(Now * Beat, 1.f) < 0.55f;
+	constexpr float Size = 44.f;
+	constexpr int32 Most = 6;
+	const float Left = Wide - 200.f - Most * (Size + 4.f);
+	for (int32 Index = 0; Index < Most; ++Index)
+	{
+		// From the right to the left, like in San Andreas
+		const float X = Left + (Most - 1 - Index) * (Size + 4.f);
+		const bool bEarned = Index < Police->GetStars();
+		Picture(Star[0], X - 2.f, 30.f, Size + 4.f, Size + 4.f, FLinearColor(0.f, 0.f, 0.f, bEarned ? 0.65f : 0.3f));
+		if (bEarned)
+		{
+			Picture(Star[bSeen ? 0 : 1], X, 32.f, Size, Size, bBright ? HudGold : FLinearColor(HudWhite.R, HudWhite.G, HudWhite.B, 0.35f));
+		}
+	}
+	if (Police->GetArrestPart() > 0.02f && Hasan.GetDownTime() < 0.f)
+	{
+		Write(TEXT("They are arresting you!"), HudRed, 0.5f * Wide, High - 250.f, 34.f, EAlign::Middle);
+		Box(FLinearColor(0.f, 0.f, 0.f, 0.6f), 0.5f * Wide - 122.f, High - 206.f, 244.f, 14.f);
+		Box(HudRed, 0.5f * Wide - 119.f, High - 203.f, 238.f * Police->GetArrestPart(), 8.f);
+	}
+}
+
 void FHasanHud::DrawKnockout(const AHasanCharacter& Hasan)
 {
 	const float Down = Hasan.GetDownTime();
@@ -472,6 +552,6 @@ void FHasanHud::DrawKnockout(const AHasanCharacter& Hasan)
 	{
 		const float Shown = FMath::Clamp((Down - 0.9f) / 0.5f, 0.f, 1.f);
 		Box(FLinearColor(0.f, 0.f, 0.f, 0.5f * Shown), 0.f, 0.5f * High - 92.f, Wide, 184.f);
-		Write(TEXT("FEIERABEND"), FLinearColor(HudRed.R, HudRed.G, HudRed.B, Shown), 0.5f * Wide, 0.5f * High - 70.f, 130.f, EAlign::Middle);
+		Write(Hasan.WasArrested() ? TEXT("VERHAFTET") : TEXT("FEIERABEND"), FLinearColor(HudRed.R, HudRed.G, HudRed.B, Shown), 0.5f * Wide, 0.5f * High - 70.f, 130.f, EAlign::Middle);
 	}
 }

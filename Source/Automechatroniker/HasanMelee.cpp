@@ -404,7 +404,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 
 	// ---- Fists up ----
 	bGuard = bGuardWanted && IsInCharge() && !IsHolding() && !HasThing() && !IsCarrying();
-	if (!IsHolding())
+	if (!IsHolding() && !Hasan->HasSurrendered() && !Hasan->WasArrested())
 	{
 		Acting.SetAct(bGuard ? EPersonAct::Guard : EPersonAct::None);
 	}

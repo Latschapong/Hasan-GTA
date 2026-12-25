@@ -98,6 +98,9 @@ namespace AutoModels
 	/** Fills a mesh component with a model: painted with its texture, or one flat colour per section. No collision. */
 	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model);
 
+	/** A plain box around the middle in one colour. Half: half of its size (cm) */
+	void BuildBox(UProceduralMeshComponent* Target, const FVector& Half, const FLinearColor& Color);
+
 	/** Gives one section a new colour (0xRRGGBB or linear). */
 	void Paint(UProceduralMeshComponent* Target, int32 SectionIndex, const FLinearColor& Color);
 

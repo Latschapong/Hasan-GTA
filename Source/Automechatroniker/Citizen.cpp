@@ -13,6 +13,7 @@
 #include "HasanWeapons.h"
 #include "LoosePart.h"
 #include "PersonModels.h"
+#include "Police.h"
 #include "Throwable.h"
 
 #include "Components/BoxComponent.h"
@@ -29,6 +30,8 @@ namespace
 	/** How long somebody lies there before getting up (s) */
 	constexpr float LieTime = 0.7f;
 	constexpr float GetUpTime = 0.75f;
+	/** From the first number to "they are on their way" (seconds) */
+	constexpr float CallLength = 7.5f;
 	/** From here a fist reaches Hasan (cm) */
 	constexpr double FistReach = 125.0;
 	/** Cars slower than this only push (cm/s) */
@@ -63,6 +66,10 @@ namespace
 		TEXT("Hey! Das isch es Firmenauto!"), TEXT("De Leasingvertrag lauft no drü Jahr!"), TEXT("Nei! Mis Halbtax lit no im Handschuehfach!"), TEXT("Ich ha en Chindersitz hine, du Sauhund!") };
 	const TCHAR* const RuinedLines[] = {
 		TEXT("Hesch du dini Prüefig im Lotto gwunne?!"), TEXT("Uusstiige! Mir fülled jetzt es Unfallprotokoll us!"), TEXT("Das isch früsch poliert gsi!"), TEXT("Min Aawalt frisst dich zum Znüni!") };
+	const TCHAR* const CallStartLines[] = {
+		TEXT("Polizei? Chömed Sie schnäll!"), TEXT("Grüezi, ich möcht öppis mälde..."), TEXT("117? Ja, da isch de Wahnsinn los!"), TEXT("Ich bin s wieder, d Frau Hugentobler!") };
+	const TCHAR* const CallMiddleLines[] = {
+		TEXT("En Feschte, Brülle, dunkle Hoodie..."), TEXT("Nei, ich warte NÖD i de Warteschlaufe!"), TEXT("Er staht no da! Nei, ich gang nöd ane!"), TEXT("Buechstabiere? Jetzt?!") };
 	const TCHAR* const GunmanLines[] = {
 		TEXT("Ich han 21 Wiederholigskürs gmacht!"), TEXT("Das isch s Sturmgwehr vom Vatter Staat!"), TEXT("Im Wald triff ich besser, aber guet!"), TEXT("Waffeschii isch gültig!") };
 	const TCHAR* const BegLines[] = {
@@ -184,6 +191,11 @@ void ACitizen::Enter(ECitizenState NewState)
 	{
 		DropStone();
 	}
+	if (PhoneMesh)
+	{
+		PhoneMesh->SetVisibility(false);
+	}
+	CallTime = 0.f;
 	State = NewState;
 	StateTime = 0.f;
 	bFacing = false;
@@ -259,8 +271,9 @@ void ACitizen::Tick(float DeltaSeconds)
 
 	WantedSpeed = 0.f;
 	SeeHasan(DeltaSeconds);
+	const bool bOnDuty = Act(DeltaSeconds);
 	const FVector Him = People.IsValid() ? People->GetHasanPlace() : GetActorLocation() + GetActorForwardVector() * 1000.0;
-	switch (State)
+	switch (bOnDuty ? ECitizenState::GetUp : State)
 	{
 	case ECitizenState::Stroll:
 	case ECitizenState::Wary:
@@ -334,8 +347,12 @@ void ACitizen::Tick(float DeltaSeconds)
 		Shoot(DeltaSeconds);
 		break;
 
+	case ECitizenState::Call:
+		Call(DeltaSeconds);
+		break;
+
 	case ECitizenState::GetUp:
-		if (StateTime > GetUpTime)
+		if (!bOnDuty && StateTime > GetUpTime)
 		{
 			React(Enemy.Get(), false);
 		}
@@ -540,6 +557,91 @@ void ACitizen::Confront(float DeltaSeconds)
 	}
 }
 
+bool ACitizen::StartCall(const FVector& About)
+{
+	if (!IsUpright() || Body->IsLimp() || bGunOut || State > ECitizenState::Cower || State == ECitizenState::HandsUp || State == ECitizenState::Call || IsOfficer())
+	{
+		return false;
+	}
+	Enter(ECitizenState::Call);
+	Danger = About;
+	bCallDone = false;
+	return true;
+}
+
+float ACitizen::GetCallPart() const
+{
+	return State == ECitizenState::Call ? FMath::Clamp(CallTime / CallLength, 0.f, 1.f) : 0.f;
+}
+
+bool ACitizen::TakeCallDone()
+{
+	const bool bDone = bCallDone;
+	bCallDone = false;
+	return bDone;
+}
+
+void ACitizen::Call(float DeltaSeconds)
+{
+	const FVector Him = People.IsValid() ? People->GetHasanPlace() : Danger;
+	const FVector Away = GetActorLocation() - Him;
+	const double Far = Away.Size2D();
+	if (CallTime <= 0.f && StateTime < 4.5f && Far < 1500.0)
+	{
+		// First out of his reach
+		WantedWay = Away.GetSafeNormal2D();
+		WantedSpeed = Body->GetPerson().bOld ? 170.f : 300.f;
+		return;
+	}
+	if (Far < 230.0 && CanSee(Him))
+	{
+		FleeFrom(Him, FMath::FRandRange(8.f, 13.f)); // too close: no call
+		return;
+	}
+	if (CallTime <= 0.f)
+	{
+		Body->Acting.SetAct(EPersonAct::Phone);
+		if (!PhoneMesh)
+		{
+			PhoneMesh = NewObject<UProceduralMeshComponent>(this);
+			PhoneMesh->SetupAttachment(Body);
+			PhoneMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PhoneMesh->RegisterComponent();
+			AutoModels::BuildBox(PhoneMesh, FVector(7.4, 0.45, 3.6), FLinearColor(0.012f, 0.012f, 0.014f));
+		}
+		PhoneMesh->SetVisibility(true);
+	}
+	const float Before = CallTime;
+	CallTime += DeltaSeconds;
+	if (Before < 1.4f && CallTime >= 1.4f)
+	{
+		Say(AnyOf(CallStartLines), 2.6f);
+	}
+	else if (Before < 4.3f && CallTime >= 4.3f)
+	{
+		Say(AnyOf(CallMiddleLines), 2.6f);
+	}
+	Body->LookAt(Him, 0.7f);
+	WantedWay = Away.GetSafeNormal2D();
+	WantedSpeed = Far < 2200.0 ? 75.f : 0.f;
+	PhoneMesh->SetWorldTransform(Body->GetRightHand());
+	if (CallTime >= CallLength)
+	{
+		bCallDone = true;
+		Path.Points.Reset();
+		Enter(ECitizenState::Stroll);
+	}
+}
+
+void ACitizen::PutGunAway()
+{
+	bGunOut = false;
+	if (GunMesh)
+	{
+		GunMesh->SetVisibility(false);
+	}
+}
+
 void ACitizen::NextPoint()
 {
 	const int32 Num = Path.Points.Num();
@@ -664,8 +766,8 @@ void ACitizen::SeeHasan(float DeltaSeconds)
 	const double Far = ToHim.Size2D();
 	const double Ahead = FVector::DotProduct(ToHim.GetSafeNormal2D(), GetActorForwardVector());
 	// Whoever sneaks is not heard from behind, and not seen from far away
-	const bool bHidden = Hasan->IsSneaking() && (Ahead < 0.1 || Far > 900.0);
-	if (Far > 2200.0 || bHidden || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
+	const bool bUnseen = Hasan->IsSneaking() && (Ahead < 0.1 || Far > 900.0);
+	if (Far > 2200.0 || bUnseen || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
 	{
 		FollowTime = FMath::Max(0.f, FollowTime - Step);
 		return;
@@ -828,6 +930,10 @@ void ACitizen::Threaten(AActor* By)
 	}
 	Patience = FMath::FRandRange(1.f, 2.2f);
 	Enter(ECitizenState::HandsUp);
+	if (People.IsValid())
+	{
+		People->ReportCrime(ECrime::Gun, GetActorLocation(), this);
+	}
 	if (People.IsValid() && People->MaySpeak())
 	{
 		Say(AnyOf(HandsUpLines));
@@ -1246,7 +1352,7 @@ void ACitizen::Shoot(float DeltaSeconds)
 	}
 	if (GunRaised > 0.95f && bSees && AttackPause <= 0.f)
 	{
-		FireGun(Him + FVector(0.0, 0.0, 15.0));
+		FireGun(FindShotTarget(Him + FVector(0.0, 0.0, 15.0)));
 		if (--ShotsLeft <= 0)
 		{
 			ShotsLeft = GunSlot == RifleSlot ? 20 : 12;
@@ -1281,7 +1387,7 @@ void ACitizen::FireGun(const FVector& Target)
 	FPersonHit Blow;
 	Blow.Kind = EHitKind::Bullet;
 	Blow.Way = Shot;
-	Blow.Damage = GunSlot == RifleSlot ? 9.f : 7.f;
+	Blow.Damage = (GunSlot == RifleSlot ? 9.f : 7.f) * (IsOfficer() ? 0.7f : 1.f); // there are many of them
 	Blow.Push = 90.f;
 	Blow.By = this;
 	Blow.Range = static_cast<float>((Target - Muzzle).Size());
@@ -1314,6 +1420,15 @@ void ACitizen::FireGun(const FVector& Target)
 		else if (AHasanCar* Car = Cast<AHasanCar>(Hit.Actor))
 		{
 			Car->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Section, Hit.Point, Shot, 2600.f, 0.3f);
+			if (Hasan && Car->IsDrivenBy(Hasan))
+			{
+				// Through the window or the thin metal: does it go through his seat?
+				const FVector ToSeat = People->GetHasanPlace() - Hit.Point;
+				if ((ToSeat - Shot * FVector::DotProduct(ToSeat, Shot)).Size() < 38.0 && FVector::DotProduct(ToSeat, Shot) > 0.0)
+				{
+					Hasan->Health->Hurt(0.6f * Blow.Damage);
+				}
+			}
 			if (Effects)
 			{
 				Effects->AddSparks(Hit.Point, Hit.Normal, FVector::ZeroVector, 6, 0.4f);
@@ -1735,7 +1850,7 @@ void ACitizen::Die(AActor* By)
 	}
 	if (People.IsValid() && By && By == GetHasan())
 	{
-		People->ReportCrime(3, GetMiddle(), this);
+		People->ReportCrime(IsOfficer() ? ECrime::OfficerKilled : ECrime::Kill, GetMiddle(), this);
 	}
 }
 
@@ -2133,6 +2248,10 @@ void ACitizen::UpdateCars(float DeltaSeconds)
 		Car->Chassis->AddImpulse(-CarWay * (75.0 * FMath::Min(1400.0, Closing) * 0.6));
 		Health -= (22.f + 175.f * Hard) / Toughness;
 		AStreetPeople::Report(GetWorld(), EStreetNoise::Scream, Middle, Driver);
+		if (Driver)
+		{
+			People->ReportCrime(ECrime::RunOver, Middle, this);
+		}
 		if (Health <= 0.f || Body->HasLost(PersonParts::Head))
 		{
 			Die(Driver);
@@ -2165,6 +2284,10 @@ bool ACitizen::Grab(AHasanCharacter* By)
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Say(AnyOf(HandsUpLines));
+	if (People.IsValid())
+	{
+		People->ReportCrime(ECrime::Gun, GetActorLocation(), this);
+	}
 	return true;
 }
 

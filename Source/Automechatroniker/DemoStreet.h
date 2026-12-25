@@ -38,6 +38,8 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	/** Tells the police how to get around here, as long as there is no real map. */
+	void TellRoads();
 	void AddWall(const FVector& Center, const FVector& Size, const FRotator& Rotation);
 	void AddParkedCar(const FVector& Location, float Yaw, uint32 HexColor);
 	UProceduralMeshComponent* AddMesh(const FAutoModel& Model, const FVector& Location, const FRotator& Rotation);

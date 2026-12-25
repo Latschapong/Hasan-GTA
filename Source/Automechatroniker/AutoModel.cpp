@@ -231,6 +231,39 @@ namespace AutoModels
 		}
 	}
 
+	void BuildBox(UProceduralMeshComponent* Target, const FVector& Half, const FLinearColor& Color)
+	{
+		TArray<FVector> Positions;
+		TArray<FVector> Normals;
+		TArray<int32> Triangles;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			for (const double End : { -1.0, 1.0 })
+			{
+				FVector Normal = FVector::ZeroVector;
+				FVector Across = FVector::ZeroVector;
+				Normal[Axis] = End;
+				Across[(Axis + 1) % 3] = 1.0;
+				const FVector Upwards = FVector::CrossProduct(Normal, Across);
+				const int32 First = Positions.Num();
+				for (const FVector2D& Corner : { FVector2D(-1.0, -1.0), FVector2D(1.0, -1.0), FVector2D(1.0, 1.0), FVector2D(-1.0, 1.0) })
+				{
+					Positions.Add((Normal + Across * Corner.X + Upwards * Corner.Y) * Half);
+					Normals.Add(Normal);
+				}
+				for (const int32 Step : { 0, 2, 1, 0, 3, 2 })
+				{
+					Triangles.Add(First + Step);
+				}
+			}
+		}
+		Target->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Target->SetGenerateOverlapEvents(false);
+		Target->SetCanEverAffectNavigation(false);
+		Target->CreateMeshSection(0, Positions, Triangles, Normals, TArray<FVector2D>(), TArray<FColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision*/ false);
+		Paint(Target, 0, Color);
+	}
+
 	void Build(UProceduralMeshComponent* Target, const FAutoModel& Model)
 	{
 		if (!Target)

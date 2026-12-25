@@ -40,6 +40,8 @@ enum class ECitizenState : uint8
 	Confront,
 	HandsUp,
 	Flee,
+	/** Has the police on the phone */
+	Call,
 	Cower,
 	Fight,
 	Shoot,
@@ -67,6 +69,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** Looks after the streets, not a passer-by */
+	virtual bool IsOfficer() const { return false; }
+
 	/** Who this is. Called once, right after the spawn. */
 	void Setup(AStreetPeople* InPeople, int32 Kind, int32 Look, ETemper InTemper, int32 GunSlot, const FWalkway& InWay, int32 InPoint, int32 InStep);
 
@@ -78,18 +83,25 @@ public:
 	bool TakeHit(const FPersonHit& Hit);
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	/** Somebody points a gun at them. Called all the time while it lasts. */
-	void Threaten(AActor* By);
+	virtual void Threaten(AActor* By);
 	/** Dead, and lies there: somebody can shoulder the body. See FPersonRagdoll::Hold. */
 	bool CanBeCarried() const { return IsDead() && Body->IsLimp() && !Body->GetRagdoll().IsHeld() && Body->GetRagdoll().GetSpeed() < 80.0; }
 	/** In flames, called all the time while it lasts: runs around in panic, and gets black. By: who lit the fire */
 	void BurnOn(float DeltaSeconds, AActor* By);
-	void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
+	virtual void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
 	/** Somebody honks at them. CarWay: where the car points. */
 	void HearHorn(const FVector& Place, const FVector& CarWay);
+	/** Gets away from Hasan and calls the police. False if they cannot do that now. */
+	bool StartCall(const FVector& About);
+	bool IsCalling() const { return State == ECitizenState::Call; }
+	/** 0..1, stays at 0 until the number is dialled */
+	float GetCallPart() const;
+	/** Has said everything. Only true once. */
+	bool TakeCallDone();
 	/** An alarm goes on and on */
 	void Complain();
 	/** A bullet just missed. */
-	void FeelBullet(const FVector& From, AActor* By);
+	virtual void FeelBullet(const FVector& From, AActor* By);
 	/** Knocks them over without much harm. */
 	void Knock(const FVector& Velocity);
 	/** From behind, before they notice: without a sound */
@@ -125,6 +137,7 @@ public:
 	/** Has not noticed him: then he can sneak up. */
 	bool IsUnaware() const { return State == ECitizenState::Stroll || State == ECitizenState::Pause; }
 	float GetHealth() const { return Health; }
+	bool Sees(const FVector& Place) const { return CanSee(Place); }
 	/** Where the middle of the body is, also when it lies somewhere */
 	FVector GetMiddle() const;
 	const TCHAR* GetLine() const { return Line; }
@@ -133,9 +146,14 @@ public:
 	/** Stands around at this place for so long, unless something happens. */
 	void WaitHere(float Seconds);
 
-private:
+protected:
+	/** For those who follow orders: called before anything else. True = that was all for now. */
+	virtual bool Act(float DeltaSeconds) { return false; }
 	void Enter(ECitizenState NewState);
-	void SeeHasan(float DeltaSeconds);
+	virtual void SeeHasan(float DeltaSeconds);
+	void Call(float DeltaSeconds);
+	/** The gun goes back to where it came from. */
+	void PutGunAway();
 	void Stroll(float DeltaSeconds);
 	void Flee(float DeltaSeconds);
 	void Fight(float DeltaSeconds);
@@ -151,16 +169,18 @@ private:
 	void UpdateGun(float DeltaSeconds);
 	void Walk(float DeltaSeconds);
 
-	void FleeFrom(const FVector& Place, float Seconds);
+	virtual void FleeFrom(const FVector& Place, float Seconds);
 	void Confront(float DeltaSeconds);
 	/** Someone has hurt them, and they are still standing. */
-	void React(AActor* By, bool bWithGun);
+	virtual void React(AActor* By, bool bWithGun);
 	void Collapse(const FVector& Velocity);
 	void StandUp();
 	void Die(AActor* By);
 	void LoseGun();
 	void LosePart(PersonParts::EPart Part, const FVector& Way, float Strength);
 	void FireGun(const FVector& Target);
+	/** Where the next shot should go. Him: the middle of Hasan */
+	virtual FVector FindShotTarget(const FVector& Him) { return Him; }
 	void PullOutGun();
 	/** The next piece of the way: true if the end is reached. */
 	void NextPoint();
@@ -174,6 +194,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UProceduralMeshComponent> GunMesh;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> PhoneMesh;
 
 	TWeakObjectPtr<AStreetPeople> People;
 	TWeakObjectPtr<AActor> Enemy;
@@ -205,6 +228,8 @@ private:
 	// ---- What bothers them ----
 	FVector Danger = FVector::ZeroVector;
 	float DangerTime = 0.f;
+	float CallTime = 0.f;
+	bool bCallDone = false;
 	float FollowTime = 0.f;
 	int32 FollowStep = 0;
 	/** Seconds since somebody aimed at them, and how long that lasted */

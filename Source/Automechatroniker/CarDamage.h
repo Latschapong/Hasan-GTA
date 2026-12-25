@@ -63,6 +63,10 @@ struct FDentedPart
 	/** Where the part sits in the car */
 	FVector Offset = FVector::ZeroVector;
 	TArray<FDentedSection> Sections;
+	/** A section that is not as in the model any more: see SetBumperSection */
+	int32 NewSection = -1;
+	TArray<FVector> NewPositions;
+	TArray<FVector> NewNormals;
 };
 
 /** A stiff thing on the body: it is pushed and tilted, but keeps its shape. */
@@ -120,6 +124,8 @@ class AUTOMECHATRONIKER_API UCarDamageComponent : public UActorComponent
 public:
 	/** Once, after the models are built. One mesh per ECarPart. */
 	void Setup(const TArray<UProceduralMeshComponent*>& Meshes);
+	/** This section of a bumper looks different from the model from now on, for example another number plate. End: 0 = front, 1 = back */
+	void SetBumperSection(int32 End, int32 SectionIndex, const TArray<FVector>& Positions, const TArray<FVector>& Normals, const TArray<int32>& Triangles);
 
 	/**
 	 * All in the car's own space. Point: middle of the hit area on the body. Inwards: the way the metal is pushed.
