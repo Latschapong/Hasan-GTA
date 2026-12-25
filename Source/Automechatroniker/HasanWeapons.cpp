@@ -304,6 +304,24 @@ int32 UHasanWeaponsComponent::CountLongGuns() const
 	return Count;
 }
 
+void UHasanWeaponsComponent::Restore(const TArray<bool>& InTrunk, const TArray<int32>& NewAmmo)
+{
+	Select(0);
+	for (int32 Each = 1; Each < NumSlots; ++Each)
+	{
+		if (InTrunk.IsValidIndex(Each))
+		{
+			Places[Each] = InTrunk[Each] ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
+		}
+		if (NewAmmo.IsValidIndex(Each) && HasMagazineOf(Each))
+		{
+			Ammo[Each] = FMath::Clamp(NewAmmo[Each], 0, GetMagazineOf(Each));
+		}
+	}
+	LastUsed = 0;
+	ShowTrunk();
+}
+
 bool UHasanWeaponsComponent::MoveTo(int32 OfSlot, EWeaponPlace NewPlace)
 {
 	if (OfSlot <= 0 || OfSlot >= NumSlots || Places[OfSlot] == NewPlace)

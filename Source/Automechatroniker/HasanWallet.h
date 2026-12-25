@@ -78,6 +78,9 @@ public:
 	/** Part: 0..1 of the notes in his pocket are gone */
 	void LoseCash(float Part);
 
+	/** As it was when the game was saved */
+	void Restore(int32 NewCash, int32 NewAccount, int32 NewUnpaid);
+
 	/** Somebody official has seen it. The letter is on its way. */
 	void Report(const FOffence& Offence);
 

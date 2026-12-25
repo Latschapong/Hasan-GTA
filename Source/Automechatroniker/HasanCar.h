@@ -110,6 +110,9 @@ public:
 	void ExitCar();
 
 	void SetBodyColor(const FLinearColor& NewColor);
+	const FLinearColor& GetBodyColor() const { return BodyColor; }
+	/** Stands there, asleep, until somebody needs it. Works even where there is no ground yet. */
+	void Park(const FTransform& Place);
 
 	/** Not Hasan's own: one paint all over, without his grey wing, the stripes and the spoiler. */
 	void MakeOrdinary(const FLinearColor& NewColor);

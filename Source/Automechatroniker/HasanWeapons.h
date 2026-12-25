@@ -127,6 +127,8 @@ public:
 	int32 CountLongGuns() const;
 	/** Between his body and the trunk. False if he already carries two long guns; then he says so. */
 	bool MoveTo(int32 OfSlot, EWeaponPlace NewPlace);
+	/** As it was when the game was saved: for every slot, is it in the trunk, and how much is in the magazine */
+	void Restore(const TArray<bool>& InTrunk, const TArray<int32>& NewAmmo);
 	/** Puts what is in the trunk into the trunk of his car, so that you see it. */
 	void ShowTrunk() const;
 	EArmedLook GetArmedLook() const;

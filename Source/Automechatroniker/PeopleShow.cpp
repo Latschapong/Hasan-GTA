@@ -2,6 +2,7 @@
 
 #include "PeopleShow.h"
 #include "Automechatroniker.h"
+#include "AutoSave.h"
 #include "CarElectrics.h"
 #include "Citizen.h"
 #include "Crate.h"
@@ -63,6 +64,7 @@ APeopleShow::APeopleShow()
 void APeopleShow::BeginPlay()
 {
 	Super::BeginPlay();
+	AutoSaves::Forbid(true); // nobody wants to continue from here
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	if (Camera)
 	{
@@ -70,6 +72,12 @@ void APeopleShow::BeginPlay()
 		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
 	}
 	Plan();
+}
+
+void APeopleShow::EndPlay(const EEndPlayReason::Type Reason)
+{
+	AutoSaves::Forbid(false);
+	Super::EndPlay(Reason);
 }
 
 void APeopleShow::Tick(float DeltaSeconds)

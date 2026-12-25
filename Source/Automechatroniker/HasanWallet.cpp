@@ -115,6 +115,19 @@ void UHasanWalletComponent::LoseCash(float Part)
 	}
 }
 
+void UHasanWalletComponent::Restore(int32 NewCash, int32 NewAccount, int32 NewUnpaid)
+{
+	Cash = FMath::Max(0, NewCash);
+	Account = FMath::Max(0, NewAccount);
+	Unpaid = FMath::Max(0, NewUnpaid);
+	Reminders = 0;
+	ReminderTime = ReminderPause;
+	Post.Reset();
+	Reading = -1.f;
+	Change = 0;
+	ShowTime = MoneyShowTime;
+}
+
 void UHasanWalletComponent::Report(const FOffence& Offence)
 {
 	if (Post.Num() >= MostLetters)
