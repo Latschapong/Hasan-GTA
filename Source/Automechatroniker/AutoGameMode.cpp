@@ -23,6 +23,7 @@
 #include "Laedeli.h"
 #include "Mission.h"
 #include "PetrolStation.h"
+#include "StreetEvents.h"
 #include "StreetLife.h"
 #include "StreetRace.h"
 #include "StuntRamp.h"
@@ -80,6 +81,7 @@ void AAutoGameMode::StartPlay()
 	AJobBoard::Put(World, FTransform(YardTurn, StartTransform.GetLocation()));
 	AMissions::Get(World);
 	AStreetLife::Get(World);
+	AStreetEvents::Get(World);
 
 	if (GEngine)
 	{

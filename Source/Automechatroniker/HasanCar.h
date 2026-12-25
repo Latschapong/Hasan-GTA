@@ -213,6 +213,9 @@ public:
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	/** Burnt out, or its engine is full of water */
 	bool IsWrecked() const { return bWrecked || bFlooded; }
+	/** It does not start, until somebody finds out why */
+	void SetBrokenDown(bool bBroken) { bBrokenDown = bBroken; }
+	bool IsBrokenDown() const { return bBrokenDown; }
 	/** The engine has swallowed water: it never starts again, and nothing burns any more */
 	void Drown();
 
@@ -802,6 +805,7 @@ private:
 	bool bWrecked = false;
 	int32 NumWheelsDown = 0;
 	bool bFlooded = false;
+	bool bBrokenDown = false;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

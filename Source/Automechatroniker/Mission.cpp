@@ -15,6 +15,7 @@
 #include "MissionNightShift.h"
 #include "Police.h"
 #include "Rampage.h"
+#include "StreetEvents.h"
 #include "StreetRace.h"
 #include "UsePlace.h"
 #include "Villa.h"
@@ -438,6 +439,12 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	if (Phase != EMissionPhase::Free)
 	{
 		return;
+	}
+	FMissionMarker Errand;
+	const AStreetEvents* Events = AStreetEvents::Find(GetWorld());
+	if (Events && Events->GetMarker(Errand))
+	{
+		OutMarkers.Add(Errand);
 	}
 	const AEdiDeals* Deals = AEdiDeals::Find(GetWorld());
 	const AHasanCar* Driven = GetHisCar();

@@ -45,6 +45,8 @@ enum class ECount : uint8
 	LongestJump,
 	/** With a parachute */
 	ChuteJumps,
+	/** Has helped somebody */
+	GoodDeeds,
 	Num
 };
 

@@ -25,6 +25,8 @@ enum class ESpeaker : uint8
 	Customer,
 	/** Of a taxi */
 	Driver,
+	/** Somebody on the street who has a problem */
+	Stranger,
 	Num
 };
 

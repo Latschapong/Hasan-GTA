@@ -478,6 +478,28 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::UpperArmL] = Turn(42.f) * Swing(38.f);
 		Pose[EHasanBone::ForearmL] = Turn(52.f) * Swing(62.f);
 		break;
+	case EPersonAct::Wave:
+	{
+		const float Beat = FMath::Sin(Time * 7.f);
+		Pose[EHasanBone::Chest] = Tip(3.f * Beat) * Lean(-2.f);
+		Pose[EHasanBone::Head] = Lean(-4.f);
+		Pose[EHasanBone::UpperArmR] = Spread(118.f + 7.f * Beat, 1.f) * Swing(12.f);
+		Pose[EHasanBone::ForearmR] = Spread(46.f + 24.f * Beat, 1.f) * Swing(10.f);
+		Pose[EHasanBone::UpperArmL] = Spread(12.f, -1.f) * Swing(4.f);
+		Pose[EHasanBone::ForearmL] = Swing(16.f);
+		break;
+	}
+	case EPersonAct::Thumb:
+	{
+		const float Tired = FMath::Sin(Time * 1.1f);
+		Pose[EHasanBone::Chest] = Turn(5.f) * Lean(-1.f);
+		Pose[EHasanBone::Head] = Turn(8.f * FMath::Sin(Time * 0.5f)) * Lean(1.f);
+		Pose[EHasanBone::UpperArmR] = Spread(58.f + 3.f * Tired, 1.f) * Swing(20.f);
+		Pose[EHasanBone::ForearmR] = Spread(16.f, 1.f) * Swing(24.f + 5.f * Tired);
+		Pose[EHasanBone::UpperArmL] = Turn(18.f) * Spread(5.f, -1.f) * Swing(20.f);
+		Pose[EHasanBone::ForearmL] = Turn(26.f) * Swing(74.f);
+		break;
+	}
 	case EPersonAct::Scold:
 	{
 		const float Beat = FMath::Sin(Time * 8.f);

@@ -895,6 +895,7 @@ void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
 		{ TEXT("Driven"), ToKm(Get(ECount::MetresDriven)) },
 		{ TEXT("Fastest"), FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Get(ECount::TopSpeed))) },
 		{ TEXT("Parachute jumps"), FString::Printf(TEXT("%d"), FMath::RoundToInt32(Get(ECount::ChuteJumps))) },
+		{ TEXT("Good deeds"), ToNumber(Get(ECount::GoodDeeds)) },
 		{ TEXT("Longest jump"), FString::Printf(TEXT("%d m  (%d of %d ramps)"), FMath::RoundToInt32(Get(ECount::LongestJump)), NumDone, NumRamps) },
 		{ TEXT("On foot"), ToKm(Get(ECount::MetresWalked)) },
 		{ TEXT("Pedalled"), ToKm(Get(ECount::MetresPedalled)) },
@@ -916,7 +917,7 @@ void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
 	{
 		Write(Row.Key, PhoneGrey, X, Y, 20.f);
 		Write(Row.Value, PhoneWhite, X + PhoneInside, Y, 20.f, EAlign::Right);
-		Y += 28.f;
+		Y += 27.f;
 	}
 	DrawFooter(TEXT("Up / down: the bars     B / right click: back"));
 }

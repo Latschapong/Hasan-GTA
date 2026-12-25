@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [bank|car|chute|flats|gunparts|gym|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|station|street|tank|towing|velo|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [bank|car|chute|flats|gunparts|gym|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|roadside|station|street|tank|towing|velo|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -29,6 +29,7 @@ import people
 import preview
 import props
 import radar
+import roadside
 import station
 import street
 import stylists
@@ -155,7 +156,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"bank", "car", "chute", "flats", "gunparts", "gym", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "station", "street", "stylists", "tank", "towing", "velo", "villa", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"bank", "car", "chute", "flats", "gunparts", "gym", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "roadside", "station", "street", "stylists", "tank", "towing", "velo", "villa", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -199,6 +200,9 @@ def main():
     if "chute" in parts:
         for part in chute.build_all():
             export(part, 40 if part.name == "ChuteCanopy" else 100)
+    if "roadside" in parts:
+        for part, scale in roadside.build_all():
+            export(part, scale)
     if "velo" in parts:
         for part in velo.build_all():
             export(part, 100)

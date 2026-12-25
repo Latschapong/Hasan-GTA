@@ -750,7 +750,7 @@ void AHasanCar::SquashTyre(int32 WheelIndex)
 void AHasanCar::UpdatePhysics(float DeltaSeconds)
 {
 	UWorld* World = GetWorld();
-	const bool bEngineOn = (IsDriven() || bRollingOn) && !IsWrecked();
+	const bool bEngineOn = (IsDriven() || bRollingOn) && !IsWrecked() && !bBrokenDown;
 	if (!World || DeltaSeconds <= 0.f || !Chassis->IsSimulatingPhysics())
 	{
 		TyreSound->SetSlip(0.f, 0.f, 0.f, 0.f);
@@ -770,7 +770,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
 	const bool bAlone = !IsDriven() && !bRollingOn;
-	const float ThrottleNow = bAlone || bFlooded ? 0.f : ThrottleInput;
+	const float ThrottleNow = bAlone || bFlooded || bBrokenDown ? 0.f : ThrottleInput;
 	const float BrakeNow = bAlone || bFlooded ? 0.f : BrakeInput;
 	const bool bParked = bAlone && !bTowed;
 

@@ -58,7 +58,11 @@ enum class EPersonAct : uint8
 	/** Both hands in front of the eyes, bent over, coughing */
 	RubEyes,
 	/** On his back on a bench, a bar in both hands: see SetLift */
-	BenchPress
+	BenchPress,
+	/** One arm above the head, from side to side: here! */
+	Wave,
+	/** The right arm out over the road, something in front of the belly in the left hand */
+	Thumb
 };
 
 /** A short movement on top of that. */

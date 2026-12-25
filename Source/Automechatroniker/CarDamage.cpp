@@ -102,6 +102,7 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 	Zones.Reset();
 	Windows.Reset();
 	Bonnet = FSwingingPart();
+	bPropped = bPropMoves = false;
 	Bumpers[0] = Bumpers[1] = FSwingingPart();
 	for (bool& bBroken : bLampBroken)
 	{
@@ -809,11 +810,19 @@ void UCarDamageComponent::Swing(float DeltaSeconds, const FVector& Velocity)
 		}
 	}
 
-	if (Bonnet.Target > 0.f && !Bonnet.bGone)
+	if ((Bonnet.Target > 0.f || bPropMoves) && !Bonnet.bGone)
 	{
 		// The wind gets under it
 		const float Wind = FMath::Clamp(Speed / 4000.f, 0.f, 1.f);
-		Move(Bonnet, Bonnet.Target + 3.5f * Wind + FMath::FRandRange(-14.f, 14.f) * Wind, 130.f, 7.f, 0.5f, 13.f);
+		if (bPropMoves)
+		{
+			Move(Bonnet, bPropped ? 60.f : Bonnet.Target, 40.f, 9.f, Bonnet.Target > 0.f ? 0.5f : 0.f, 62.f);
+			bPropMoves = bPropped || Bonnet.Angle > 0.05f || Bonnet.Speed > 0.5f;
+		}
+		else
+		{
+			Move(Bonnet, Bonnet.Target + 3.5f * Wind + FMath::FRandRange(-14.f, 14.f) * Wind, 130.f, 7.f, 0.5f, 13.f);
+		}
 		const FVector Hinges(BonnetBack, 0.0, BonnetHeight);
 		const FQuat Turn(FVector(0.0, 1.0, 0.0), -FMath::DegreesToRadians(Bonnet.Angle));
 		UProceduralMeshComponent* Mesh = GetMesh(ECarPart::Bonnet);
