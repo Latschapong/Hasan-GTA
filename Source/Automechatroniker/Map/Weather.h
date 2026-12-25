@@ -65,7 +65,9 @@ public:
 private:
 	void MakeRain();
 	void FindFog();
-	bool IsUnderRoof(const FVector& Eye) const;
+	bool IsUnderRoof(const FVector& Place) const;
+	/** Tells the drops above which squares around the camera there is a roof. */
+	void LookForRoofs(const FVector& Eye);
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> Drops;
@@ -85,6 +87,7 @@ private:
 	TWeakObjectPtr<UExponentialHeightFogComponent> Fog;
 	/** What the level gave it */
 	float FogDensity = 0.02f;
+	FLinearColor FogTint = FLinearColor::White;
 
 	FWeatherAt Now;
 	TOptional<FWeatherAt> Forced;

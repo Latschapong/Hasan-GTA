@@ -62,7 +62,7 @@ public:
 
 	/** Trees closer than this have real branches (metres), further away they are pictures. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
-	float BranchDistance = 110.f;
+	float BranchDistance = 80.f;
 
 	/** Tufts of grass grow this far around the player (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")

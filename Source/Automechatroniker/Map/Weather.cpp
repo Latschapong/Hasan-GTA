@@ -21,7 +21,7 @@ namespace
 {
 	constexpr uint32 WeatherSeed = 2006;
 	constexpr int32 NumDrops = 2600;
-	constexpr float FogOfFog = 0.16f, FogOfRain = 0.022f, FogOfClouds = 0.012f;   // density
+	constexpr float FogOfFog = 0.9f, FogOfRain = 0.12f, FogOfClouds = 0.03f;   // density; so high because the fog of the level lies 80 m below the streets
 	constexpr float WetSeconds = 25.f, DrySeconds = 150.f;
 
 	FAutoConsoleCommandWithWorldAndArgs WeatherCommand(
@@ -133,6 +133,7 @@ void AWeather::FindFog()
 	{
 		Component->SetMobility(EComponentMobility::Movable);
 		FogDensity = Component->FogDensity;
+		FogTint = Component->SkyAtmosphereAmbientContributionColorScale;
 	}
 	else if (AExponentialHeightFog* Own = GetWorld()->SpawnActor<AExponentialHeightFog>())
 	{
@@ -175,7 +176,7 @@ void AWeather::MakeRain()
 	Drops->SetMaterial(0, DropMaterial);
 }
 
-bool AWeather::IsUnderRoof(const FVector& Eye) const
+bool AWeather::IsUnderRoof(const FVector& Place) const
 {
 	FCollisionQueryParams Query;
 	if (const APlayerController* Controller = GetWorld()->GetFirstPlayerController())
@@ -185,7 +186,28 @@ bool AWeather::IsUnderRoof(const FVector& Eye) const
 			Query.AddIgnoredActor(Pawn);
 		}
 	}
-	return GetWorld()->LineTraceTestByChannel(Eye, Eye + FVector(0.0, 0.0, 3000.0), ECC_Visibility, Query);
+	return GetWorld()->LineTraceTestByChannel(Place, Place + FVector(0.0, 0.0, 3000.0), ECC_Visibility, Query);
+}
+
+void AWeather::LookForRoofs(const FVector& Eye)
+{
+	// The box of the drops has 8 x 8 squares that stay where they are in the world. One bit for each, 16 in every part of a colour
+	constexpr int32 Squares = 8;
+	constexpr double Size = IslandMaterials::RainBox / Squares;
+	int32 Bits[4] = {};
+	const FInt32Point First(FMath::RoundToInt32(Eye.X / Size) - Squares / 2, FMath::RoundToInt32(Eye.Y / Size) - Squares / 2);
+	for (int32 Y = First.Y; Y < First.Y + Squares; ++Y)
+	{
+		for (int32 X = First.X; X < First.X + Squares; ++X)
+		{
+			if (IsUnderRoof(FVector((X + 0.5) * Size, (Y + 0.5) * Size, Eye.Z)))
+			{
+				const int32 Bit = (Y & (Squares - 1)) * Squares + (X & (Squares - 1));
+				Bits[Bit / 16] |= 1 << (Bit % 16);
+			}
+		}
+	}
+	DropMaterial->SetVectorParameterValue(TEXT("Roofs"), FLinearColor(static_cast<float>(Bits[0]), static_cast<float>(Bits[1]), static_cast<float>(Bits[2]), static_cast<float>(Bits[3])));
 }
 
 void AWeather::Tick(float DeltaSeconds)
@@ -214,12 +236,16 @@ void AWeather::Tick(float DeltaSeconds)
 	const float WetGoal = FMath::Clamp(Now.Rain * 3.f, 0.f, 1.f);
 	Wetness = WetGoal > Wetness ? FMath::Min(WetGoal, Wetness + DeltaSeconds / WetSeconds) : FMath::Max(WetGoal, Wetness - DeltaSeconds / DrySeconds);
 
-	// ---- Under a roof or in a tunnel nothing falls ----
+	// ---- Under a roof or in a tunnel it sounds duller, and nothing falls there ----
 	NextLook -= DeltaSeconds;
 	if (NextLook <= 0.f)
 	{
 		NextLook = 0.15f;
 		bUnderRoof = Now.Rain > 0.01f && IsUnderRoof(Eye);
+		if (Now.Rain > 0.01f && DropMaterial)
+		{
+			LookForRoofs(Eye);
+		}
 		Map->ShowWet(Wetness);
 		Clock->SetClouds(Now.Clouds);
 		if (UExponentialHeightFogComponent* Component = Fog.Get())
@@ -228,18 +254,19 @@ void AWeather::Tick(float DeltaSeconds)
 			if (!FMath::IsNearlyEqual(Density, Component->FogDensity, 0.0002f))
 			{
 				Component->SetFogDensity(Density);
+				// The sky alone makes thick fog as blue as deep water
+				Component->SetSkyAtmosphereAmbientContributionColorScale(FMath::Lerp(FogTint, FogTint * FLinearColor(2.4f, 1.6f, 1.f), Now.Fog));
 			}
 		}
 	}
 	Roof = FMath::FInterpConstantTo(Roof, bUnderRoof ? 1.f : 0.f, DeltaSeconds, 3.f);
 	Sound->SetRain(Now.Rain, Roof);
 
-	const bool bFalls = Now.Rain > 0.02f && Roof < 0.99f;
+	const bool bFalls = Now.Rain > 0.02f;
 	Drops->SetVisibility(bFalls);
 	if (bFalls && DropMaterial)
 	{
 		DropMaterial->SetVectorParameterValue(TEXT("Eye"), FLinearColor(static_cast<float>(Eye.X), static_cast<float>(Eye.Y), static_cast<float>(Eye.Z), 0.f));
 		DropMaterial->SetScalarParameterValue(TEXT("Rain"), Now.Rain);
-		DropMaterial->SetScalarParameterValue(TEXT("Shown"), 1.f - Roof);
 	}
 }

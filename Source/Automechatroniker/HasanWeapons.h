@@ -28,8 +28,25 @@ struct FBulletHit
 	USceneComponent* Target = nullptr;
 	/** Colour section of that mesh, or -1 */
 	int32 Section = -1;
+	/** Triangle of a complex collision, or -1 */
+	int32 Face = -1;
 	bool bHit = false;
 };
+
+/** What something is made of, for the holes, the splinters and the sound */
+enum class ESurfaceKind : uint8
+{
+	Stone,
+	Metal,
+	Wood,
+	Glass,
+	/** Earth, grass, gravel */
+	Soil,
+	Water
+};
+
+/** Knows what a part of the world is made of. Returns false if it does not know the thing. */
+using FSurfaceFinder = TFunction<bool(const FBulletHit& Hit, ESurfaceKind& OutKind)>;
 
 /** Where a weapon of his is. */
 enum class EWeaponPlace : uint8
@@ -157,6 +174,10 @@ public:
 	/** First thing on the way from Start to End, exactly as it looks: cars and the street by their triangles. Ignored: may be null. */
 	static FBulletHit Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored);
 
+	/** For maps: tells what their ground and houses are made of. It is kept until the next one: hold actors only weakly. */
+	static void SetSurfaceFinder(const FSurfaceFinder& Finder);
+	static ESurfaceKind FindSurface(const FBulletHit& Hit);
+
 	/** A sound somewhere in the world, quieter when it is far from Hasan. */
 	static void PlayAt(UWorld* World, EGunSound Sound, const FVector& Location, float Volume = 1.f);
 
@@ -280,6 +301,7 @@ private:
 	float RecoilReturn = 0.f;
 	double AimDistance = 2000.0;
 	/** What the bullets of this shot have hit: heard once, not nine times */
+	bool bHeardGround = false;
 	bool bHeardMetal = false;
 	bool bHeardGlass = false;
 	int32 NextVoice = 0;

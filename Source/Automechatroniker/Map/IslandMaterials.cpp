@@ -16,6 +16,8 @@
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionCustom.h"
+#include "Materials/MaterialExpressionDDX.h"
+#include "Materials/MaterialExpressionDDY.h"
 #include "Materials/MaterialExpressionDistance.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
@@ -252,7 +254,7 @@ namespace
 			if (!bGround)
 			{
 				UMaterialExpressionSubtract* Deep = AddExpression<UMaterialExpressionSubtract>(Material);
-				Deep->ConstA = 0.505f;
+				Deep->ConstA = 0.435f;
 				Deep->B.Connect(0, Parts(Material, AddPicture(Material, TEXT("Clouds"), 0.33f), true, false, false));
 				UMaterialExpressionSaturate* Filled = AddExpression<UMaterialExpressionSaturate>(Material);
 				Filled->Input.Connect(0, Multiply(Material, Deep, 14.f));
@@ -398,23 +400,31 @@ namespace
 			Inputs->SubsurfaceColor.Connect(0, Through);
 			if (!bWind)
 			{
-				// Pictures of trees (alpha 0) lose their leaves from 40 to 25 m, where the branches of the real crown take over
+				// Around the player, pictures of trees (alpha 0) turn into the branches of the real crown (alpha 128), dot by dot and never at once.
+				// A bunch of leaves seen from its edge would look like a long spear, so it goes too
 				UMaterialExpressionDistance* Away = AddExpression<UMaterialExpressionDistance>(Material);
 				Away->A.Connect(0, AddExpression<UMaterialExpressionWorldPosition>(Material));
 				Away->B.Connect(0, AddExpression<UMaterialExpressionCameraPositionWS>(Material));
-				UMaterialExpressionSubtract* Beyond = AddExpression<UMaterialExpressionSubtract>(Material);
-				Beyond->A.Connect(0, Multiply(Material, Away, 1.f / 1500.f));
-				Beyond->ConstB = 2500.f / 1500.f;
-				UMaterialExpressionSaturate* Far = AddExpression<UMaterialExpressionSaturate>(Material);
-				Far->Input.Connect(0, Beyond);
-				UMaterialExpressionAdd* Either = AddExpression<UMaterialExpressionAdd>(Material);
-				Either->A.Connect(0, Far);
-				Either->B.Connect(4, Corner);
-				UMaterialExpressionSaturate* Shown = AddExpression<UMaterialExpressionSaturate>(Material);
-				Shown->Input.Connect(0, Either);
-				UMaterialExpressionMultiply* Mask = AddExpression<UMaterialExpressionMultiply>(Material);
-				Mask->A.Connect(4, Picture);
-				Mask->B.Connect(0, Shown);
+				UMaterialExpressionWorldPosition* Place = AddExpression<UMaterialExpressionWorldPosition>(Material);
+				Place->WorldPositionShaderOffset = WPT_CameraRelative;
+				UMaterialExpressionDDX* Across = AddExpression<UMaterialExpressionDDX>(Material);
+				Across->Value.Connect(0, Place);
+				UMaterialExpressionDDY* Down = AddExpression<UMaterialExpressionDDY>(Material);
+				Down->Value.Connect(0, Place);
+				UMaterialExpressionCustom* Mask = AddCode(Material, TEXT(
+					"float Shown = Kind > 0.8 ? 1.0 : Kind > 0.3 ? saturate((5500.0 - Away) / 1000.0) : saturate((Away - 3700.0) / 1000.0);\n"
+					"float Dots = frac(52.9829189 * frac(dot(Parameters.SvPosition.xy + 5.588238 * View.StateFrameIndexMod8, float2(0.06711056, 0.00583715))));\n"
+					"float3 Face = cross(Across, Down);\n"
+					"float Size = length(Face) * length(Place);\n"
+					"float Turned = Size > 0.0000001 ? abs(dot(Face, Place)) / Size : 1.0;\n"
+					"return Shown <= Dots * 0.999 ? 0.0 : Leaf * saturate(Turned * 5.0);"));
+				Mask->OutputType = CMOT_Float1;
+				AddInput(Mask, TEXT("Away"), Away);
+				AddInput(Mask, TEXT("Place"), Place);
+				AddInput(Mask, TEXT("Across"), Across);
+				AddInput(Mask, TEXT("Down"), Down);
+				AddInput(Mask, TEXT("Kind"), Corner, 4);
+				AddInput(Mask, TEXT("Leaf"), Picture, 4);
 				Inputs->OpacityMask.Connect(0, Mask);
 			}
 			else
@@ -547,19 +557,32 @@ UMaterialInterface* IslandMaterials::GetRain(UObject* Owner)
 			"float3 Box = float3(1800.0, 1800.0, 1400.0);\n"
 			"float Speed = 0.85 + 0.3 * Rest.y;\n"
 			"float3 Way = float3(60.0, 35.0, -950.0) * Speed * Seconds;\n"
-			"float3 Place = float3(Start, Rest.x) + (Way - Eye) / Box;\n"
-			"return (frac(Place) - 0.5) * Box;"));
+			"float3 Place = (frac(float3(Start, Rest.x) + (Way - Eye) / Box) - 0.5) * Box;\n"
+			// Which of the 8 x 8 squares, and is there a roof above it?
+			"float2 Square = min(floor(frac((Eye.xy + Place.xy) / Box.xy) * 8.0), 7.0);\n"
+			"float Bit = Square.y * 8.0 + Square.x;\n"
+			"float Part = floor(Bit / 16.0);\n"
+			"float Bits = Part < 0.5 ? Roofs.x : Part < 1.5 ? Roofs.y : Part < 2.5 ? Roofs.z : Roofs.w;\n"
+			"float Covered = fmod(floor(Bits / exp2(Bit - Part * 16.0) + 0.0001), 2.0);\n"
+			"return Covered > 0.5 ? float3(0.0, 0.0, -100000.0) : Place;"));
 		AddInput(Fall, TEXT("Start"), Start);
 		AddInput(Fall, TEXT("Rest"), Rest);
 		AddInput(Fall, TEXT("Eye"), Eye);
+		UMaterialExpressionVectorParameter* Roofs = AddExpression<UMaterialExpressionVectorParameter>(Material);
+		Roofs->ParameterName = TEXT("Roofs");
+		Roofs->DefaultValue = FLinearColor(0.f, 0.f, 0.f, 0.f);
+		AddInput(Fall, TEXT("Roofs"), Roofs, 5);
 		AddInput(Fall, TEXT("Seconds"), AddExpression<UMaterialExpressionTime>(Material));
 		Inputs->WorldPositionOffset.Connect(0, Fall);
 
-		// Light rain has fewer drops
-		UMaterialExpressionCustom* Seen = AddCode(Material, TEXT("return Rest.y < 0.15 + 0.85 * Rain ? 0.2 * Shown : 0.0;"));
+		// Light rain has fewer drops. Right in front of the eye a drop would be a thick bar
+		UMaterialExpressionDistance* Near = AddExpression<UMaterialExpressionDistance>(Material);
+		Near->A.Connect(0, AddExpression<UMaterialExpressionWorldPosition>(Material));
+		Near->B.Connect(0, AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+		UMaterialExpressionCustom* Seen = AddCode(Material, TEXT("return Rest.y < 0.15 + 0.85 * Rain ? 0.25 * saturate((Near - 130.0) / 170.0) : 0.0;"));
 		AddInput(Seen, TEXT("Rest"), Rest);
 		AddInput(Seen, TEXT("Rain"), AddParameter(Material, TEXT("Rain")));
-		AddInput(Seen, TEXT("Shown"), AddParameter(Material, TEXT("Shown")));
+		AddInput(Seen, TEXT("Near"), Near);
 		Seen->OutputType = CMOT_Float1;
 		Inputs->Opacity.Connect(0, Seen);
 
@@ -604,11 +627,11 @@ void IslandMaterials::ShowNight(UMaterialInstanceDynamic& Material, EIslandLayer
 	case EIslandLayer::Glass:
 		// Offices and halls are emptier than flats
 		Material.SetScalarParameterValue(TEXT("Lit"), LitWindows * (Layer == EIslandLayer::Glass ? 0.6f : Layer == EIslandLayer::Hall ? 0.35f : 1.f));
-		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.10f);
+		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.045f);
 		break;
 	case EIslandLayer::GroundFloor:
 		Material.SetScalarParameterValue(TEXT("Lit"), LitShops);
-		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.13f);
+		Material.SetScalarParameterValue(TEXT("Shine"), Sun * 0.05f);
 		break;
 	case EIslandLayer::Plain:
 		Material.SetScalarParameterValue(TEXT("Lit"), Darkness);

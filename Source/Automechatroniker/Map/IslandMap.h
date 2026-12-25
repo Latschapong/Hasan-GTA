@@ -50,6 +50,9 @@ public:
 	/** Is there the crown of a tree above this place (in the world)? They are only pictures and leaves, nothing can touch them. */
 	bool IsUnderTree(const FVector& World) const;
 
+	/** What the solid ground, a house or a wall is made of. Part and Face: what a line has hit. False if that is none of ours. */
+	bool FindStuff(const USceneComponent* Part, int32 Face, EIslandStuff& OutStuff) const;
+
 	/** Windows, shops and lamps. Darkness: 0 by day, 1 at night. The shares of lit windows go from 0 to 1, Sun is the brightness of the sun. */
 	void ShowNight(float Darkness, float LitWindows, float LitShops, float Sun);
 
@@ -82,6 +85,7 @@ private:
 	{
 		FIslandMeshSet Visible;
 		FIslandMesh Solid;
+		TArray<EIslandStuff> Stuff;   // of each triangle of Solid
 	};
 
 	struct FJob
@@ -99,6 +103,7 @@ private:
 		TWeakObjectPtr<UProceduralMeshComponent> Near[TilesInBlock];
 		TWeakObjectPtr<UProceduralMeshComponent> Marks[TilesInBlock];
 		TWeakObjectPtr<UProceduralMeshComponent> Solid[TilesInBlock];
+		TArray<EIslandStuff> Stuff[TilesInBlock];
 		uint32 TilesAsked = 0;     // one bit per tile
 		uint32 TilesReady = 0;
 		bool bWantNear = false;

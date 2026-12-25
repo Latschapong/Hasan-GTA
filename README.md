@@ -83,6 +83,12 @@ From three stars on they block the road in front of you and lay a strip of nails
 (`AHelicopter`): its searchlight follows you, and it sees what is in the light. Roofs and tunnels hide you. Its engine, below the rotor, does not like bullets.
 `auto.Stars 3` in the console sends them at once.
 
+**Bullets** throw sparks off metal, splinters off wood, shards off glass, dust off stone and clods out of the soil, each with its own sound; some whistle away.
+What a map is made of it tells with `UHasanWeaponsComponent::SetSurfaceFinder`.
+
+**The mechanic's instinct** (`UHasanInstinctComponent`): X (on foot also the right stick pressed, in the car A) slows the world down for seven seconds and marks what
+breaks easily: heads, tanks, tyres of driving cars, the engine of the helicopter. The gold bar refills by itself, twice as fast above 90 km/h.
+
 | Police | Keyboard | Controller |
 | --- | --- | --- |
 | Hands up (and down again) | H on foot | D-pad down (with stars and no bombs placed) |
@@ -105,6 +111,7 @@ too much blows up and burns out, and so does one that is shot too often (`AExplo
 | Horn (people jump aside) | H | Left stick pressed |
 | Lights: off, dipped, full | L | Right stick pressed |
 | Seatbelt (his own car only) | B | B / Circle |
+| Instinct: slow motion with marks on weak points | X | A / Cross |
 | Radio: next / last station | E / Q | D-pad right / left |
 | Radio: another song | R | D-pad up |
 

@@ -1257,7 +1257,7 @@ namespace
 		}
 	}
 
-	/** Boughs of a fir or bunches of leaves on boughs. Up close this is the whole crown. */
+	/** Boughs of a fir or bunches of leaves on boughs. Up close this is the whole crown, further away it fades. */
 	void AddCrown(const FIslandData& Data, const FIslandTree& Tree, uint32 Seed, FIslandMesh& Out)
 	{
 		const FTreeShape Shape(Data, Tree, Seed);
@@ -1325,20 +1325,20 @@ namespace
 
 		const uint32 Tints[] = { 0xFFFFFF, 0xEAF6E2, 0xFFF3CF, 0xE6EDD6 };
 		const uint32 Tint = Tints[Mix(Seed) % 4];
-		const double Wide = H * 0.30 * Slim, High = H * 0.34;
-		const FVector Heart = Foot + FVector(0, 0, H * 0.60);
+		const double Wide = H * 0.29 * Slim, High = H * 0.42;   // as in the picture of the tree
+		const FVector Heart = Foot + FVector(0, 0, H * 0.54);
 		const FColor Bark = Paint(0xE8E0D8, Tone);
 
-		// Some fifteen clouds of leaves around the middle, each on a bough of its own and made of small bunches
-		constexpr int32 Clouds = 15, Bunches = 9;
+		// Some eighteen clouds of leaves around the middle, each on a bough of its own and made of small bunches
+		constexpr int32 Clouds = 18, Bunches = 9;
 		for (int32 Cloud = 0; Cloud < Clouds; ++Cloud)
 		{
 			const auto Any = [&](uint32 What) { return Chance(Seed, 100 + Cloud * 64 + What) * 2.0 - 1.0; };
-			const double Z = 1.0 - 1.75 * (Cloud + 0.5) / Clouds;
+			const double Z = 1.0 - 1.85 * (Cloud + 0.5) / Clouds;
 			const double Around = FMath::Sqrt(1.0 - Z * Z), Angle = Turn + Cloud * 2.4 + 0.3 * Any(0);
 			const double Out01 = 0.66 + 0.12 * Any(1), Radius = Wide * (0.40 + 0.08 * Any(2));
 			const FVector Center = Heart + FVector(FMath::Cos(Angle) * Around * Wide, FMath::Sin(Angle) * Around * Wide, Z * High) * Out01;
-			AddBough(Leaves, Foot + FVector(0, 0, H * (0.30 + 0.018 * (Clouds - Cloud))), Center, 0.03 + H * 0.004, Bark);
+			AddBough(Leaves, Foot + FVector(0, 0, H * (0.16 + 0.024 * (Clouds - Cloud))), Center, 0.03 + H * 0.004, Bark);
 			for (int32 Bunch = 0; Bunch < Bunches; ++Bunch)
 			{
 				const uint32 Own = 4 + Bunch * 6;
@@ -1593,6 +1593,10 @@ void IslandMesher::AddBranches(const FIslandData& Data, int32 SquareX, int32 Squ
 			AddCrown(Data, Tree, Index, Out);
 		}
 	}
+	for (FColor& Color : Out.Colors)
+	{
+		Color.A = 128;   // fades in the distance, see IslandMaterials
+	}
 }
 
 void IslandMesher::AddGrass(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out)
@@ -1749,8 +1753,25 @@ void IslandMesher::BuildBlock(const FIslandData& Data, int32 BlockX, int32 Block
 	}
 }
 
-void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out)
+void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out, TArray<EIslandStuff>& OutStuff)
 {
+	const auto StuffOf = [](EIslandLayer Layer, const FColor& Color)
+	{
+		switch (Layer)
+		{
+		case EIslandLayer::Ground:
+			return Color.A > 127 ? EIslandStuff::Soil : EIslandStuff::Stone;
+		case EIslandLayer::Glass:
+			return EIslandStuff::Glass;
+		case EIslandLayer::Boards:
+			return EIslandStuff::Metal;
+		case EIslandLayer::Plain:
+			// Only wood is brown
+			return Color.R > Color.G + 10 && Color.G > Color.B + 6 && Color.R < 190 ? EIslandStuff::Wood : EIslandStuff::Stone;
+		default:
+			return EIslandStuff::Stone;
+		}
+	};
 	for (int32 Layer = 0; Layer < static_cast<int32>(EIslandLayer::Count); ++Layer)
 	{
 		if (Layer == static_cast<int32>(EIslandLayer::Leaves) || Layer == static_cast<int32>(EIslandLayer::Water) || Layer == static_cast<int32>(EIslandLayer::Marks))
@@ -1764,6 +1785,10 @@ void IslandMesher::MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out)
 		for (const int32 Index : Part.Triangles)
 		{
 			Out.Triangles.Add(Base + Index);
+		}
+		for (int32 Index = 0; Index + 2 < Part.Triangles.Num(); Index += 3)
+		{
+			OutStuff.Add(StuffOf(static_cast<EIslandLayer>(Layer), Part.Colors[Part.Triangles[Index]]));
 		}
 	}
 }

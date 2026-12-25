@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "DemoStreet.h"
+#include "HasanWeapons.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "HasanCar.h"
@@ -103,6 +104,42 @@ void ADemoStreet::AddWalls(TConstArrayView<FAutoBox> Boxes)
 	for (const FAutoBox& Box : Boxes)
 	{
 		AddWall(FVector(Box.Center[0], Box.Center[1], Box.Center[2]), FVector(Box.Size[0], Box.Size[1], Box.Size[2]), FRotator(Box.Pitch, Box.Yaw, 0.f));
+	}
+}
+
+ESurfaceKind ADemoStreet::FindSurface(const USceneComponent* Part, int32 Section) const
+{
+	if (Part != StreetMesh)
+	{
+		return ESurfaceKind::Metal; // parked cars
+	}
+	const FAutoModel& Model = AutoData_World::Model;
+	if (Section < 0 || Section >= Model.NumSections)
+	{
+		return ESurfaceKind::Stone;
+	}
+	switch (Model.Sections[Section].Color)
+	{
+	case 0x6f8a4a: // grass and fields
+	case 0x8c9a52:
+	case 0xa39b55:
+	case 0x4d7236: // leaves
+	case 0x5f8340:
+		return ESurfaceKind::Soil;
+	case 0x7b5a3a: // planks and trunks
+	case 0x5b4633:
+		return ESurfaceKind::Wood;
+	case 0x2c3b47:
+		return ESurfaceKind::Glass;
+	case 0xa9adaf: // garage doors, lamp posts, signs, bins
+	case 0x85898c:
+	case 0x7d8085:
+	case 0xc9ccd0:
+	case 0xc4c4c0:
+	case 0x1f4f9c:
+		return ESurfaceKind::Metal;
+	default:
+		return ESurfaceKind::Stone;
 	}
 }
 

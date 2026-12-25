@@ -10,6 +10,7 @@ class UPostProcessComponent;
 class UProceduralMeshComponent;
 struct FAutoBox;
 struct FAutoModel;
+enum class ESurfaceKind : uint8;
 
 /**
  * The first playable bit of Schlieren: Garage Buenzli, apartment blocks, a ring road, a parking lot
@@ -37,6 +38,9 @@ public:
 
 	/** The island is there: leave out the painted hills and open the way out. Set this before BeginPlay. */
 	bool bIslandAround = false;
+
+	/** What a part of the street is made of: its colour tells. */
+	ESurfaceKind FindSurface(const USceneComponent* Part, int32 Section) const;
 
 protected:
 	virtual void BeginPlay() override;

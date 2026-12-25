@@ -46,6 +46,12 @@ struct FIslandMeshSet
 	FIslandMesh& operator[](EIslandLayer Layer) { return Layers[static_cast<int32>(Layer)]; }
 };
 
+/** What a triangle is made of, for shots and noises. */
+enum class EIslandStuff : uint8
+{
+	Stone, Metal, Wood, Glass, Soil
+};
+
 /** Turns the numbers of the map into triangles. No Unreal objects, so it can run on any thread. */
 namespace IslandMesher
 {
@@ -77,7 +83,7 @@ namespace IslandMesher
 	void AddBranches(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out);
 
 	/** All solid layers in one, for bumping into. */
-	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out);
+	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out, TArray<EIslandStuff>& OutStuff);
 
 	/** Map metres to Unreal centimetres around the start point. */
 	FVector ToUnreal(const FIslandData& Data, const FVector& Map);

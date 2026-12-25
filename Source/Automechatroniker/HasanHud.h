@@ -37,6 +37,10 @@ private:
 	void DrawNotes(const AHasanCharacter& Hasan);
 	/** What people say, above their heads. */
 	void DrawTalk(const AHasanCharacter& Hasan);
+	/** The slow motion: a warm edge, and what breaks easily is marked */
+	void DrawInstinct(const AHasanCharacter& Hasan);
+	/** Four corners around a place in the world. Size: in cm there */
+	void Mark(const FVector& Place, double Size, const FLinearColor& Color);
 	void DrawKnockout(const AHasanCharacter& Hasan);
 	/** How badly the police want him */
 	void DrawStars(const AHasanCharacter& Hasan);

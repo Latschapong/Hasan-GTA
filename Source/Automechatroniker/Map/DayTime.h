@@ -10,7 +10,9 @@ class AIslandMap;
 class AStreetLife;
 class UDirectionalLightComponent;
 class UPostProcessComponent;
+class UMaterialInstanceDynamic;
 class UProceduralMeshComponent;
+class USkyLightComponent;
 
 /**
  * The clock of the game. A day takes 48 minutes, as in GTA.
@@ -55,6 +57,8 @@ private:
 	void FindSun();
 	void MakeStars();
 	void Show();
+	/** Closes the clouds of the level and swaps sunlight for light from the whole sky. */
+	void ShowSky();
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UPostProcessComponent> Exposure;
@@ -72,6 +76,15 @@ private:
 	/** What the level gave it */
 	float SunIntensity = 10.f;
 	FLinearColor SunColor = FLinearColor::White;
+
+	TWeakObjectPtr<USkyLightComponent> Sky;
+	float SkyIntensity = 1.f;
+
+	/** The clouds of the level */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> CloudLook;
+	float ClearCoverage = -0.2f;
+	float ShownClouds = -1.f;
 
 	double Hour = 10.0;
 	int32 Day = 0;

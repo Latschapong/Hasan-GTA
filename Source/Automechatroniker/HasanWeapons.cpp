@@ -1016,6 +1016,7 @@ void UHasanWeaponsComponent::Fire()
 		Play(bHeardGlass ? EGunSound::HitGlass : EGunSound::HitMetal);
 		bHeardGlass = bHeardMetal = false;
 	}
+	bHeardGround = false;
 
 	SinceShot = 0.f;
 	bPumped = false;
@@ -1122,6 +1123,7 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 		Best.Normal = Solid.ImpactNormal;
 		Best.Actor = Solid.GetActor();
 		Best.Target = Solid.GetComponent();
+		Best.Face = Solid.FaceIndex;
 	}
 
 	// ---- What you see is what you hit: the triangles of the models ----
@@ -1137,6 +1139,7 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 			Best.Actor = Actor;
 			Best.Target = Mesh;
 			Best.Section = Hit.Section;
+			Best.Face = -1;
 		}
 	};
 	for (TActorIterator<ADemoStreet> It(World); It; ++It)
@@ -1202,6 +1205,34 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 		}
 	}
 	return Best;
+}
+
+namespace
+{
+	FSurfaceFinder& SurfaceFinder()
+	{
+		static FSurfaceFinder Finder;
+		return Finder;
+	}
+}
+
+void UHasanWeaponsComponent::SetSurfaceFinder(const FSurfaceFinder& Finder)
+{
+	SurfaceFinder() = Finder;
+}
+
+ESurfaceKind UHasanWeaponsComponent::FindSurface(const FBulletHit& Hit)
+{
+	ESurfaceKind Kind = ESurfaceKind::Stone;
+	if (SurfaceFinder() && SurfaceFinder()(Hit, Kind))
+	{
+		return Kind;
+	}
+	if (const ADemoStreet* Street = Cast<ADemoStreet>(Hit.Actor))
+	{
+		return Street->FindSurface(Hit.Target, Hit.Section);
+	}
+	return Kind;
 }
 
 bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
@@ -1275,10 +1306,52 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		return false;
 	}
 
+	// ---- What is it made of? ----
+	const ESurfaceKind Kind = FindSurface(Hit);
+	const bool bPellet = Gun.Pellets > 1;
 	if (Effects)
 	{
-		Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, Gun.Pellets > 1 ? 7.f : 11.f);
-		Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 1 : 3, 0.4f);
+		const FVector Out = Bounce * 0.35 + Hit.Normal;
+		switch (Kind)
+		{
+		case ESurfaceKind::Metal:
+			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, bPellet ? 2 : 10, 0.6f);
+			break;
+		case ESurfaceKind::Wood:
+			Effects->AddChips(Hit.Point, Out, FVector::ZeroVector, FLinearColor(0.42f, 0.27f, 0.13f), bPellet ? 2 : 7, 1.7f);
+			Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, 5.f);
+			break;
+		case ESurfaceKind::Glass:
+			Effects->AddChips(Hit.Point, Out, FVector::ZeroVector, FLinearColor(0.45f, 0.58f, 0.60f), bPellet ? 3 : 11, 1.1f);
+			break;
+		case ESurfaceKind::Soil:
+			Effects->AddChips(Hit.Point, Hit.Normal + Bounce * 0.15, FVector::ZeroVector, FLinearColor(0.055f, 0.036f, 0.02f), bPellet ? 3 : 12, 1.5f);
+			Effects->AddDust(Hit.Point + Hit.Normal * 6.0, Hit.Normal, bPellet ? 9.f : 17.f);
+			break;
+		case ESurfaceKind::Water:
+			Effects->AddTrail(Hit.Point + Hit.Normal * 5.0, Hit.Normal);
+			break;
+		default:
+			Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, bPellet ? 7.f : 11.f);
+			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, bPellet ? 1 : 3, 0.4f);
+			break;
+		}
+	}
+	if (!bHeardGround)
+	{
+		// One sound for all the pellets of a shot, there where it hits
+		bHeardGround = true;
+		static const EGunSound Sounds[] = { EGunSound::HitStone, EGunSound::HitMetal, EGunSound::HitWood, EGunSound::HitGlass, EGunSound::HitSoil, EGunSound::HitSoil };
+		PlayAt(GetWorld(), Sounds[static_cast<int32>(Kind)], Hit.Point, 0.8f);
+		const bool bFlat = FVector::DotProduct(Way, Hit.Normal) > -0.6;
+		if (!bPellet && (Kind == ESurfaceKind::Metal || Kind == ESurfaceKind::Stone) && FMath::FRand() < (bFlat ? 0.5f : 0.12f))
+		{
+			PlayAt(GetWorld(), EGunSound::Ricochet, Hit.Point, 0.6f);
+		}
+	}
+	if (Kind == ESurfaceKind::Water)
+	{
+		return false;
 	}
 	if (AStreetFire* Fire = AStreetFire::Find(GetWorld()))
 	{
@@ -1290,7 +1363,8 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	}
 	// One set of holes for the whole street, not one for every wall
 	USceneComponent* Wall = Hit.Section >= 0 || !Hit.Actor ? Hit.Target : Hit.Actor->GetRootComponent();
-	UBulletMarksComponent::AddMark(Wall, Hit.Point, Hit.Normal, false, Gun.Pellets > 1 ? 0.7f : 1.1f);
+	const float MarkSize = Kind == ESurfaceKind::Soil ? 1.5f : Kind == ESurfaceKind::Glass ? 1.3f : Kind == ESurfaceKind::Stone ? 1.1f : 0.8f;
+	UBulletMarksComponent::AddMark(Wall, Hit.Point, Hit.Normal, Kind == ESurfaceKind::Metal || Kind == ESurfaceKind::Glass, MarkSize * (bPellet ? 0.65f : 1.f));
 	return false;
 }
 

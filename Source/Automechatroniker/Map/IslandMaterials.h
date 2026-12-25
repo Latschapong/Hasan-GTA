@@ -20,7 +20,8 @@ namespace IslandMaterials
 	/** Dots that shine in the colours of their corners. The parameter Shine says how much. */
 	UMaterialInterface* GetStars(UObject* Owner);
 
-	/** Falling drops, see AWeather::MakeRain. Parameters: Eye, Rain, Shown. */
+	/** Falling drops, see AWeather::MakeRain. Parameters: Eye, Rain, Roofs. */
+	constexpr double RainBox = 1800.0;   // cm, how wide and long; the material has the same number
 	UMaterialInterface* GetRain(UObject* Owner);
 
 	/** Lets the windows of a layer (or the lamps in the plain one) shine. See AIslandMap::ShowNight. */

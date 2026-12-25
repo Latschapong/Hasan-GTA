@@ -207,7 +207,7 @@ void AStreetLife::UpdateLamps(const FVector& Viewer)
 			// About a tenth of the sun on the road below
 			const double Height = IslandMesher::LampHead(Data->Things[Lamp.Thing]).Y;
 			const double Fade = FMath::Clamp((End - Wanted[Lamp.Thing]) / 12.0, 0.0, 1.0);
-			Light->SetIntensity(static_cast<float>(Sun * 0.10 * Height * Height * Fade));
+			Light->SetIntensity(static_cast<float>(Sun * 0.20 * Height * Height * Fade));
 		}
 	}
 }

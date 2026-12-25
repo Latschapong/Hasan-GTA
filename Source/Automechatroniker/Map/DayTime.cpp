@@ -11,6 +11,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
@@ -23,8 +24,13 @@
 namespace
 {
 	/** The light of the moon and the lamps as a share of the sun. A film night: darker than the day, but you see where you drive. */
-	constexpr float MoonShare = 0.02f;
-	constexpr float NightExposure = 2.4f;     // stops darker than the camera would make it
+	constexpr float MoonShare = 0.04f;
+	constexpr float NightBrightness = 0.14f;  // what the camera is set to at night; higher is darker
+	constexpr double MoonTurn = 3.0, MoonRamp = 1.5;   // degrees of the sun below the horizon
+	constexpr float Early = 2.5f;             // lamps and camera are ready for the night while the sky is still red
+	constexpr float FullCoverage = 0.6f;      // of the clouds of the level
+	constexpr float GreySky = 5.f;            // times the light from the sky when no sun comes through
+	constexpr float NightSky = 4.f;           // the same at night, so that nobody is a black figure away from the lamps
 	constexpr double StarDistance = 1500000.0; // cm
 	constexpr float ShowEvery = 1.f;          // seconds; the sun moves an eighth of a degree in that time
 
@@ -120,12 +126,27 @@ void ADayTime::FindSun()
 	}
 	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
 	{
-		USkyLightComponent* Sky = It->GetLightComponent();
-		if (Sky && !Sky->bRealTimeCapture)
+		USkyLightComponent* Light = It->GetLightComponent();
+		if (Light && !Light->bRealTimeCapture)
 		{
-			Sky->SetMobility(EComponentMobility::Movable);
-			Sky->bRealTimeCapture = true;
-			Sky->MarkRenderStateDirty();
+			Light->SetMobility(EComponentMobility::Movable);
+			Light->bRealTimeCapture = true;
+			Light->MarkRenderStateDirty();
+		}
+		if (Light)
+		{
+			Sky = Light;
+			SkyIntensity = Light->Intensity;
+		}
+	}
+	for (TActorIterator<AVolumetricCloud> It(GetWorld()); It; ++It)
+	{
+		UVolumetricCloudComponent* Layer = It->FindComponentByClass<UVolumetricCloudComponent>();
+		UMaterialInterface* Look = Layer ? Layer->Material.LoadSynchronous() : nullptr;
+		if (Look && Look->GetScalarParameterValue(FMaterialParameterInfo(TEXT("Cloud_GlobalCoverage")), ClearCoverage))
+		{
+			CloudLook = UMaterialInstanceDynamic::Create(Look, this);
+			Layer->SetMaterial(CloudLook);
 		}
 	}
 	UE_LOG(LogAuto, Log, TEXT("Day and night: sun %.1f"), SunIntensity);
@@ -170,6 +191,20 @@ void ADayTime::SetHour(double NewHour)
 	Show();
 }
 
+void ADayTime::ShowSky()
+{
+	ShownClouds = Clouds;
+	if (CloudLook)
+	{
+		CloudLook->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), FMath::Lerp(ClearCoverage, FullCoverage, Clouds));
+	}
+	if (USkyLightComponent* Light = Sky.Get())
+	{
+		// The camera evens out a darker sun, so only the balance between sun and sky makes a grey day
+		Light->SetIntensity(SkyIntensity * FMath::Lerp(FMath::Lerp(1.f, GreySky, Clouds), NightSky, FMath::Min(1.f, Darkness * Early)));
+	}
+}
+
 FString ADayTime::GetClock() const
 {
 	const int32 Minutes = FMath::FloorToInt32(Hour * 60.0) % (24 * 60);
@@ -198,7 +233,7 @@ void ADayTime::Tick(float DeltaSeconds)
 		}
 	}
 	NextShow -= DeltaSeconds;
-	if (NextShow <= 0.f)
+	if (NextShow <= 0.f || FMath::Abs(Clouds - ShownClouds) > 0.004f)
 	{
 		Show();
 	}
@@ -208,23 +243,29 @@ void ADayTime::Show()
 {
 	NextShow = ShowEvery;
 	Darkness = Daylight::Darkness(Hour);
+	ShowSky();
 
 	if (UDirectionalLightComponent* Light = Sun.Get())
 	{
-		// The sun lights the sky until it is 6 degrees below the horizon, then the moon takes over
+		// The sun lights the sky until it is 3 degrees below the horizon, then the moon takes over
 		const FVector ToSun = Daylight::ToSun(Hour);
 		const double Below = FMath::RadiansToDegrees(FMath::Asin(-ToSun.Z));
-		const bool bMoon = Below > 7.0;
-		const float Share = bMoon ? MoonShare * static_cast<float>(FMath::Clamp((Below - 7.0) / 3.0, 0.0, 1.0)) : static_cast<float>(FMath::Clamp((7.0 - Below) / 3.0, 0.0, 1.0));
+		const bool bMoon = Below > MoonTurn;
+		const float Share = bMoon ? MoonShare * static_cast<float>(FMath::Clamp((Below - MoonTurn) / MoonRamp, 0.0, 1.0)) : static_cast<float>(FMath::Clamp((MoonTurn - Below) / MoonRamp, 0.0, 1.0));
 		Light->SetWorldRotation((-FromMap(bMoon ? Daylight::ToMoon(Hour) : ToSun)).Rotation());
-		Light->SetIntensity(SunIntensity * Share * (1.f - 0.88f * Clouds));
+		Light->SetIntensity(SunIntensity * Share * (1.f - (bMoon ? 0.5f : 0.95f) * Clouds));
+		Light->SetShadowAmount(1.f - 0.85f * Clouds);
 		Light->SetLightColor(bMoon ? FLinearColor(0.62f, 0.76f, 1.f) : SunColor);
 	}
 
-	// The camera would brighten the night until it looks like a grey day
+	// At night the camera stays as it is: left alone it makes a grey day out of a dark road, and a black road next to bright windows
+	const float Fixed = FMath::Min(1.f, Darkness * Early);
 	FPostProcessSettings& Settings = Exposure->Settings;
-	Settings.bOverride_AutoExposureBias = Darkness > 0.f;
-	Settings.AutoExposureBias = GetDefault<UPostProcessComponent>()->Settings.AutoExposureBias - NightExposure * Darkness;
+	Settings.bOverride_AutoExposureMinBrightness = Settings.bOverride_AutoExposureMaxBrightness = Fixed > 0.f;
+	Settings.AutoExposureMinBrightness = FMath::Lerp(0.03f, NightBrightness, Fixed);
+	Settings.AutoExposureMaxBrightness = 8.f * FMath::Pow(NightBrightness / 8.f, Fixed);
+	Settings.bOverride_AutoExposureBias = Clouds > 0.f;
+	Settings.AutoExposureBias = GetDefault<UPostProcessComponent>()->Settings.AutoExposureBias - 0.7f * Clouds * (1.f - Fixed);
 
 	const bool bStars = Darkness > 0.7f && Clouds < 0.8f;
 	Stars->SetVisibility(bStars);
@@ -233,12 +274,13 @@ void ADayTime::Show()
 		Material->SetScalarParameterValue(TEXT("Shine"), SunIntensity * 0.05f * (1.f - Clouds) * FMath::Clamp((Darkness - 0.7f) / 0.3f, 0.f, 1.f));
 	}
 
+	// The last lamp is on while the sky is still red
 	if (Map)
 	{
-		Map->ShowNight(Darkness, Daylight::LitWindows(Hour), Daylight::LitShops(Hour), SunIntensity);
+		Map->ShowNight(Fixed, Daylight::LitWindows(Hour), Daylight::LitShops(Hour), SunIntensity);
 	}
 	if (Streets)
 	{
-		Streets->SetNight(Darkness, SunIntensity);
+		Streets->SetNight(Fixed, SunIntensity);
 	}
 }

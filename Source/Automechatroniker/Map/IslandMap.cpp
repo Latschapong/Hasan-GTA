@@ -7,6 +7,7 @@
 #include "HasanCar.h"
 #include "Herds.h"
 #include "IslandMaterials.h"
+#include "HasanWeapons.h"
 #include "Police.h"
 #include "StreetLife.h"
 #include "Traffic.h"
@@ -111,6 +112,48 @@ void AIslandMap::BeginPlay()
 			Weather->Setup(this, Clock);
 		}
 	}
+	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
+	{
+		const AIslandMap* Island = Weak.Get();
+		if (!Island)
+		{
+			return false;
+		}
+		if (Cast<AStreetLife>(Hit.Actor))
+		{
+			OutKind = ESurfaceKind::Metal;   // lamps, signs, bins
+			return true;
+		}
+		EIslandStuff Stuff = EIslandStuff::Stone;
+		if (!Island->FindStuff(Hit.Target, Hit.Face, Stuff))
+		{
+			return false;
+		}
+		const FVector Place = Island->MapPosition(Hit.Point);
+		if (Stuff == EIslandStuff::Soil && Hit.Normal.Z < 0.72)
+		{
+			Stuff = EIslandStuff::Stone;   // cliffs
+		}
+		switch (Stuff)
+		{
+		case EIslandStuff::Metal:
+			OutKind = ESurfaceKind::Metal;
+			break;
+		case EIslandStuff::Wood:
+			OutKind = ESurfaceKind::Wood;
+			break;
+		case EIslandStuff::Glass:
+			OutKind = ESurfaceKind::Glass;
+			break;
+		case EIslandStuff::Soil:
+			OutKind = Island->GetData().WaterHeight(Place.X, Place.Y) > Place.Z ? ESurfaceKind::Water : ESurfaceKind::Soil;
+			break;
+		default:
+			OutKind = ESurfaceKind::Stone;
+			break;
+		}
+		return true;
+	});
 	if (APolice* Police = APolice::Get(GetWorld()))
 	{
 		Police->SetCover([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FVector& Place)
@@ -315,6 +358,7 @@ void AIslandMap::ForgetDetails(FBlock& Block)
 		Block.Near[Tile].Reset();
 		Block.Marks[Tile].Reset();
 		Block.Solid[Tile].Reset();
+		Block.Stuff[Tile].Empty();
 	}
 	Block.TilesAsked = 0;
 	Block.TilesReady = 0;
@@ -401,7 +445,7 @@ void AIslandMap::StartJobs(const FVector& Viewer)
 				IslandMesher::BuildTile(*Source,
 					BlockX * FIslandData::BlockTiles + BestTile % FIslandData::BlockTiles,
 					BlockY * FIslandData::BlockTiles + BestTile / FIslandData::BlockTiles, Built->Visible);
-				IslandMesher::MergeSolid(Built->Visible, Built->Solid);
+				IslandMesher::MergeSolid(Built->Visible, Built->Solid, Built->Stuff);
 			}
 			return Built;
 		});
@@ -463,6 +507,7 @@ void AIslandMap::FinishJobs()
 			Solid->CreateMeshSection(0, Built->Solid.Vertices, Built->Solid.Triangles, TArray<FVector>(), TArray<FVector2D>(),
 				TArray<FColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision*/ true);
 			Block.Solid[Tile] = Solid;
+			Block.Stuff[Tile] = MoveTemp(Built->Stuff);
 		}
 		Block.TilesReady |= Bit;
 	}
@@ -522,6 +567,26 @@ FVector AIslandMap::MapPosition(const FVector& World) const
 FVector AIslandMap::WorldPosition(const FVector& Map) const
 {
 	return GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Map));
+}
+
+bool AIslandMap::FindStuff(const USceneComponent* Part, int32 Face, EIslandStuff& OutStuff) const
+{
+	if (!Part || Part->GetOwner() != this)
+	{
+		return false;
+	}
+	for (const FBlock& Block : Blocks)
+	{
+		for (int32 Tile = 0; Tile < TilesInBlock && Block.TilesReady != 0; ++Tile)
+		{
+			if (Block.Solid[Tile].Get() == Part)
+			{
+				OutStuff = Block.Stuff[Tile].IsValidIndex(Face) ? Block.Stuff[Tile][Face] : EIslandStuff::Stone;
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 bool AIslandMap::IsUnderTree(const FVector& World) const

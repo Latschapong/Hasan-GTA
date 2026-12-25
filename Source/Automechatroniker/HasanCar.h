@@ -299,6 +299,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> BeltAction;
 
+	/** Slow motion: see UHasanInstinctComponent */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InstinctAction;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
 
@@ -464,6 +468,7 @@ private:
 	void HornOff();
 	void NextLights();
 	void SwitchBelt();
+	void UseInstinct();
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();
