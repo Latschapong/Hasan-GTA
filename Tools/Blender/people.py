@@ -93,7 +93,53 @@ BODIES = {
             look(skin="#b58058", hair="#1c1512", cloth="#2d4a35", under="#c8c2b2", accent="#d9d5ca", legs="#2b2f38", shoes="#ddd9ce", eyes="#3c2a1c", hat="#23252b", stubble=1.0),
             look(skin="#deb59d", hair="#a5532c", cloth="#8a2f2a", under="#3a3d42", accent="#e8e2d0", legs="#6a7f99", shoes="#33363b", eyes="#6a8a78", hat="#2f5a8c", stubble=1.0),
         ]),
+    # Police: navy jacket with a bright band, belt with pouches
+    "Police": dict(
+        female=False, chest=(12.8, 17.8), waist=(12.0, 16.2), hips=(12.0, 16.0), belly=1.0, bust=0.4, shoulder=19.6, arm=6.5, leg=7.6,
+        jaw=1.08, cheeks=0.3, nose=1.05, lips=0.9, age=0.3, hair="cap", top="police", bottom="work", shoe="boot",
+        looks=[
+            look(skin="#d2a184", hair="#4a3222", cloth="#1b2740", under="#9fb8d4", accent="#cdd2d2", legs="#1c2436", shoes="#17171a", eyes="#5b7285", hat="#18223a", stubble=0.5),
+            look(skin="#8a5c40", hair="#17120f", cloth="#1b2740", under="#9fb8d4", accent="#cdd2d2", legs="#1c2436", shoes="#17171a", eyes="#33231a", hat="#18223a", stubble=0.7),
+            look(skin="#deb59b", hair="#a58a62", cloth="#1b2740", under="#9fb8d4", accent="#cdd2d2", legs="#1c2436", shoes="#17171a", eyes="#5f8296", hat="#18223a", stubble=0.0),
+        ]),
+    "Policewoman": dict(
+        female=True, chest=(10.6, 14.8), waist=(9.8, 13.4), hips=(11.6, 15.8), belly=0, bust=2.8, shoulder=16.8, arm=5.3, leg=7.0,
+        jaw=0.88, cheeks=0.4, nose=0.9, lips=1.1, age=0.2, hair="cap", top="police", bottom="work", shoe="boot",
+        looks=[
+            look(skin="#dcb199", hair="#6a4226", cloth="#1b2740", under="#9fb8d4", accent="#cdd2d2", legs="#1c2436", shoes="#17171a", eyes="#5f7c62", hat="#18223a"),
+            look(skin="#b98662", hair="#1b1411", cloth="#1b2740", under="#9fb8d4", accent="#cdd2d2", legs="#1c2436", shoes="#17171a", eyes="#35241a", hat="#18223a"),
+        ]),
+    # Special unit: helmet, black, plates in the vest
+    "Special": dict(
+        female=False, chest=(15.0, 19.4), waist=(13.6, 17.6), hips=(12.8, 16.8), belly=0.5, bust=2.0, shoulder=20.6, arm=7.3, leg=8.2,
+        jaw=1.12, cheeks=0.2, nose=1.0, lips=0.9, age=0.2, hair="helmet", top="police", bottom="work", shoe="boot",
+        looks=[
+            look(skin="#cf9c7e", hair="#2a2019", cloth="#23262a", under="#15171a", accent="#3a3f45", legs="#24272b", shoes="#121214", eyes="#5b7285", hat="#1d2023", stubble=1.0),
+            look(skin="#a9764f", hair="#1d1612", cloth="#23262a", under="#15171a", accent="#3a3f45", legs="#24272b", shoes="#121214", eyes="#3a281c", hat="#1d2023", stubble=1.0),
+        ]),
 }
+
+# Strokes on a field of 2 x 4, from the lower left corner
+LETTERS = {
+    "P": [((0, 0), (0, 4)), ((0, 4), (2, 4)), ((2, 4), (2, 2)), ((2, 2), (0, 2))],
+    "O": [((0, 0), (0, 4)), ((0, 4), (2, 4)), ((2, 4), (2, 0)), ((2, 0), (0, 0))],
+    "L": [((0, 4), (0, 0)), ((0, 0), (2, 0))],
+    "I": [((1, 0), (1, 4))],
+    "Z": [((0, 4), (2, 4)), ((2, 4), (0, 0)), ((0, 0), (2, 0))],
+    "E": [((2, 4), (0, 4)), ((0, 4), (0, 0)), ((0, 0), (2, 0)), ((0, 2), (1.6, 2))],
+}
+
+
+def writing(text, across, up, size):
+    """Distance to the letters. across: from the middle of the text to the right, as one reads it."""
+    step = 2.9
+    out = np.full(np.shape(across), 99.0)
+    start = -0.5 * (len(text) * step - 0.9)
+    for i, letter in enumerate(text):
+        for a, b in LETTERS[letter]:
+            place = lambda q: ((start + i * step + q[0]) * size, (q[1] - 2) * size)
+            out = np.minimum(out, hasan.segment(across, up, place(a), place(b)))
+    return out
 
 
 class Person:
@@ -110,9 +156,9 @@ class Person:
         self.head_scale = 0.855 if c.female else 0.89
         self.hand_scale = 0.86 if c.female else 0.98 if c.arm < 6.5 else 1.05
         self.bare_arms = c.top == "tee"
-        self.low_hem = {"coat": 62.0, "cardigan": 83.0, "suit": 81.0, "work": 82.0, "puffer": 84.0, "denim": 90.0, "tee": 85.0}[c.top]
-        self.loose = {"coat": 1.7, "puffer": 2.6, "work": 1.6, "suit": 1.0, "cardigan": 1.1, "denim": 0.8, "tee": 0.3}[c.top]
-        hat = c.hair in ("beanie", "cap")
+        self.low_hem = {"coat": 62.0, "cardigan": 83.0, "suit": 81.0, "work": 82.0, "puffer": 84.0, "denim": 90.0, "tee": 85.0, "police": 85.0}[c.top]
+        self.loose = {"coat": 1.7, "puffer": 2.6, "work": 1.6, "suit": 1.0, "cardigan": 1.1, "denim": 0.8, "tee": 0.3, "police": 1.5}[c.top]
+        hat = c.hair in ("beanie", "cap", "helmet")
         h = self.head_space
         width = max(c.shoulder + 23, c.hips[1] + 8, 36)
         self.PARTS = [
@@ -124,7 +170,7 @@ class Person:
             ("hand", self.hand, (-10, -width - 8, 64), (14, width + 8, 118 if self.bare_arms else 92), 0.55, 560, self.skin_hand, 1.0),
         ]
         if hat:
-            self.PARTS.append(("hat", self.scaled(self.hat), (-15, -12, 160), (22, 12, 184), 0.5, 340, self.skin_head, 1.2))
+            self.PARTS.append(("hat", self.scaled(self.hat), (-15, -13, 160), (22, 13, 187), 0.5, 340, self.skin_head, 1.2))
         self.MESHES = []
         if c.glasses:
             self.MESHES.append(("glasses", self.glasses, lambda p: hasan.pair("Head", "Head", np.zeros(len(p))), 0.6))
@@ -197,7 +243,7 @@ class Person:
         behind = self.hair_line(m) - x
         grow = ramp(behind, -0.2, 4.5)
         lock = strands(p, 2.2, 9)
-        if style in ("fade", "beanie", "cap"):
+        if style in ("fade", "beanie", "cap", "helmet"):
             volume = -0.1 + 0.42 * grow * ramp(z, 164, 172 if style == "fade" else 168)
             low = 163.0
         elif style == "ring":
@@ -242,6 +288,10 @@ class Person:
             d = np.maximum(d, 171.0 - 0.10 * x - z)
             brim = np.maximum(np.abs(ellipsoid(m, (-1.4, 0, 172.0), (11.5, 9.4, 12.0))) - 0.7, np.abs(z - (172.4 - 0.10 * x)) - 1.7)
             return join(d, brim, 0.6)
+        if self.c.hair == "helmet":
+            d = ellipsoid(m, (-1.6, 0, 172.4), (12.6, 10.8, 12.0))
+            low = 173.5 - 9.5 * ramp(x, 5.5, 2.0)                # open in front, over the ears at the side
+            return np.maximum(d, low - z)
         d = ellipsoid(m, (-1.4, 0, 173.0), (11.0, 8.9, 8.6))
         d = np.maximum(d, 171.8 - z)
         shade = np.maximum(ellipsoid(m, (8.2, 0, 172.6), (9.6, 7.2, 3.6)), np.abs(z - (173.0 - 0.012 * (x - 6) ** 2 - 0.028 * m[..., 1] ** 2)) - 0.45)
@@ -312,9 +362,16 @@ class Person:
         d = np.where(on_arm, np.maximum(d, tip), np.maximum(d, self.low_hem - z))
         # neck: a collar, with a hole for the neck
         width = 6.0 if c.female else 7.2 + max(0, c.jaw - 1) * 6
-        high = {"coat": 1.9, "puffer": 2.4, "work": 1.7, "suit": 1.0, "denim": 1.2, "cardigan": 0.8, "tee": 0.3}[c.top]
+        high = {"coat": 1.9, "puffer": 2.4, "work": 1.7, "suit": 1.0, "denim": 1.2, "cardigan": 0.8, "tee": 0.3, "police": 1.6}[c.top]
         collar = chain(m, [(6.6, 1.6, 142.6 + high), (3.8, width, 145.2 + high), (-4.0, width + 0.9, 147.6 + high), (-9.0, 0, 148.6 + high)], [high * 0.8 + 0.4] * 4, .8)
         d = join(d, collar, 1.4)
+        if c.top == "police":                                    # what hangs on the belt, and the radio on the chest
+            deep, wide = c.hips[0] + self.loose + 1.2, c.hips[1] + self.loose + 1.0
+            for px, py, pz, size in ((0.0, wide, 88.0, (3.4, 1.9, 5.6)), (deep * 0.80, wide * 0.55, 90.5, (1.8, 2.6, 2.8)), (-deep * 0.85, wide * 0.5, 90.5, (1.8, 3.0, 2.6))):
+                q = np.abs(m - V(px, py, pz)) - V(*size)
+                d = join(d, np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - 0.5, 0.6)
+            q = np.abs(p - V(c.chest[0] + self.loose - 0.6, -c.chest[1] * 0.5, 127.0)) - V(1.6, 1.7, 3.6)
+            d = join(d, np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - 0.3, 0.5)
         return carve(d, cone(m, (0.2, 0, 141.0), (0.6, 0, 170), width - 1.2, width + 0.5), 0.8)
 
     def legs(self, p):
@@ -483,7 +540,7 @@ class Person:
         t = 0.95 + 0.30 * strands(p, 1.5) + 0.26 * thin + 0.12 * noise(p, 0.3, 13, 1)
         col = np.broadcast_to(c, p.shape) * t[..., None]
         col = col * (1 + 0.30 * np.exp(-((n[..., 2] - 0.72) / 0.18) ** 2))[..., None]
-        if self.c.hair in ("fade", "beanie", "cap"):             # cut so short that the skin shines through
+        if self.c.hair in ("fade", "beanie", "cap", "helmet"):             # cut so short that the skin shines through
             col = lay(col, self.colour("skin") * 0.8, 0.55 * ramp(p[..., 2], 172, 164))
         if self.c.hair == "ponytail":
             col = lay(col, rgb("#1b1b1f"), ramp(np.abs(p[..., 2] - 171.3), 1.3, 0.9) * (p[..., 0] < -9.5))
@@ -496,6 +553,9 @@ class Person:
         if self.c.hair == "beanie":
             a = np.arctan2(p[..., 1], p[..., 0] + 1.4) * 9
             return col * (0.82 + 0.22 * np.sin(a * 5))[..., None]
+        if self.c.hair == "helmet":
+            rail = ramp(np.abs(m[..., 2] - 175.5), 0.9, 0.6) * (np.abs(p[..., 0] + 1.6) < 6.5)
+            return lay(col, self.colour("hat") * 1.7 + 0.02, 0.8 * rail)
         seam = np.abs(np.sin(np.arctan2(p[..., 1], p[..., 0] + 1.4) * 3)) * np.hypot(p[..., 0] + 1.4, p[..., 1])
         col = lay(col, self.colour("hat") * 0.5, 0.6 * ramp(seam, 0.6, 0.1) * ramp(p[..., 2], 173, 174))
         badge = np.hypot(p[..., 1] / 2.6, (p[..., 2] - 177.0) / 1.7)
@@ -518,9 +578,9 @@ class Person:
         line = base * 0.42
         style = c.top
         # what is worn below shows in the opening
-        if style in ("suit", "denim", "cardigan", "coat", "work", "puffer"):
-            depth = {"suit": 112.0, "denim": 98.0, "cardigan": 120.0, "coat": 135.0, "work": 137.0, "puffer": 137.0}[style]
-            wide = {"suit": 5.6, "denim": 6.4, "cardigan": 5.4, "coat": 3.6, "work": 3.2, "puffer": 3.0}[style]
+        if style in ("suit", "denim", "cardigan", "coat", "work", "puffer", "police"):
+            depth = {"suit": 112.0, "denim": 98.0, "cardigan": 120.0, "coat": 135.0, "work": 137.0, "puffer": 137.0, "police": 134.0}[style]
+            wide = {"suit": 5.6, "denim": 6.4, "cardigan": 5.4, "coat": 3.6, "work": 3.2, "puffer": 3.0, "police": 3.4}[style]
             half = wide * np.clip((z - depth) / (147 - depth), 0, 1) ** (0.8 if style != "denim" else 0.35)
             opening = front * ramp(y - half, 0.25, -0.25) * (z > depth)
             inner = np.broadcast_to(under, p.shape) * (1 + 0.05 * noise(p, 4, 40, 2))[..., None]
@@ -548,6 +608,20 @@ class Person:
             near = np.where(arm < 1.5, sleeve_band, band)
             col = lay(col, np.broadcast_to(self.colour("accent"), p.shape) * (0.9 + 0.12 * np.sin((p[..., 1] + p[..., 0]) * 7))[..., None], ramp(near, 2.4, 2.2))
             col = lay(col, line, 0.6 * ramp(np.abs(near - 2.5), 0.3, 0.1))
+        if style == "police":
+            loud = self.colour("accent")
+            band = np.where(arm < 1.5, np.abs(z - 117.0), np.abs(z - 113.0))
+            col = lay(col, np.broadcast_to(loud, p.shape) * (0.9 + 0.12 * np.sin((p[..., 1] + p[..., 0]) * 7))[..., None], ramp(band, 2.0, 1.8))
+            belt = rgb("#101114")
+            col = lay(col, belt, ramp(np.abs(z - 90.0), 2.3, 2.0) * (arm > 1.5))
+            stuff = (arm > 1.5) & (z < 94.5) & (z > 82) & (m[..., 1] > self.c.hips[1] + self.loose + 1.3)
+            col = lay(col, belt, 1.0 * stuff)
+            radio = (np.abs(p[..., 1] + self.c.chest[1] * 0.5) < 2.4) & (np.abs(z - 127.0) < 4.4) & (x > self.c.chest[0] + self.loose - 0.9)
+            col = lay(col, belt * 1.6, 1.0 * radio)
+            back = writing("POLIZEI", -p[..., 1], z - 125.0, 1.18)
+            col = lay(col, rgb("#d9dcdc"), (n[..., 0] < -0.15) * (arm > 1.0) * ramp(back, 0.62, 0.42))
+            chest = writing("POLIZEI", p[..., 1] - self.c.chest[1] * 0.52, z - 124.5, 0.42)
+            col = lay(col, rgb("#d9dcdc"), front * ramp(chest, 0.34, 0.2))
         if style == "tee":
             ridge = [(-7.5, 121.0), (-1.8, 129.5), (1.2, 125.2), (3.0, 127.2), (7.5, 121.0), (-7.5, 121.0)]     # a mountain
             line_ = np.minimum.reduce([hasan.segment(p[..., 1], z, a, b) for a, b in zip(ridge, ridge[1:])])

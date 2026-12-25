@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py` and `cut_fire.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py` and `cut_siren.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -30,3 +30,4 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `Zap*.wav` | [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) | michael_grinnell, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Fire.wav` | [Fire Burning Loop](https://freesound.org/people/midimagician/sounds/249418/) | midimagician, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Ignite.wav` | [fire-whoosh.wav](https://freesound.org/people/hnhnh/sounds/244926/) | hnhnh, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Siren.wav` | [German Police Car](https://freesound.org/people/Breviceps/sounds/581381/) | Breviceps, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

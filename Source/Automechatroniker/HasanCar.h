@@ -23,6 +23,7 @@ class UInputAction;
 class UInputMappingContext;
 class AHasanCharacter;
 class ACitizen;
+class UPoliceCarComponent;
 struct FInputActionValue;
 struct FHitResult;
 
@@ -215,6 +216,10 @@ public:
 	/** Horn, alarm and lights */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UCarElectricsComponent> Electrics;
+
+	/** Only in patrol cars: see UPoliceCarComponent::Make */
+	UPROPERTY(Transient)
+	TObjectPtr<UPoliceCarComponent> PoliceKit;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
