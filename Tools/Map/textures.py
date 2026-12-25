@@ -1,12 +1,14 @@
-"""Paints the map's small tiling textures (Art/Textures/T_Map*.jpg). Bright = the vertex colour shows unchanged."""
+"""Paints the map's small tiling textures (Art/Textures/T_Map*.jpg). Bright = the vertex colour shows unchanged.
+Grass, leaves and the walls of the houses come from Tools/Blender."""
 import os
 
 import numpy as np
 from PIL import Image
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Textures")
-S = 512
+S = 1024
 rng = np.random.default_rng(7)
 
 
@@ -21,79 +23,97 @@ def save(name, img, quality=88):
     Image.fromarray((img.clip(0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, f"T_Map{name}.jpg"), quality=quality)
 
 
-def ground():
-    blades = np.abs(ndimage.gaussian_filter(rng.normal(size=(S, S)), (2.6, .6), mode="wrap"))
-    blades /= blades.max()
-    save("Ground", 0.80 + noise(18, .045) + noise(4, .05) + noise(.8, .05) - blades * .22)
+def cells(count, size=S, jitter=.38, seed=3):
+    """Stones: for every pixel the distance to the edge of its stone (0 at the joint) and the number of the stone."""
+    r = np.random.default_rng(seed)
+    n = int(np.sqrt(count))
+    g = (np.stack(np.meshgrid(np.arange(n), np.arange(n)), -1).reshape(-1, 2) + .5 + r.uniform(-jitter, jitter, (n * n, 2))) * size / n
+    around = np.vstack([g + [dx * size, dy * size] for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
+    y, x = np.mgrid[0:size, 0:size]
+    d, i = cKDTree(around).query(np.column_stack([x.ravel(), y.ravel()]), k=2)
+    return (d[:, 1] - d[:, 0]).reshape(size, size) * n / size, (i[:, 0] % (n * n)).reshape(size, size)
+
+
+def lit(height, strength):
+    """Light from above left on a bumpy surface."""
+    gx, gy = (np.roll(height, -1, k) - np.roll(height, 1, k) for k in (1, 0))
+    return 1 + np.clip((gx + gy) * strength, -.45, .45)
 
 
 def asphalt():
-    img = 0.86 + noise(26, .035) + noise(1.0, .05) + noise(.5, .05)
-    crack = np.abs(noise(16, 1.0)) < 0.018
-    save("Asphalt", img - ndimage.gaussian_filter(crack.astype(float), .7) * .28)
+    """6 x 6 m of road: small stones in tar, darker patches, a few cracks."""
+    edge, stone = cells(52000, jitter=.5)
+    tone = np.random.default_rng(5).random(stone.max() + 1)[stone]
+    stones = .84 + .17 * (tone - .5) - .09 * (edge < .22) + .10 * (tone > .985)
+    img = stones + noise(60, .030) + noise(9, .018) + noise(.6, .03)
+    crack = np.abs(noise(34, 1.0)) < .010
+    crack &= noise(60, 1.0) > .4
+    save("Asphalt", img - ndimage.gaussian_filter(crack.astype(float), .9) * .30, 90)
 
 
 def pavement():
-    # fine asphalt, lighter than the road, with a joint every 3 m and a few mended places
+    """Fine asphalt, lighter than the road, with a joint every 3 m and a few mended places."""
     y, x = np.mgrid[0:S, 0:S]
-    img = 0.93 + noise(30, .02) + noise(.7, .035) - (((x % 256) < 2) | ((y % 256) < 2)) * .16
-    img[90:150, 300:400] -= .05
-    save("Pavement", img)
+    edge, stone = cells(60000, seed=8, jitter=.5)
+    img = .90 + .12 * (np.random.default_rng(6).random(stone.max() + 1)[stone] - .5) - .06 * (edge < .2) + noise(50, .02) + noise(.7, .02)
+    img -= (((x % (S // 2)) < 3) | ((y % (S // 2)) < 3)) * .22
+    img[180:300, 600:800] -= .05
+    save("Pavement", img, 90)
+
+
+def yard():
+    """6 x 6 m of paving stones, 24 x 12 cm, worn and with some moss in the joints."""
+    y, x = np.mgrid[0:S, 0:S] * (6.0 / S)
+    row = (y / .12).astype(int)
+    u = (x + (row % 2) * .12) % 6.0
+    col = (u / .24).astype(int)
+    joint = np.minimum(np.minimum(u % .24, .24 - u % .24), np.minimum(y % .12, .12 - y % .12))
+    tone = np.random.default_rng(9).normal(size=(60, 30))[row % 50, col % 25]
+    img = np.repeat((.80 + tone * .045 + noise(70, .035) + noise(1.2, .03))[..., None], 3, 2)
+    img *= np.array([1.02, 1.0, .97])
+    bump = np.clip(joint / .012, 0, 1)
+    img *= (lit(ndimage.gaussian_filter(bump, .8), .30) * (.55 + .45 * bump))[..., None]
+    moss = (joint < .009) & (noise(24, 1.0) > .5)
+    img[moss] = img[moss] * [.86, .95, .66]
+    save("Yard", img, 90)
+
+
+def rock():
+    """12 x 12 m of grey limestone in slanting layers."""
+    y, x = np.mgrid[0:S, 0:S] / S * 2 * np.pi
+    bend = noise(110, .55) + noise(36, .22) + noise(12, .06)
+    layers = np.abs(np.sin(3 * y + x + bend * 3)) * 1.0 + np.abs(np.sin(9 * y + 2 * x + bend * 7)) * .5 + np.abs(np.sin(25 * y + 4 * x + bend * 12)) * .22
+    ridges = sum(np.abs(noise(k, 1.0)) * w for k, w in ((40, .9), (18, .55), (8, .32), (3.5, .18), (1.5, .10)))
+    height = ndimage.gaussian_filter((layers + ridges) * 5, .7)
+    img = (.60 + .05 * (layers + ridges - 1.6) + noise(80, .05) + noise(1, .025)) * lit(height, .30) * (1 - .35 * (ridges < .28))
+    save("Rock", np.repeat(img[..., None], 3, 2) * [1.0, .985, .95], 90)
 
 
 def roof():
+    """4 x 4 m of clay tiles: 16 rows, each tile round at its lower end and lying on the row below."""
     y, x = np.mgrid[0:S, 0:S]
-    row = y // 32
-    dark = ((y % 32) < 5) * .28 + ((x + (row % 2) * 16) % 32 < 3) * .16
-    tile = rng.random((16, 17))[row, ((x + (row % 2) * 16) // 32)] * .14
-    save("Roof", 0.98 - dark - tile + noise(1, .03))
+    row = y * 16 // S
+    v, u = (y * 16 / S) % 1, (x * 16 / S + (row % 2) * .5) % 16
+    tile, across = u.astype(int) % 16, (u % 1) * 2 - 1
+    end = .10 * across ** 2  # the rounded end
+    height = np.sqrt(np.clip(1 - (across * .92) ** 2, 0, 1)) * .55 + v * .5
+    tone = np.random.default_rng(13).normal(size=(16, 16))[row, tile]
+    img = (.80 + tone * .055 + noise(40, .04) + noise(1.2, .03)) * (.72 + .36 * height)
+    img *= 1 - .55 * np.exp(-((1 - v - end) / .05) ** 2) - .30 * np.exp(-(v / .07) ** 2) - .35 * (np.abs(across) > .95)
+    old = np.clip(noise(26, .5) - .35, 0, 1)[..., None]
+    img = np.repeat(img[..., None], 3, 2) * (1 - old * [.30, .20, .26])
+    save("Roof", img, 90)
 
 
-def facade(name, glass, frame, win_w, win_h, plaster, balcony=False, shutters=None, shop=False):
-    """4 windows wide, 4 floors high; one window field is 128 x 128 pixels = 3.2 x 3.1 m."""
-    img = np.repeat((plaster + noise(20, .025) + noise(1, .02))[..., None], 3, 2)
-    for f in range(1 if shop else 4):
-        for w in range(4):
-            x0, y0, k = w * 128, f * 128, 512 // S
-            a, b = int(x0 + 64 - win_w / 2), int(x0 + 64 + win_w / 2)
-            t, u = int(y0 + 66 - win_h / 2), int(y0 + 66 + win_h / 2)
-            if shop and w == 3:  # the front door
-                a, b, t, u = x0 + 36, x0 + 92, 26, 128
-            img[max(t - 5, 0):u + 5, a - 5:b + 5] = frame
-            lit = rng.uniform(.75, 1.25)
-            pane = np.linspace(1.35, .75, u - t)[:, None, None] * np.array(glass) * lit
-            img[t:u, a:b] = pane
-            if rng.random() < .4 and not shop:  # curtain
-                img[t:u, a:a + (b - a) // 3] = np.array([.62, .6, .55])
-            if not shop:
-                img[t:u, (a + b) // 2 - 2:(a + b) // 2 + 2] = frame
-            if shutters is not None:
-                for s0, s1 in ((a - 30, a - 7), (b + 7, b + 30)):
-                    img[t - 3:u + 3, s0:s1] = np.array(shutters) * (0.85 + .15 * ((np.arange(t - 3, u + 3) // 4) % 2))[:, None, None]
-            if balcony:
-                img[y0 + 88:y0 + 122, x0 + 8:x0 + 120] = np.array([.72, .71, .68])
-                img[y0 + 119:y0 + 126, x0 + 4:x0 + 124] = .42
-            else:
-                img[u + 5:u + 9, a - 9:b + 9] *= .72
-    if shop:
-        img = np.concatenate([img[:128]] * 4, 0)
-        img = img[:128]
-        img[:18] = np.array([.5, .47, .43])
-        Image.fromarray((img.clip(0, 1) * 255).astype(np.uint8)).resize((S, S), Image.BICUBIC).save(os.path.join(OUT, f"T_Map{name}.jpg"), quality=88)
-        return
-    save(name, img)
+def clouds():
+    """Soft light and dark patches that lie over roads and meadows, 48 x 48 m, so that nobody sees how the small pictures repeat."""
+    save("Clouds", .80 + noise(90, .055) + noise(32, .04) + noise(11, .025) + noise(4, .012), 85)
 
 
 if __name__ == "__main__":
-    ground()
+    clouds()
     asphalt()
     pavement()
+    yard()
+    rock()
     roof()
-    GLASS = (.16, .21, .26)
-    facade("OldTown", GLASS, .93, 44, 70, .93, shutters=(.30, .42, .36))
-    facade("CityBlock", GLASS, .96, 54, 78, .90)
-    facade("Apartments", GLASS, .88, 76, 58, .90, balcony=True)
-    facade("House", GLASS, .95, 50, 56, .95, shutters=(.46, .30, .22))
-    facade("Hall", (.24, .30, .34), .62, 108, 34, .86)
-    facade("Glass", (.42, .60, .66), .30, 118, 108, .35)
-    facade("GroundFloor", (.22, .27, .30), .32, 104, 92, .84, shop=True)

@@ -81,11 +81,12 @@ AStreetLife::AStreetLife()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial)
+void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves)
 {
 	Map = InMap;
 	Data = InData;
 	Material = InMaterial;
+	Leaves = InLeaves;
 }
 
 void AStreetLife::Tick(float DeltaSeconds)
@@ -100,6 +101,7 @@ void AStreetLife::Tick(float DeltaSeconds)
 	}
 	const FVector Viewer = Map->MapPosition(Player->GetActorLocation());
 	UpdateTiles(Viewer);
+	UpdateGrass(Viewer);
 	if (AHasanCar* Car = Cast<AHasanCar>(Player))
 	{
 		KnockOver(*Car, DeltaSeconds);
@@ -196,6 +198,66 @@ void AStreetLife::UpdateTiles(const FVector& Viewer)
 	if (BestTile != INDEX_NONE)
 	{
 		FillTile(BestTile);
+	}
+}
+
+void AStreetLife::UpdateGrass(const FVector& Viewer)
+{
+	constexpr double Side = IslandMesher::GrassSquare;
+	const auto DistanceTo = [&](const FIntPoint& Square)
+	{
+		const double Dx = (Square.X + 0.5) * Side - Data->Border - Viewer.X;
+		const double Dy = (Square.Y + 0.5) * Side - Data->Border - Viewer.Y;
+		return FMath::Sqrt(Dx * Dx + Dy * Dy);
+	};
+	for (auto It = Grass.CreateIterator(); It; ++It)
+	{
+		if (DistanceTo(It.Key()) > GrassDistance + Side)
+		{
+			if (UProceduralMeshComponent* Mesh = It.Value().Get())
+			{
+				Mesh->ClearAllMeshSections();
+				SpareGrass.Add(Mesh);
+			}
+			It.RemoveCurrent();
+		}
+	}
+
+	// One new square per frame, the closest first
+	double Best = GrassDistance;
+	FIntPoint BestSquare(INDEX_NONE, INDEX_NONE);
+	const FIntPoint Middle(FMath::FloorToInt32((Viewer.X + Data->Border) / Side), FMath::FloorToInt32((Viewer.Y + Data->Border) / Side));
+	const int32 Reach = FMath::CeilToInt32(GrassDistance / Side);
+	const int32 NumSquares = FMath::FloorToInt32(Data->TilesPerSide * Data->TileSize() / Side);
+	for (int32 Y = FMath::Max(Middle.Y - Reach, 0); Y <= FMath::Min(Middle.Y + Reach, NumSquares - 1); ++Y)
+	{
+		for (int32 X = FMath::Max(Middle.X - Reach, 0); X <= FMath::Min(Middle.X + Reach, NumSquares - 1); ++X)
+		{
+			const FIntPoint Square(X, Y);
+			const double Distance = DistanceTo(Square);
+			if (Distance < Best && !Grass.Contains(Square))
+			{
+				Best = Distance;
+				BestSquare = Square;
+			}
+		}
+	}
+	if (BestSquare.X == INDEX_NONE)
+	{
+		return;
+	}
+	TWeakObjectPtr<UProceduralMeshComponent>& Target = Grass.Add(BestSquare);
+	FIslandMesh Part;
+	IslandMesher::AddGrass(*Data, BestSquare.X, BestSquare.Y, Part);
+	if (Part.Triangles.Num() == 0)
+	{
+		return;
+	}
+	Target = SpareGrass.Num() > 0 ? SpareGrass.Pop() : TWeakObjectPtr<UProceduralMeshComponent>(MakeMesh(false));
+	if (UProceduralMeshComponent* Mesh = Target.Get())
+	{
+		Mesh->CreateMeshSection(0, Part.Vertices, Part.Triangles, Part.Normals, Part.UVs, Part.Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(0, Leaves);
 	}
 }
 

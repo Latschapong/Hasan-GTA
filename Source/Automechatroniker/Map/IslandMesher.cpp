@@ -135,7 +135,11 @@ namespace
 	{
 		static const uint32 Colors[] = { 0x72894A, 0xA39A55, 0x4F6338, 0x858079, 0xE9EEF3, 0x8E8A80, 0x7D766C, 0x7C964F, 0x8A8F4C, 0x85827D, 0xCDBB8E };
 		const int32 Cover = FMath::Min(static_cast<int32>(Data.CoverAt(Column, Row)), static_cast<int32>(UE_ARRAY_COUNT(Colors)) - 1);
-		return Paint(Colors[Cover], 0.92f + 0.16f * Chance(Column, Row));
+		FColor Color = Paint(Colors[Cover], 0.92f + 0.16f * Chance(Column, Row));
+		// The last part of the colour says what grows there: 255 grass, 0 paving stones between the houses
+		const EIslandCover Kind = Data.CoverAt(Column, Row);
+		Color.A = Kind == EIslandCover::Town || Kind == EIslandCover::Works ? 0 : 255;
+		return Color;
 	}
 
 	FVector GroundNormal(const FIslandData& Data, int32 Column, int32 Row, int32 Step)
@@ -488,16 +492,16 @@ namespace
 		}
 	}
 
-	/** Is there a slip road at this place? */
-	bool JoinsHere(const FIslandData& Data, const FVector& Place)
+	/** Is there a road of this kind at this place, no further than Beyond metres from its edge? */
+	bool IsOnRoad(const FIslandData& Data, const FVector& Place, EIslandRoad Kind, double Beyond)
 	{
 		for (const FIslandRoad& Road : Data.Roads)
 		{
-			if (Road.Kind != EIslandRoad::Link)
+			if (Road.Kind != Kind)
 			{
 				continue;
 			}
-			const double Reach = Road.Width / 2 + 0.4;
+			const double Reach = Road.Width / 2 + Beyond;
 			for (int32 Index = 0; Index + 1 < Road.Points.Num(); ++Index)
 			{
 				const FVector A(Road.Points[Index]), B(Road.Points[Index + 1]);
@@ -543,20 +547,38 @@ namespace
 			{
 				for (int32 Index = First; Index < Last; ++Index)
 				{
-					// No edge line where a slip road joins
-					if (FMath::Abs(Side) < 1.0 || !JoinsHere(Data, (Line.Point(Index) + Line.Point(Index + 1)) * 0.5 + Line.Left(Index) * Side))
+					if (FMath::Abs(Side) < 1.0 || !IsOnRoad(Data, (Line.Point(Index) + Line.Point(Index + 1)) * 0.5 + Line.Left(Index) * Side, EIslandRoad::Link, 0.4))
 					{
 						Line.Paint(Asphalt, Index, Index + 1, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
+						continue;
+					}
+					// Wide dashes instead of the edge line beside the lane of a slip road
+					for (float From = FMath::FloorToInt32(Road.Along[Index] / 6.f) * 6.f; From < Road.Along[Index + 1]; From += 6.f)
+					{
+						Line.Paint(Asphalt, Index, Index + 1, FMath::Max(From, LineStart), FMath::Min(From + 3.f, LineEnd), Side - 0.15, Side + 0.15, White);
 					}
 				}
 			}
 		}
 		else if (!Road.bUrban && (Road.Kind <= EIslandRoad::Secondary || Road.Kind == EIslandRoad::Link))
 		{
-			const bool bSlip = Road.Kind == EIslandRoad::Link;
 			for (const double Side : { -Half + 0.3, Half - 0.3 })
 			{
-				Line.Paint(Asphalt, First, Last, bSlip ? FMath::Max(LineStart, 45.f) : LineStart, bSlip ? LineEnd - 1.f : LineEnd, Side - 0.06, Side + 0.06, White);
+				if (Road.Kind != EIslandRoad::Link)
+				{
+					Line.Paint(Asphalt, First, Last, LineStart, LineEnd, Side - 0.06, Side + 0.06, White);
+					continue;
+				}
+				// The edge lines of a slip road begin where it has left the lanes of the motorway
+				for (int32 Index = First; Index < Last; ++Index)
+				{
+					const FVector Middle = (Line.Point(Index) + Line.Point(Index + 1)) * 0.5, Left = Line.Left(Index);
+					const bool bInner = !IsOnRoad(Data, Middle - Left * Side, EIslandRoad::Motorway, 0.0);
+					if (!IsOnRoad(Data, Middle + Left * Side, EIslandRoad::Motorway, bInner ? 0.4 : -0.5))
+					{
+						Line.Paint(Asphalt, Index, Index + 1, LineStart, LineEnd - 1.f, Side - 0.08, Side + 0.08, White);
+					}
+				}
 			}
 		}
 		// Yellow zebra crossings in town, just before the junction. The middle line begins behind them
@@ -916,69 +938,136 @@ namespace
 
 	// ---- Trees ----
 
-	/** A pointed or round body of rings; soft light because the normals point away from the middle. */
-	void AddBody(FIslandBuilder& Builder, const FVector& Foot, const double (*Rings)[2], int32 NumRings, double Turn, double Softness, FColor Dark, FColor Light)
+	void AddPole(FIslandBuilder& Builder, const FTurnedBox& F, double U, double V, double Low, double High, double Radius, double TopRadius, FColor Color, bool bTop = true);
+
+	/** A place in the picture of leaves (Tools/Blender/foliage.py): column and row of a grid of 4 x 4, and how many rows high. */
+	struct FLeafField
 	{
-		constexpr int32 Sides = 6;
-		const int32 Base = Builder.Mesh.Vertices.Num();
-		const double Low = Rings[0][1], High = Rings[NumRings - 1][1];
-		for (int32 Ring = 0; Ring < NumRings; ++Ring)
+		double Column, Row, Rows;
+
+		FVector2D At(double U, double V) const { return FVector2D((Column + FMath::Clamp(U, 0.004, 0.996)) / 4.0, (Row + FMath::Clamp(V, 0.004, 0.996) * Rows) / 4.0); }
+	};
+
+	/**
+	 * One see-through piece of leaves with four corners. Right and Up reach from the middle to its edges.
+	 * The light treats it as a part of the round crown around Heart, so that a tree does not look like a pile of cards.
+	 */
+	void AddLeaves(FIslandBuilder& Builder, const FVector& Middle, const FVector& Right, const FVector& Up, const FVector& Heart, const FLeafField& Field, FColor Low, FColor High)
+	{
+		const FVector Corners[] = { Middle - Right - Up, Middle + Right - Up, Middle + Right + Up, Middle - Right + Up };
+		const FVector2D Places[] = { FVector2D(0, 1), FVector2D(1, 1), FVector2D(1, 0), FVector2D(0, 0) };
+		const int32 First = Builder.Mesh.Vertices.Num();
+		for (int32 Index = 0; Index < 4; ++Index)
 		{
-			const double Radius = Rings[Ring][0], Z = Rings[Ring][1];
-			const double Up = (Z - Low) / FMath::Max(High - Low, 0.01);
-			const FColor Color(
-				static_cast<uint8>(FMath::Lerp(static_cast<double>(Dark.R), static_cast<double>(Light.R), Up)),
-				static_cast<uint8>(FMath::Lerp(static_cast<double>(Dark.G), static_cast<double>(Light.G), Up)),
-				static_cast<uint8>(FMath::Lerp(static_cast<double>(Dark.B), static_cast<double>(Light.B), Up)), 255);
-			for (int32 Side = 0; Side < Sides; ++Side)
-			{
-				const double Angle = Turn + (Side + Ring * 0.5) * UE_DOUBLE_TWO_PI / Sides;
-				const FVector Out(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
-				Builder.Vertex(Foot + Out * Radius + FVector(0, 0, Z), (Out + FVector(0, 0, (Up - 0.3) * Softness)).GetSafeNormal(), FVector2D(Side / 3.0, Z / 3.0), Color);
-			}
+			const FVector Out = (Corners[Index] - Heart).GetSafeNormal() + FVector(0, 0, 0.45);
+			Builder.Vertex(Corners[Index], Out.GetSafeNormal(), Field.At(Places[Index].X, Places[Index].Y), Corners[Index].Z < Heart.Z ? Low : High);
 		}
-		for (int32 Ring = 0; Ring + 1 < NumRings; ++Ring)
+		Builder.Triangle(First, First + 1, First + 2);
+		Builder.Triangle(First, First + 2, First + 3);
+	}
+
+	/** The whole tree as a picture on a few upright pieces, for the distance and deep in the forest. */
+	void AddTreePicture(FIslandBuilder& Leaves, const FVector& Foot, double Height, double Width, bool bLeafy, uint32 Seed, int32 NumPieces, float Tone)
+	{
+		const FLeafField Field{ (bLeafy ? 0.0 : 2.0) + Mix(Seed) % 2, 2.0, 2.0 };
+		const FVector Middle = Foot + FVector(0, 0, Height * 0.5 - 0.15);
+		const FVector Heart = Foot + FVector(0, 0, Height * (bLeafy ? 0.5 : 0.3));
+		for (int32 Piece = 0; Piece < NumPieces; ++Piece)
 		{
-			for (int32 Side = 0; Side < Sides; ++Side)
-			{
-				const int32 A = Base + Ring * Sides + Side, B = Base + Ring * Sides + (Side + 1) % Sides;
-				Builder.Triangle(A, B, A + Sides);
-				Builder.Triangle(B, B + Sides, A + Sides);
-			}
+			const double Angle = Chance(Seed, 1) * 6.28 + Piece * UE_DOUBLE_PI / NumPieces;
+			AddLeaves(Leaves, Middle, FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.0) * Width, FVector(0, 0, Height * 0.5), Heart, Field, Paint(0xD8D8D0, Tone), Paint(0xF4F4E8, Tone));
 		}
 	}
 
-	void AddTree(const FIslandData& Data, const FIslandTree& Tree, uint32 Seed, bool bDetails, double Fat, FIslandMeshSet& Out)
+	void AddTree(const FIslandData& Data, const FIslandTree& Tree, uint32 Seed, bool bDetails, FIslandMeshSet& Out)
 	{
 		FIslandBuilder Leaves(Data, Out[EIslandLayer::Leaves]);
 		const FVector Foot(Tree.X, Tree.Y, Data.GroundHeight(Tree.X, Tree.Y));
 		const double H = Tree.Height;
 		const double Turn = Chance(Seed, 1) * 6.28;
-		const float Tone = 0.85f + 0.3f * Chance(Seed, 2);
-		if (Tree.bLeafy)
+		const double Slim = 0.85 + 0.3 * Chance(Seed, 3);
+		const float Tone = 0.88f + 0.16f * Chance(Seed, 2);
+		const bool bLeafy = Tree.IsLeafy();
+		if (!bDetails || !Tree.IsClose())
 		{
-			const uint32 Greens[] = { 0x5E7C38, 0x6C8A3E, 0x54743A, 0x7A8F3F };
-			const uint32 Green = Greens[Mix(Seed) % 4];
-			const double R = H * 0.33 * Fat * (0.85 + 0.3 * Chance(Seed, 3));
-			const double Rings[][2] = { { R * 0.35, bDetails ? H * 0.24 : 0.0 }, // far trees have no trunk, so the leaves reach the ground
-				 { R, H * 0.48 }, { R * 0.86, H * 0.76 }, { R * 0.1, H } };
-			AddBody(Leaves, Foot, Rings, 4, Turn, 2.0, Paint(Green, Tone * 0.55f), Paint(Green, Tone * 1.1f));
+			AddTreePicture(Leaves, Foot, H, H * (bLeafy ? 0.34 : 0.25) * Slim, bLeafy, Seed, bDetails ? 3 : 2, Tone);
+			return;
 		}
-		else
+
+		FIslandBuilder Trunks(Data, Out[EIslandLayer::Plain]);
+		const FTurnedBox F{ Foot, FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0.0), FVector(-FMath::Sin(Turn), FMath::Cos(Turn), 0.0) };
+		const double Thick = 0.10 + H * 0.014;
+		const FColor Bark = Paint(bLeafy ? 0x6B5A48 : 0x5B4636, Tone);
+		AddPole(Trunks, F, 0.0, 0.0, -0.4, H * (bLeafy ? 0.5 : 0.25), Thick, Thick * (bLeafy ? 0.6 : 0.8), Bark, false);
+
+		if (!bLeafy)
 		{
-			const double R = H * 0.21 * Fat * (0.85 + 0.3 * Chance(Seed, 3));
-			const FColor Dark = Paint(0x26402A, Tone * 0.8f), Light = Paint(0x3F6238, Tone);
-			const double Lower[][2] = { { R, bDetails ? H * 0.12 : 0.0 }, { R * 0.12, H * 0.68 } };
-			const double Upper[][2] = { { R * 0.72, H * 0.45 }, { 0.02, H } };
-			AddBody(Leaves, Foot, Lower, 2, Turn, 1.0, Dark, Light);
-			AddBody(Leaves, Foot, Upper, 2, Turn + 0.5, 1.0, Dark, Light);
+			// Layers of hanging branches, and the picture of a whole fir in the middle that closes the gaps
+			AddTreePicture(Leaves, Foot, H, H * 0.21 * Slim, false, Seed, 2, Tone * 0.9f);
+			constexpr int32 Layers = 10;
+			for (int32 Layer = 0; Layer < Layers; ++Layer)
+			{
+				const double T = (Layer + 0.4 * Chance(Seed, 20 + Layer)) / Layers;
+				const double Reach = H * 0.235 * Slim * FMath::Pow(1.0 - T, 0.8) + 0.25;
+				const FVector Knot = Foot + FVector(0, 0, H * (0.15 + 0.78 * T));
+				const int32 Branches = Layer < 6 ? 6 : 4;
+				for (int32 Branch = 0; Branch < Branches; ++Branch)
+				{
+					const double Angle = Turn + Layer * 2.4 + (Branch + 0.3 * Chance(Seed, 30 + Layer * 8 + Branch)) * UE_DOUBLE_TWO_PI / Branches;
+					const FVector Away(FMath::Cos(Angle), FMath::Sin(Angle), 0.0), Side(-Away.Y, Away.X, 0.0);
+					const FVector Half = (Away - FVector(0, 0, 0.42 - 0.3 * T)) * Reach * 0.5;
+					AddLeaves(Leaves, Knot + Half, Side * Reach * 0.42, Half, Knot - FVector(0, 0, Reach), FLeafField{ 0.0, 1.0, 1.0 }, Paint(0xDADAD2, Tone), Paint(0xFFFFF2, Tone));
+				}
+			}
+			return;
 		}
-		if (bDetails)
+
+		const uint32 Tints[] = { 0xFFFFFF, 0xEAF6E2, 0xFFF3CF, 0xE6EDD6 };
+		const uint32 Tint = Tints[Mix(Seed) % 4];
+		const double Wide = H * 0.30 * Slim, High = H * 0.34;
+		const FVector Heart = Foot + FVector(0, 0, H * 0.60);
+
+		// Dark leaves inside, so that nobody looks through the crown
 		{
-			FIslandBuilder Trunks(Data, Out[EIslandLayer::Plain]);
-			const double Thick = 0.09 + H * 0.013;
-			const FTurnedBox F{ Foot, FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0.0), FVector(-FMath::Sin(Turn), FMath::Cos(Turn), 0.0) };
-			AddBox(Trunks, F, Thick, Thick, -0.4, H * 0.3, Paint(0x5B4633, Tone), false);
+			constexpr int32 Sides = 6;
+			const double Rings[][2] = { { 0.25, -0.72 }, { 0.66, -0.25 }, { 0.62, 0.35 }, { 0.12, 0.78 } };
+			const int32 Base = Leaves.Mesh.Vertices.Num();
+			for (int32 Ring = 0; Ring < 4; ++Ring)
+			{
+				for (int32 Side = 0; Side < Sides; ++Side)
+				{
+					const double Angle = Turn + (Side + Ring * 0.5) * UE_DOUBLE_TWO_PI / Sides;
+					const FVector Away(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+					Leaves.Vertex(Heart + Away * Wide * Rings[Ring][0] + FVector(0, 0, High * Rings[Ring][1]), (Away + FVector(0, 0, Rings[Ring][1] * 1.5)).GetSafeNormal(),
+						FLeafField{ 2.0, 0.0, 1.0 }.At(FMath::Abs(Side - 3) / 3.0, Ring / 3.0), Paint(Tint, Tone * (0.55f + 0.06f * Ring)));
+				}
+			}
+			for (int32 Ring = 0; Ring < 3; ++Ring)
+			{
+				for (int32 Side = 0; Side < Sides; ++Side)
+				{
+					const int32 A = Base + Ring * Sides + Side, B = Base + Ring * Sides + (Side + 1) % Sides;
+					Leaves.Triangle(A, B, A + Sides);
+					Leaves.Triangle(B, B + Sides, A + Sides);
+				}
+			}
+		}
+
+		// Bunches of leaves all around
+		constexpr int32 Bunches = 26;
+		for (int32 Bunch = 0; Bunch < Bunches; ++Bunch)
+		{
+			const double Z = 1.0 - 1.8 * (Bunch + 0.5) / Bunches;
+			const double Around = FMath::Sqrt(1.0 - Z * Z), Angle = Turn + Bunch * 2.4;
+			const FVector Away(FMath::Cos(Angle) * Around, FMath::Sin(Angle) * Around, Z);
+			const auto Any = [&](uint32 What) { return Chance(Seed, 100 + Bunch * 8 + What) * 2.0 - 1.0; };
+			// Some lie flat on the crown, others stand out from it and give it a ragged outline
+			const FVector Face = (Away * (Bunch % 2 ? 1.0 : 0.25) + FVector(Any(0), Any(1), Any(2)) * 0.8).GetSafeNormal();
+			const FVector Level = FVector(-Face.Y, Face.X, 0.02).GetSafeNormal(), Steep = FVector::CrossProduct(Face, Level);
+			const double Roll = Any(3) * 3.14, Size = Wide * (0.62 + 0.14 * Any(4));
+			const FVector Middle = Heart + FVector(Away.X * Wide, Away.Y * Wide, Away.Z * High) * (0.74 + 0.1 * Any(5));
+			AddLeaves(Leaves, Middle, (Level * FMath::Cos(Roll) + Steep * FMath::Sin(Roll)) * Size, (Steep * FMath::Cos(Roll) - Level * FMath::Sin(Roll)) * Size, Heart,
+				FLeafField{ Bunch % 3 ? 1.0 : 0.0, 0.0, 1.0 }, Paint(Tint, Tone * 0.82f), Paint(Tint, Tone));
 		}
 	}
 
@@ -987,7 +1076,7 @@ namespace
 	constexpr uint32 PoleColor = 0x8A8F92;
 
 	/** A round post, standing at (U, V) of the frame. */
-	void AddPole(FIslandBuilder& Builder, const FTurnedBox& F, double U, double V, double Low, double High, double Radius, double TopRadius, FColor Color, bool bTop = true)
+	void AddPole(FIslandBuilder& Builder, const FTurnedBox& F, double U, double V, double Low, double High, double Radius, double TopRadius, FColor Color, bool bTop)
 	{
 		constexpr int32 Sides = 6;
 		FVector Foot[Sides], Head[Sides];
@@ -1200,11 +1289,123 @@ void IslandMesher::BuildTile(const FIslandData& Data, int32 TileX, int32 TileY, 
 	}
 	for (const int32 Index : Tile.Trees)
 	{
-		AddTree(Data, Data.Trees[Index], Index, true, 1.0, Out);
+		AddTree(Data, Data.Trees[Index], Index, true, Out);
 	}
 	for (const int32 Index : Tile.Blocks)
 	{
 		AddBlock(Data, Data.Blocks[Index], Out[EIslandLayer::Plain]);
+	}
+}
+
+void IslandMesher::AddGrass(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out)
+{
+	const double West = SquareX * GrassSquare - Data.Border, South = SquareY * GrassSquare - Data.Border;
+	const FIslandTile& Tile = Data.Tile(Data.TileOf(West + GrassSquare / 2), Data.TileOf(South + GrassSquare / 2));
+
+	// Nothing grows on streets, pavements and tracks, nor right beside them
+	constexpr double Beside = 0.5;
+	struct FEdge
+	{
+		double X, Y, OutX, OutY;
+	};
+	TArray<FEdge> Paved;   // three for each triangle
+	if (Tile.Surface != INDEX_NONE)
+	{
+		const FIslandSurface& Surface = Data.Surfaces[Tile.Surface];
+		for (int32 Layer = 0; Layer < FIslandSurface::Lines; ++Layer)
+		{
+			const TArray<FVector3f>& Corners = Surface.Corners[Layer];
+			const TArray<uint16>& Triangles = Surface.Triangles[Layer];
+			for (int32 Index = 0; Index + 2 < Triangles.Num(); Index += 3)
+			{
+				const FVector3f Points[] = { Corners[Triangles[Index]], Corners[Triangles[Index + 1]], Corners[Triangles[Index + 2]] };
+				if (FMath::Max3(Points[0].X, Points[1].X, Points[2].X) < West - Beside || FMath::Min3(Points[0].X, Points[1].X, Points[2].X) > West + GrassSquare + Beside
+					|| FMath::Max3(Points[0].Y, Points[1].Y, Points[2].Y) < South - Beside || FMath::Min3(Points[0].Y, Points[1].Y, Points[2].Y) > South + GrassSquare + Beside
+					|| Points[0].Z > Data.GroundHeight(Points[0].X, Points[0].Y) + 1.5f)
+				{
+					continue;
+				}
+				const double Turn = (Points[1].X - Points[0].X) * (Points[2].Y - Points[0].Y) - (Points[1].Y - Points[0].Y) * (Points[2].X - Points[0].X) > 0.f ? 1.0 : -1.0;
+				for (int32 Corner = 0; Corner < 3; ++Corner)
+				{
+					const FVector3f& A = Points[Corner];
+					const FVector3f& B = Points[(Corner + 1) % 3];
+					const double Length = FMath::Max(FMath::Sqrt(static_cast<double>((B.X - A.X) * (B.X - A.X) + (B.Y - A.Y) * (B.Y - A.Y))), 1.0e-4);
+					Paved.Add({ A.X, A.Y, Turn * (B.Y - A.Y) / Length, Turn * (A.X - B.X) / Length });
+				}
+			}
+		}
+	}
+	const auto IsPaved = [&](double X, double Y)
+	{
+		for (int32 Index = 0; Index < Paved.Num(); Index += 3)
+		{
+			bool bInside = true;
+			for (int32 Side = Index; Side < Index + 3 && bInside; ++Side)
+			{
+				bInside = (X - Paved[Side].X) * Paved[Side].OutX + (Y - Paved[Side].Y) * Paved[Side].OutY < Beside;
+			}
+			if (bInside)
+			{
+				return true;
+			}
+		}
+		for (const FIslandRoadPiece& Piece : Tile.Roads)
+		{
+			const FIslandRoad& Road = Data.Roads[Piece.Road];
+			for (int32 Index = Piece.First; Road.Kind == EIslandRoad::Rail && Index < Piece.Last; ++Index)
+			{
+				const FVector2D A(Road.Points[Index].X, Road.Points[Index].Y), Step(Road.Points[Index + 1].X - A.X, Road.Points[Index + 1].Y - A.Y), Way(X - A.X, Y - A.Y);
+				const double Share = FMath::Clamp((Way.X * Step.X + Way.Y * Step.Y) / FMath::Max(Step.X * Step.X + Step.Y * Step.Y, 0.01), 0.0, 1.0);
+				const double AwayX = Way.X - Step.X * Share, AwayY = Way.Y - Step.Y * Share, Reach = Road.Width / 2 + 1.0;
+				if (AwayX * AwayX + AwayY * AwayY < Reach * Reach)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+
+	FIslandBuilder Builder(Data, Out);
+	constexpr int32 PerSide = 30;
+	constexpr double Gap = GrassSquare / PerSide;
+	for (int32 Index = 0; Index < PerSide * PerSide; ++Index)
+	{
+		const uint32 Seed = Mix(SquareY * 8191 + SquareX) + Index;
+		const double X = West + (Index % PerSide + Chance(Seed, 1)) * Gap;
+		const double Y = South + (Index / PerSide + Chance(Seed, 2)) * Gap;
+		const int32 Column = FMath::Clamp(FMath::RoundToInt32((X + Data.Border) / Data.Cell), 1, Data.Size - 2);
+		const int32 Row = FMath::Clamp(FMath::RoundToInt32((Y + Data.Border) / Data.Cell), 1, Data.Size - 2);
+		const EIslandCover Cover = Data.CoverAt(Column, Row);
+		const bool bLawn = Cover == EIslandCover::Park, bField = Cover == EIslandCover::Field;
+		const bool bMeadow = Cover == EIslandCover::Grass || Cover == EIslandCover::Vineyard;
+		if (!(bLawn || bField || bMeadow || Cover == EIslandCover::Forest) || (Cover == EIslandCover::Forest && Chance(Seed, 3) > 0.35f))
+		{
+			continue;
+		}
+		// The demo street has its own ground (PAD_RECT in Tools/Map/regions.py)
+		const double FromStartX = X - Data.Start.X, FromStartY = Y - Data.Start.Y;
+		const double Height = Data.GroundHeight(X, Y);
+		if ((FromStartX > -41.0 && FromStartX < 141.0 && FMath::Abs(FromStartY) < 99.0) || Data.WaterHeight(X, Y) > Height - 0.1
+			|| GroundNormal(Data, Column, Row, 1).Z < 0.82 || IsPaved(X, Y))   // bare rock where it is steep
+		{
+			continue;
+		}
+
+		const FVector Foot(X, Y, Height);
+		const double High = (bLawn ? 0.10 : bField ? 0.30 : 0.19) * (0.7 + 0.7 * Chance(Seed, 4));
+		const double Wide = 0.24 + 0.22 * Chance(Seed, 5);
+		const float Tone = 0.92f + 0.16f * Chance(Seed, 6);
+		const FColor Low = Paint(bField ? 0xF6E7A6 : 0xF4FAD8, Tone), Top = Paint(bField ? 0xFFF0AE : 0xFAFFE0, Tone);
+		// It follows the slope, and the light falls on it as on the ground
+		const double Angle = Chance(Seed, 7) * 3.14;
+		const FVector Along(FMath::Cos(Angle), FMath::Sin(Angle), 0.0);
+		const double Rise = Data.GroundHeight(X + Along.X * Wide, Y + Along.Y * Wide) - Data.GroundHeight(X - Along.X * Wide, Y - Along.Y * Wide);
+		// Most of them lean over, so that they are not just lines from above
+		const FVector Up = FVector(-Along.Y, Along.X, 0.0) * High * (Chance(Seed, 8) * 1.8 - 0.9) + FVector(0, 0, High);
+		AddLeaves(Builder, Foot + Up - FVector(0, 0, 0.03), Along * Wide + FVector(0, 0, Rise / 2), Up, Foot - FVector(0, 0, 4.0),
+			FLeafField{ 3.0, 0.0, 1.0 }, Low, Top);
 	}
 }
 
@@ -1243,10 +1444,7 @@ void IslandMesher::BuildBlock(const FIslandData& Data, int32 BlockX, int32 Block
 			}
 			for (const int32 Index : Tile.Trees)
 			{
-				if (Index % 4 == 0)
-				{
-					AddTree(Data, Data.Trees[Index], Index, false, 1.75, Out);
-				}
+				AddTree(Data, Data.Trees[Index], Index, false, Out);
 			}
 		}
 	}

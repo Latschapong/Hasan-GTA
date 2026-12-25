@@ -128,6 +128,7 @@ EXITS = [("Zürich Altstetten", (2420, 5230)), ("Schlieren / Dietikon", (800, 54
 BRANCH_EXITS = [("Zürich Wollishofen / Adliswil", (3400, 2960))]
 AWAY = 21.0         # other roads stay this far from the middle of the motorway, unless they cross it
 SLIP = 175.0        # a slip road leaves the motorway this far before the crossing
+LANE = 11.5         # middle of the lane for speeding up and slowing down
 OUT = 44.0          # and meets the other road this far beside the motorway
 RANK = {"primary": 0, "secondary": 1, "tertiary": 2, "street": 3.2}
 
@@ -270,9 +271,10 @@ def install(net, course, exits, report=print):
     for name, s in spots:
         for ahead in (-1, 1):
             for left in (-1, 1):
-                t = np.linspace(0, 1, 60)
-                l = OUT * (t ** 2 * (3 - 2 * t))
-                q = course.at(s + ahead * SLIP * (1 - t), left * l)
+                # out to the lane beside the motorway, along it for a while, then away in a curve
+                far = np.linspace(0, SLIP, 71)
+                l = LANE * soft(far / 40) + (OUT - LANE) * soft((far - 90) / (SLIP - 90))
+                q = course.at(s + ahead * (SLIP - far), left * l)
                 net.add("link", q, np.zeros(len(q), bool), name)
         for left in (-1, 1):  # the crossing road gets a junction where the slip roads arrive
             q = course.at(s, left * OUT)[0]
@@ -286,6 +288,11 @@ def install(net, course, exits, report=print):
                     r[1][-1] = m
     report("crossings kept", len(kept), "of", len(found), "on pillars above", len(dense))
     return spots
+
+
+def soft(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
 
 
 def course_side(course, p, d, t):

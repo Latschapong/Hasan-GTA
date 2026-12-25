@@ -90,8 +90,8 @@ def build():
     raw.append(rec.tobytes())
 
     w = b["trees"]
-    rec = np.zeros(len(w), dtype=[("x", "<f4"), ("y", "<f4"), ("h", "<f4"), ("leafy", "<u4")])
-    rec["x"], rec["y"], rec["h"], rec["leafy"] = w.T
+    rec = np.zeros(len(w), dtype=[("x", "<f4"), ("y", "<f4"), ("h", "<f4"), ("kind", "<u4")])
+    rec["x"], rec["y"], rec["h"], rec["kind"] = w.T
     raw.append(struct.pack("<i", len(w)) + rec.tobytes())
 
     things = np.load(f"{DATA}/street.npz")["things"]

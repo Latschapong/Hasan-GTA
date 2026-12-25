@@ -18,7 +18,7 @@ shrunk and fitted together into one island of about 6 x 6 km. `Art/Map/Island.bi
 | `street.py` | Lamps, signs, bus stops, benches, bins, hydrants, posts, parked cars and barriers at the tracks |
 | `export.py` | Writes `Art/Map/Island.bin` |
 | `overview.py` | Paints `Art/Textures/T_MapOverview.jpg`, the picture of the minimap and the map screen |
-| `textures.py` | Paints `Art/Textures/T_Map*.jpg` |
+| `textures.py` | Paints asphalt, pavement, paving stones, rock, roof tiles and the soft patches (`Art/Textures/T_Map*.jpg`). Leaves, meadow and house walls come from `Tools/Blender` |
 
 After a change: `pip install numpy scipy shapely pyproj pyarrow pillow scikit-image requests`, then in this folder
 

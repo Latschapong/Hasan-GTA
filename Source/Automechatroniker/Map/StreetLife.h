@@ -43,7 +43,7 @@ class AUTOMECHATRONIKER_API AStreetLife : public AActor
 public:
 	AStreetLife();
 
-	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial);
+	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -54,6 +54,10 @@ public:
 	/** ... and lose them again when they are further away than this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
 	float DropDistance = 340.f;
+
+	/** Tufts of grass grow this far around the player (metres). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float GrassDistance = 45.f;
 
 	/** Parked cars closer than this are real ones (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
@@ -88,6 +92,7 @@ private:
 	template <class FVisit>
 	void ForThingsNear(const FVector& Viewer, double Reach, FVisit Visit) const;
 
+	void UpdateGrass(const FVector& Viewer);
 	void UpdateSolids(const FVector& Viewer);
 	void KnockOver(AHasanCar& Car, float DeltaSeconds);
 	void Fall(int32 Index, const FVector& Velocity);
@@ -106,10 +111,16 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> Material;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> Leaves;
+
 	TSharedPtr<FIslandData> Data;
 	/** Tiles that are there, with their mesh (null if nothing stands in them). */
 	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> Tiles;
 	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> SimpleCars;
+	/** Squares with tufts of grass around the player, and meshes that wait for the next one. */
+	TMap<FIntPoint, TWeakObjectPtr<UProceduralMeshComponent>> Grass;
+	TArray<TWeakObjectPtr<UProceduralMeshComponent>> SpareGrass;
 	/** Knocked over or driven away; stands there again when the player has been far away. */
 	TSet<int32> Gone;
 	TArray<FSolidBox> Solids;

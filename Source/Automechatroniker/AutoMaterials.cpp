@@ -46,7 +46,7 @@ namespace
 			FMemory::Memcpy(Target, Pixels.GetData(), static_cast<SIZE_T>(MipSize) * MipSize * sizeof(FColor));
 			Mip->BulkData.Unlock();
 
-			// Every pixel of the next version is the average of four
+			// Every pixel of the next version is the average of four. A bit less see-through, so that leaves do not get thinner far away
 			const int32 Half = MipSize / 2;
 			TArray<FColor> Smaller;
 			Smaller.SetNumUninitialized(Half * Half);
@@ -62,7 +62,7 @@ namespace
 						static_cast<uint8>((A.R + B.R + C.R + D.R + 2) / 4),
 						static_cast<uint8>((A.G + B.G + C.G + D.G + 2) / 4),
 						static_cast<uint8>((A.B + B.B + C.B + D.B + 2) / 4),
-						static_cast<uint8>((A.A + B.A + C.A + D.A + 2) / 4));
+						static_cast<uint8>(FMath::Min((A.A + B.A + C.A + D.A) * 9 / 32, 255)));
 				}
 			}
 			Pixels = MoveTemp(Smaller);

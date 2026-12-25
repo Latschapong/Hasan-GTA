@@ -54,6 +54,12 @@ namespace IslandMesher
 	/** A lamp, a sign, a parked car ... Everything is painted by its corners, so it needs just the plain material. */
 	void AddThing(const FIslandData& Data, const FIslandThing& Thing, FIslandMesh& Out);
 
+	/** Side of a square of grass in metres. A whole number of them fits into a tile. */
+	constexpr double GrassSquare = 16.0;
+
+	/** Tufts of grass on one square, only for right around the player. Counted from the south-western corner of the map. */
+	void AddGrass(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out);
+
 	/** All solid layers in one, for bumping into. */
 	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out);
 

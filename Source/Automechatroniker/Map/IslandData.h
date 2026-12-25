@@ -68,7 +68,10 @@ static_assert(sizeof(FIslandBuilding) == 48, "Must match Tools/Map/export.py");
 struct FIslandTree
 {
 	float X, Y, Height;
-	uint32 bLeafy;       // 0 = fir
+	uint32 Kind;         // 1 leafy, otherwise a fir; 2 more for those that are often seen from close by
+
+	bool IsLeafy() const { return (Kind & 1) != 0; }
+	bool IsClose() const { return (Kind & 2) != 0; }
 };
 static_assert(sizeof(FIslandTree) == 16, "Must match Tools/Map/export.py");
 

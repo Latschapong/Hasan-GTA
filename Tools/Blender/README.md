@@ -11,6 +11,9 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `cracks.py` | The picture of cracked glass (run it alone) |
 | `scratches.py` | The picture of scratched paint: bright spots go first (run it alone) |
 | `world.py` | Garage Bünzli and the streets around it, and the backdrop used when the island is switched off |
+| `foliage.py` | The map's leaves, branches, grass tufts and whole trees as one see-through picture (run it alone) |
+| `grass.py` | The meadow from above (run it alone) |
+| `facades.py` | The map's house walls. Their see-through part says how matt a place is, so that windows shine (run it alone, about 15 minutes) |
 | `lowpoly.py` | Modelling helpers |
 | `preview.py` | Renders a model to a picture |
 | `export_cpp.py` | Writes `Source/Automechatroniker/ModelData/*.inl` and `Art/Textures/*.jpg` |

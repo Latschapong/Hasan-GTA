@@ -798,7 +798,7 @@ def calm_rails(g, clean):
     for i, (kind, p, b, name) in list(net.roads.items()):
         way = np.gradient(p, axis=0)
         way /= np.hypot(*way.T)[:, None] + 1e-9
-        over = np.zeros(len(p), bool)
+        over, slip = np.zeros(len(p), bool), np.zeros(len(p), bool)
         who, which = tree.query(shapely.points(p).tolist(), predicate="dwithin", distance=13)
         for a, j in zip(who, which):
             pt = shapely.Point(p[a])
@@ -806,7 +806,8 @@ def calm_rails(g, clean):
                 s = lines[j].project(pt)
                 q = np.subtract(lines[j].interpolate(s + 4).coords[0], lines[j].interpolate(max(s - 4, 0)).coords[0])
                 over[a] |= abs(way[a] @ q) / (np.hypot(*q) + 1e-9) > .8
-        bad = np.zeros(len(p), bool)
+                slip[a] |= clean[j]["kind"] == "link"
+        bad = ndimage.binary_dilation(slip, iterations=2)  # no tracks through an exit of the motorway
         for a, z in runs(ndimage.binary_closing(over, iterations=3)):
             if z - a > 4:
                 bad[max(0, a - 2):z + 2] = True

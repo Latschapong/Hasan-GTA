@@ -200,6 +200,35 @@ def without(shape_, other):
     return shapely.multipolygons(polygons(shapely.difference(shape_, other, grid_size=SNAP)))
 
 
+def wedge(some, other=0.0):
+    """The tips between the motorway and its slip roads, up to about 3.6 m wide. other: how much wider than the lines both roads are."""
+    fast = {k: [ribbon(e["p"][s:stop + 1], half[s:stop + 1] - .4 + other) for e, _, half, s, stop in some if e["kind"] == k] for k in ("motorway", "link")}
+    if not all(fast.values()):
+        return []
+    a, b = (shapely.union_all(np.concatenate(l), grid_size=SNAP) for l in fast.values())
+    both = shapely.union(a, b, grid_size=SNAP)
+    tips = shapely.difference(shapely.buffer(shapely.buffer(both, 2.2 - other), other - 2.2), both, grid_size=SNAP)
+    near = shapely.buffer(a, 1), shapely.buffer(b, 1)
+    return [q for q in polygons(tips) if q.area > 3 and all(shapely.intersects(q, n) for n in near)]
+
+
+def hatched(tip, line):
+    """Slanting white stripes in a tip between two roads."""
+    x, y = tip.centroid.coords[0]
+    s = line.project(shapely.Point(x, y))
+    (x0, y0), (x1, y1) = (line.interpolate(v).coords[0] for v in (max(s - 5, 0), s + 5))
+    u = np.array([x1 - x0, y1 - y0]) / max(np.hypot(x1 - x0, y1 - y0), 1e-6)
+    side = np.array([-u[1], u[0]])
+    left = 1 if (np.array([x, y]) - line.interpolate(s).coords[0]) @ side > 0 else -1
+    across = (u + left * side) / np.sqrt(2)
+    inner = shapely.buffer(shapely.buffer(tip, -.45), .35)
+    out = []
+    for k in np.arange(-40, 40, 2.2):
+        a = np.array([x, y]) + u * k
+        out += polygons(shapely.intersection(shapely.LineString([a - across * 9, a + across * 9]).buffer(.3, cap_style="flat"), inner))
+    return [q for q in out if q.area > .1]
+
+
 def widths(e, g, ends):
     """The end of a motorway narrows to the road behind it."""
     half = np.full(len(e["p"]), roads.KINDS[e["kind"]][1] / 2)
@@ -582,7 +611,7 @@ def build():
                     # further where the road turns right there: the outer edge has a longer way to the next piece
                     r = out_ * (.4 + min((half[k] + WALK) * turn_at(e, k, out_), 3.0))
                     long[end] = p[end] + r
-                    seams.append(ribbon(np.array([p[end] + r, p[end] - out_ * .4]), np.full(2, half[k] + WALK + .3)))
+                    seams.append((ribbon(np.array([p[end] + r, p[end] - out_ * .4]), np.full(2, half[k] + WALK + .3)), p[end], e["z"][k]))
             pieces.append(ribbon(long, half[s:stop + 1]))
             if u:
                 paved.append(ribbon(long, half[s:stop + 1] + WALK))
@@ -595,6 +624,8 @@ def build():
                         discs[0].append(np.array([shapely.buffer(shapely.Point(np.round(e["p"][k], 2)), r, quad_segs=5)]))
                         if u:
                             discs[1].append(np.array([shapely.buffer(shapely.Point(np.round(e["p"][k], 2)), r + WALK, quad_segs=5)]))
+        tips = [polygons(q.buffer(.5)) for q in wedge(some)]
+        pieces += [np.array(q) for q in tips if q]
         return pieces, paved, field, discs
     # bridges: one shape per group that hangs together
     parent = list(range(len(level_runs[True])))
@@ -715,12 +746,23 @@ def build():
                 mesh(shapely.multipolygons(polygons(part)), low, 0.1, out, layer)
     mesh(asphalt, height, 0.0, out, 0)
     pave(walk, height, 1)
+    axis = shapely.union_all([shapely.LineString(e["p"]) for e in normal if e["kind"] == "motorway"])
+    axis = shapely.line_merge(axis) if axis.geom_type != "LineString" else axis
+    axes = list(shapely.get_parts(axis))
+    for some, h in [(level_runs[False], height)] + [(some, h) for h, (some, _) in zip(heights, levels)]:
+        for tip in wedge(some):
+            for q in hatched(tip, min(axes, key=lambda l: l.distance(tip))):
+                mesh(q, h, 0.065, out, 5)
     for q in green:
         mesh(q, height, 0.16, out, 2)
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
-    border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, edges_)
+    places, tops = np.array([p for _, p, _ in seams]), np.array([z for *_, z in seams])
+
+    def seams_of(h):
+        """Ends of bridges at the height of one level. A bridge that ends above or below it has nothing to do with it."""
+        return list(np.concatenate([seams[k][0] for k in np.flatnonzero(np.abs(h(places) - tops) < 1.5)] or [[shapely.Polygon()]]))
+    border(whole, shapely.union_all([shapely.buffer(pad, .06)] + seams_of(height)), height, out, edges_)
     print("ground cut", round(time.time() - clock), "s")
-    nearly = shapely.union_all([shapely.buffer(shapely.union_all(np.concatenate(seams)), .3)] + meet)  # never across the end of a bridge
     for a, w, islands, h in decks:
         mesh(a, h, 0.0, out, 3)
         if w is not None:
@@ -734,7 +776,8 @@ def build():
         level = [(q, o[3]) for o in decks if o[0] is not a for q in polygons(shapely.intersection(o[0], near))]
         level = [shapely.buffer(q, .06) for q, other in level
                  if np.ptp([f(np.array(q.representative_point().coords)[:, :2])[0] for f in (h, other)]) < 1.2]
-        border(both, shapely.union_all([nearly] + level), h, out, edges_ + 1, drop=0.0, wide=0.24, ground=(shapely.buffer(whole, .06), height))
+        nearly = [shapely.buffer(shapely.union_all(seams_of(h)), .3)] + meet  # never across the end of a bridge
+        border(both, shapely.union_all(nearly + level), h, out, edges_ + 1, drop=0.0, wide=0.24, ground=(shapely.buffer(whole, .06), height))
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     clear(new, out, np.array(joins))
     np.save(f"{DATA}/ground2.npy", new)

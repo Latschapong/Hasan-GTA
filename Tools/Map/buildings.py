@@ -269,8 +269,8 @@ def fill(town, g, share, tall, size, large):
                     s += 2.5
 
 
-def trees(town):
-    """Forests, parks and gardens: x, y, height, kind (0 fir, 1 leafy)."""
+def trees(town, g):
+    """Forests, parks and gardens: x, y, height, kind (1 leafy, otherwise a fir; 2 more for those that are often seen from close by)."""
     rng, t = town.rng, town.t
     step = 7.5
     a = np.arange(-BORDER + 6, N * CELL - BORDER - 9, step)
@@ -286,7 +286,9 @@ def trees(town):
     x, y, z, cover = x[ok], y[ok], z[ok], cover[ok]
     fir = np.where(cover == FOREST, rng.random(len(x)) < np.clip(0.35 + z / 260, 0, .97), rng.random(len(x)) < .15)
     h = np.where(fir, rng.uniform(11, 20, len(x)), rng.uniform(8, 14, len(x))) * np.where(cover == FOREST, 1, .75)
-    return np.column_stack([x, y, h, ~fir])
+    near = cKDTree(np.vstack([e["p"] for e in g.edges if e["kind"] != "rail"])).query(np.column_stack([x, y]))[0]
+    close = (near < 32) | (cover != FOREST)
+    return np.column_stack([x, y, h, ~fir + 2 * close])
 
 
 def build():
@@ -300,7 +302,7 @@ def build():
     town = Town(g, t, ground)
     places = landmarks(town)
     fill(town, g, share, tall, size, large)
-    woods = trees(town)
+    woods = trees(town, g)
     out = np.array(town.out)
     print(len(out), "buildings by style", np.bincount(out[:, 9].astype(int)), len(woods), "trees", len(places), "landmarks")
     np.savez(f"{DATA}/buildings.npz", buildings=out, trees=woods, gardens=share < 0.24, landmarks=np.array(places, dtype=object), allow_pickle=True)
