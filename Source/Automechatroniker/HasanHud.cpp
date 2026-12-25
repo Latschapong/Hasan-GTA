@@ -14,6 +14,8 @@
 #include "HasanInstinct.h"
 #include "HasanMelee.h"
 #include "HasanWallet.h"
+#include "ListMenu.h"
+#include "LootBag.h"
 #include "Helicopter.h"
 #include "Mission.h"
 #include "Police.h"
@@ -286,6 +288,17 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 		Hud = nullptr;
 		return;
 	}
+	const FListMenu* Menu = FListMenu::GetShown(Hud->GetWorld());
+	if (Menu && Menu->bList && Menu->bAlone)
+	{
+		Menu->Draw(*Hud, Font, FontHeight, Unit, Wide);
+		if (Missions)
+		{
+			MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, false);
+		}
+		Hud = nullptr;
+		return;
+	}
 	DrawInstinct(Hasan);
 	DrawTalk(Hasan);
 	DrawHealth(Hasan);
@@ -319,6 +332,10 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 		MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, Hasan.Phone->IsOpen());
 	}
 	DrawKnockout(Hasan);
+	if (Menu)
+	{
+		Menu->Draw(*Hud, Font, FontHeight, Unit, Wide);
+	}
 	Hud = nullptr;
 }
 
@@ -564,9 +581,10 @@ void FHasanHud::DrawWheel(const UHasanWeaponsComponent& Weapons)
 	Write(UHasanWeaponsComponent::GetName(Pointed), HudWhite, X, Y - 52.f, 38.f, EAlign::Middle);
 	if (UHasanWeaponsComponent::HasMagazineOf(Pointed))
 	{
-		Write(FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), UHasanWeaponsComponent::GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
+		Write(FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), Weapons.GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
 	}
 	const TCHAR* Note = Pointed == 0 ? TEXT("small ones go under the hoodie")
+		: !Weapons.IsOwned(Pointed) ? TEXT("Cousin Edi sells it")
 		: !Weapons.IsCarried(Pointed) ? TEXT("get it from your car")
 		: UHasanWeaponsComponent::IsLong(Pointed) ? TEXT("everybody can see it") : TEXT("fits under the hoodie");
 	Write(Note, FLinearColor(1.f, 1.f, 1.f, 0.7f), X, Y + 32.f, 22.f, EAlign::Middle);
@@ -695,13 +713,19 @@ void FHasanHud::DrawMoney(const AHasanCharacter& Hasan, bool bOnFoot)
 	const UHasanWalletComponent& Wallet = *Hasan.Wallet;
 	const bool bWheel = bOnFoot && Hasan.Weapons->IsWheelOpen();
 	const float Shown = bWheel ? 1.f : FMath::Clamp(Wallet.GetShowTime() / 0.5f, 0.f, 1.f);
+	// Below the weapon, if one is shown there
+	const bool bGun = !bWheel && Hasan.Weapons->HasGun() && (bOnFoot || Hasan.Weapons->IsShootingFromCar());
+	float Y = bGun ? 212.f : 30.f;
+	if (Hasan.Bag->GetValue() > 0)
+	{
+		// As long as he carries it
+		Write(FString::Printf(TEXT("Bag: %s"), *UHasanWalletComponent::ToText(Hasan.Bag->GetValue())), HudGold, Wide - 36.f, Y, 29.f, EAlign::Right);
+		Y += 40.f;
+	}
 	if (Shown <= 0.f)
 	{
 		return;
 	}
-	// Below the weapon, if one is shown there
-	const bool bGun = !bWheel && Hasan.Weapons->HasGun() && (bOnFoot || Hasan.Weapons->IsShootingFromCar());
-	const float Y = bGun ? 212.f : 30.f;
 	const FLinearColor Green(0.16f, 0.62f, 0.2f, Shown);
 	const FLinearColor Red(HudRed.R, HudRed.G, HudRed.B, Shown);
 	Write(UHasanWalletComponent::ToText(Wallet.GetCash()), Green, Wide - 36.f, Y, 38.f, EAlign::Right);

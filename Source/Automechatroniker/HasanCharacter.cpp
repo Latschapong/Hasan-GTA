@@ -15,6 +15,7 @@
 #include "HasanInstinct.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
+#include "LootBag.h"
 #include "TsueriLive.h"
 #include "UsePlace.h"
 #include "HasanMelee.h"
@@ -142,6 +143,8 @@ AHasanCharacter::AHasanCharacter()
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
 	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
+	Bag = CreateDefaultSubobject<ULootBagComponent>(TEXT("Bag"));
+	Bag->SetupAttachment(Body);
 	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
 	Live = CreateDefaultSubobject<UTsueriLiveComponent>(TEXT("Live"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
@@ -1110,6 +1113,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	Balance->Stop();
 	// The notes in his pocket are gone. Whoever gives up by himself keeps most of them
 	Wallet->LoseCash(bArrested && bSurrendered ? 0.3f : 1.f);
+	Bag->Clear(); // whoever found him also found that
 	if (AAutoGameMode* Game = GetWorld()->GetAuthGameMode<AAutoGameMode>())
 	{
 		Game->BringHome(this);
@@ -1336,7 +1340,7 @@ void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 	const bool bFacing = Weapons->IsFacingAim() || Melee->IsFacing();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = FindWalkSpeed();
+	MoveComp->MaxWalkSpeed = FindWalkSpeed() * Bag->GetSpeedPart();
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;

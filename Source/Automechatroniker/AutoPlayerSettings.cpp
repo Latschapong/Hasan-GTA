@@ -47,7 +47,9 @@ namespace
 		{ TEXT("Camera on foot"), NumDistances, { OnFootDistances[0].Name, OnFootDistances[1].Name, OnFootDistances[2].Name, OnFootDistances[3].Name },
 			{ TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button.") } },
 		{ TEXT("Camera in cars"), NumDistances, { InCarDistances[0].Name, InCarDistances[1].Name, InCarDistances[2].Name, InCarDistances[3].Name },
-			{ TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button.") } }
+			{ TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button."), TEXT("Also with V or the View button.") } },
+		{ TEXT("Weapons"), 2, { TEXT("buy them"), TEXT("all of them") },
+			{ TEXT("As it was meant: Cousin Edi sells them in Dietikon."), TEXT("For playing around: everything is yours at once.") } }
 	};
 
 	/** Somebody may have written anything into the file */
@@ -73,6 +75,7 @@ const int32& UAutoPlayerSettings::GetValue(ESetting Which) const
 	case ESetting::Blood: return Blood;
 	case ESetting::Colours: return Colours;
 	case ESetting::CameraOnFoot: return CameraOnFoot;
+	case ESetting::AllWeapons: return AllWeapons;
 	default: return CameraInCar;
 	}
 }
@@ -137,6 +140,11 @@ bool UAutoPlayerSettings::HasRumble() const
 EBloodAmount UAutoPlayerSettings::GetBlood() const
 {
 	return static_cast<EBloodAmount>(FindSettingChoice(ESetting::Blood, Blood));
+}
+
+bool UAutoPlayerSettings::HasAllWeapons() const
+{
+	return FindSettingChoice(ESetting::AllWeapons, AllWeapons) == 1;
 }
 
 FLinearColor UAutoPlayerSettings::GetInk(EInk What) const

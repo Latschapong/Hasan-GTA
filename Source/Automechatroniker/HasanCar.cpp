@@ -11,6 +11,7 @@
 #include "CitizenBodyComponent.h"
 #include "CrashEffects.h"
 #include "Explosive.h"
+#include "GunParts.h"
 #include "GunSounds.h"
 #include "TowCrane.h"
 #include "TyreSound.h"
@@ -522,7 +523,7 @@ void AHasanCar::UpdateHatch(float DeltaSeconds)
 	HatchMesh->SetRelativeLocationAndRotation(HatchHinge - Turn.RotateVector(HatchHinge), Turn);
 }
 
-void AHasanCar::ShowInTrunk(const TArray<int32>& Slots)
+void AHasanCar::ShowInTrunk(const TArray<int32>& Slots, const int32* PartMasks)
 {
 	TrunkMeshes.SetNum(UE_ARRAY_COUNT(TrunkPlaces));
 	for (int32 Index = 0; Index < TrunkMeshes.Num(); ++Index)
@@ -543,7 +544,8 @@ void AHasanCar::ShowInTrunk(const TArray<int32>& Slots)
 		}
 		if (TrunkMeshes[Index])
 		{
-			TrunkMeshes[Index]->SetVisibility(bInside);
+			UGunPartsComponent::Show(TrunkMeshes[Index], Index + 1, PartMasks ? PartMasks[Index + 1] : 0);
+			TrunkMeshes[Index]->SetVisibility(bInside, /*bPropagateToChildren*/ true);
 		}
 	}
 }

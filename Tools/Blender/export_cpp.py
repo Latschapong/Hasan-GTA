@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|hasan|helicopter|people|places|props|radar|towing|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|gunparts|hasan|helicopter|laedeli|people|places|props|radar|towing|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -15,8 +15,10 @@ import car
 import carwash
 import cattle
 import hall
+import gunparts
 import hasan
 import helicopter
+import laedeli
 import people
 import preview
 import props
@@ -131,7 +133,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "cattle", "hasan", "helicopter", "people", "places", "props", "radar", "towing", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"car", "cattle", "gunparts", "hasan", "helicopter", "laedeli", "people", "places", "props", "radar", "towing", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -153,9 +155,15 @@ def main():
         export(car.build_bumper(1), 100, offset=(0, 0, GROUND_IN_CAR))
         export(car.build_bumper(-1), 100, offset=(0, 0, GROUND_IN_CAR))
         export(car.build_wheel(), 100)
+    if "gunparts" in parts:
+        for part in gunparts.build_all():
+            export(part, 100)
     if "helicopter" in parts:
         for part in helicopter.build_all():
             export(part, 100)
+    if "laedeli" in parts:
+        for part in laedeli.build_all():
+            export(part, 10 if part.name == "Laedeli" else 100)
     if "places" in parts:
         for part in hall.build_all() + carwash.build_all():
             export(part, 10)

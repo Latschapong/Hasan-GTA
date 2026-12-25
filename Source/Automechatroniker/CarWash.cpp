@@ -4,6 +4,7 @@
 #include "AutoModel.h"
 #include "EdiDeals.h"
 #include "GameClock.h"
+#include "GunCounter.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
@@ -48,6 +49,7 @@ ACarWash* ACarWash::Put(UWorld* World, const FVector& Ground, float Yaw)
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ACarWash* Wash = World->SpawnActor<ACarWash>(ACarWash::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
 	AEdiDeals::Put(Wash);
+	AGunCounter::Put(Wash);
 	return Wash;
 }
 

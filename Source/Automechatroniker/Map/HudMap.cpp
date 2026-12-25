@@ -8,6 +8,7 @@
 #include "AutoPlayerSettings.h"
 #include "HasanCar.h"
 #include "ImpoundYard.h"
+#include "Laedeli.h"
 #include "Mission.h"
 #include "Police.h"
 #include "Tiefgarage.h"
@@ -161,6 +162,21 @@ namespace
 				const FLinearColor Color = S > Size ? FLinearColor::Black : FLinearColor(0.75f, 0.9f, 1.f);
 				Shapes.Polygon({ Spot + FVector2D(-S * 0.7, -S * 0.1), Spot + FVector2D(S * 0.7, -S * 0.1), Spot + FVector2D(S * 0.7, S * 0.8), Spot + FVector2D(-S * 0.7, S * 0.8) }, Color);
 				Shapes.Polygon({ Spot + FVector2D(0.0, -S), Spot + FVector2D(S, -S * 0.05), Spot + FVector2D(-S, -S * 0.05) }, Color);
+			}
+		}
+		for (TActorIterator<ALaedeli> Shop(Island.GetWorld()); Shop; ++Shop)
+		{
+			if (Where(ToMap(Shop->GetActorLocation()), false, Spot))
+			{
+				// A green sign with a white cross
+				const auto Bar = [&](double X, double Y, const FLinearColor& Color)
+				{
+					Shapes.Polygon({ Spot + FVector2D(-X, -Y), Spot + FVector2D(X, -Y), Spot + FVector2D(X, Y), Spot + FVector2D(-X, Y) }, Color);
+				};
+				Bar(Size * 0.85, Size * 0.85, FLinearColor::Black);
+				Bar(Size * 0.68, Size * 0.68, FLinearColor(0.03f, 0.35f, 0.12f));
+				Bar(Size * 0.42, Size * 0.13, FLinearColor::White);
+				Bar(Size * 0.13, Size * 0.42, FLinearColor::White);
 			}
 		}
 		const AMissions* Missions = AMissions::Find(Island.GetWorld());
@@ -867,6 +883,14 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 			{
 				Label(bCity ? Town.Name.Replace(TEXT(" HB"), TEXT("")) : Town.Name, OnScreen(FVector2D(Town.X, Town.Y)), (bCity ? 2.f : 1.15f) * Unit, FLinearColor::White, false);
 			}
+		}
+	}
+	if (Zoom > 2.f)
+	{
+		for (TActorIterator<ALaedeli> Shop(Island->GetWorld()); Shop; ++Shop)
+		{
+			const FVector Spot = Island->MapPosition(Shop->GetActorLocation());
+			Label(TEXT("L\u00e4deli 24"), OnScreen(FVector2D(Spot.X, Spot.Y)) + FVector2D(0.0, 19.0 * Unit), 1.f * Unit, FLinearColor::White, false);
 		}
 	}
 	DrawArrow(Shapes, You, PawnYaw + 90.f, 17.f * Unit);

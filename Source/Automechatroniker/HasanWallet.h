@@ -73,8 +73,11 @@ public:
 	void AddCash(int32 Francs);
 	/** Wages and so on. Open fines are taken from it at once. */
 	void AddToAccount(int32 Francs);
-	/** Cash first, the rest with the card. False: not enough, and nothing happens */
-	bool Pay(int32 Francs);
+	/** Cash first, the rest with the card. False: not enough, and nothing happens. bAtTill: somebody may look at the numbers of the notes */
+	bool Pay(int32 Francs, bool bAtTill = true);
+	/** So much of his cash is on a list at the police. Whoever pays with it at a till gives them a hint */
+	int32 GetMarkedCash() const { return MarkedCash; }
+	void SetMarkedCash(int32 Francs) { MarkedCash = FMath::Clamp(Francs, 0, Cash); }
 	/** Part: 0..1 of the notes in his pocket are gone */
 	void LoseCash(float Part);
 
@@ -115,6 +118,10 @@ private:
 	int32 Cash = 85;
 	int32 Account = 1240;
 	int32 Unpaid = 0;
+	int32 MarkedCash = 0;
+	/** Seconds until the police know about a marked note, and where that was */
+	float HintTime = -1.f;
+	FVector HintPlace = FVector::ZeroVector;
 	int32 Reminders = 0;
 	float ReminderTime = 0.f;
 

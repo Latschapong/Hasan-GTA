@@ -434,7 +434,7 @@ bool AStreetPeople::MayAttack(const ACitizen* Who) const
 // Noise
 // ---------------------------------------------------------------------------------------------
 
-void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Place, AActor* By)
+void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Place, AActor* By, float Reach)
 {
 	AStreetPeople* People = World ? Find(World) : nullptr;
 	if (!People)
@@ -468,26 +468,28 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 		}
 		return;
 	}
-	if (Noise == EStreetNoise::Shot)
+	if (Reach >= 1.f && Noise == EStreetNoise::Shot)
 	{
 		AHerds::Startle(World, Place);
 	}
-	if (Noise == EStreetNoise::Shot || Noise == EStreetNoise::Explosion)
+	if (Reach >= 1.f && (Noise == EStreetNoise::Shot || Noise == EStreetNoise::Explosion))
 	{
 		if (AMissions* Missions = AMissions::Find(World))
 		{
 			Missions->HearBang(Place);
 		}
 	}
-	const double Reach = Noise == EStreetNoise::Explosion ? 7000.0 : Noise == EStreetNoise::Shot ? 4200.0 : Noise == EStreetNoise::Scream ? 2200.0 : 1300.0;
+	const double Loud = Reach * (Noise == EStreetNoise::Explosion ? 7000.0 : Noise == EStreetNoise::Shot ? 4200.0 : Noise == EStreetNoise::Scream ? 2200.0 : 1300.0);
+	bool bHeard = Reach >= 1.f;
 	for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)
 	{
-		if (IsValid(Somebody.Get()) && Somebody.Get() != By && !Somebody->IsDead() && (Somebody->GetActorLocation() - Place).Size() < Reach)
+		if (IsValid(Somebody.Get()) && Somebody.Get() != By && !Somebody->IsDead() && (Somebody->GetActorLocation() - Place).Size() < Loud)
 		{
+			bHeard = true;
 			Somebody->Hear(Noise, Place, By);
 		}
 	}
-	if (By && By == People->Hasan.Get())
+	if (bHeard && By && By == People->Hasan.Get())
 	{
 		People->ReportCrime(Noise == EStreetNoise::Fight || Noise == EStreetNoise::Scream ? ECrime::Fight : Noise == EStreetNoise::Shot ? ECrime::Shot : ECrime::Blast, Place, nullptr);
 	}

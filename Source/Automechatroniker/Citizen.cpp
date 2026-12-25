@@ -42,6 +42,7 @@ namespace
 	constexpr double KnockSpeed = 690.0;
 	constexpr int32 PistolSlot = 1;
 	constexpr int32 RifleSlot = 4;
+	constexpr int32 ShotgunSlot = 3;
 
 	const TCHAR* const LooksLines[] = {
 		TEXT("Hoi Grosse, isch d Garage ohni dich z leise?"), TEXT("Suubere Buuch. Winterreife inklusive?"), TEXT("Mit dem Hoodie chunsch nöd is Tram."),
@@ -1410,10 +1411,24 @@ void ACitizen::FireGun(const FVector& Target)
 	{
 		return;
 	}
-	const FTransform& Place = GunMesh->GetComponentTransform();
-	const FVector Muzzle = Place.TransformPosition(GunSlot == RifleSlot ? FVector(53.2, 0.0, 6.6) : FVector(15.6, 0.0, 6.1));
+	const bool bShotgun = GunSlot == ShotgunSlot;
+	const FVector Muzzle = GunMesh->GetComponentTransform().TransformPosition(GunSlot == RifleSlot ? FVector(53.2, 0.0, 6.6) : bShotgun ? FVector(62.3, 0.0, 6.9) : FVector(15.6, 0.0, 6.1));
+	for (int32 Pellet = 0; Pellet < (bShotgun ? 5 : 1); ++Pellet)
+	{
+		FirePellet(Muzzle, Target);
+	}
+	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+	{
+		Effects->AddMuzzleFlash(Muzzle, (Target - Muzzle).GetSafeNormal(), GunSlot == RifleSlot ? 1.1f : bShotgun ? 1.5f : 0.8f);
+	}
+	UHasanWeaponsComponent::PlayAt(GetWorld(), GunSlot == RifleSlot ? EGunSound::Rifle : bShotgun ? EGunSound::Shotgun : EGunSound::Pistol, Muzzle, 0.85f);
+	AStreetPeople::Report(GetWorld(), EStreetNoise::Shot, Muzzle, this);
+}
+
+void ACitizen::FirePellet(const FVector& Muzzle, const FVector& Target)
+{
 	// Not as good as in the shooting club
-	const double Opening = GunSlot == RifleSlot ? 0.045 : 0.06;
+	const double Opening = GunSlot == RifleSlot ? 0.045 : GunSlot == ShotgunSlot ? 0.08 : 0.06;
 	const FVector Shot = ((Target - Muzzle).GetSafeNormal() + FMath::VRand() * (Opening * FMath::Sqrt(FMath::FRandRange(0.0, 1.0)))).GetSafeNormal();
 	const FBulletHit Hit = UHasanWeaponsComponent::Trace(GetWorld(), Muzzle - Shot * 40.0, Muzzle + Shot * 9000.0, this);
 	FVector End = Hit.bHit ? Hit.Point : Muzzle + Shot * 9000.0;
@@ -1421,7 +1436,7 @@ void ACitizen::FireGun(const FVector& Target)
 	FPersonHit Blow;
 	Blow.Kind = EHitKind::Bullet;
 	Blow.Way = Shot;
-	Blow.Damage = (GunSlot == RifleSlot ? 9.f : 7.f) * (IsOfficer() ? 0.7f : 1.f); // there are many of them
+	Blow.Damage = (GunSlot == RifleSlot ? 9.f : GunSlot == ShotgunSlot ? 5.f : 7.f) * (IsOfficer() ? 0.7f : 1.f); // there are many of them
 	Blow.Push = 90.f;
 	Blow.By = this;
 	Blow.Range = static_cast<float>((Target - Muzzle).Size());
@@ -1485,11 +1500,8 @@ void ACitizen::FireGun(const FVector& Target)
 	}
 	if (Effects)
 	{
-		Effects->AddMuzzleFlash(Muzzle, Shot, GunSlot == RifleSlot ? 1.1f : 0.8f);
 		Effects->AddTracer(Muzzle, End);
 	}
-	UHasanWeaponsComponent::PlayAt(GetWorld(), GunSlot == RifleSlot ? EGunSound::Rifle : EGunSound::Pistol, Muzzle, 0.85f);
-	AStreetPeople::Report(GetWorld(), EStreetNoise::Shot, Muzzle, this);
 }
 
 void ACitizen::UpdateGun(float DeltaSeconds)

@@ -31,6 +31,7 @@ namespace
 	const FVector BurnerNozzle(94.0, 0.0, -18.0);
 	/** Beside the right door, measured from the middle of the car */
 	const FVector MateDoorPlace(-66.0, 150.0, 0.0);
+	constexpr float MateGroundTime = 20.f;
 }
 
 AMate* AMate::Make(UWorld* World, int32 Kind, const FVector& Ground, float Yaw, int32 InGun)
@@ -52,6 +53,7 @@ AMate* AMate::Make(UWorld* World, int32 Kind, const FVector& Ground, float Yaw, 
 	Mate->Size = 1.f;
 	Mate->Body->SetPerson(Kind, 0, 1.f);
 	Mate->Toughness = 5.f;
+	Mate->GroundTime = MateGroundTime;
 	Street->Adopt(Mate);
 	return Mate;
 }
@@ -98,6 +100,7 @@ void AMate::PutAt(const FVector& Ground, float Yaw)
 	}
 	GetCharacterMovement()->StopMovementImmediately();
 	SetActorLocationAndRotation(Ground + FVector(0.0, 0.0, MateHalfHeight), FRotator(0.0, Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+	GroundTime = MateGroundTime;
 	Stay();
 	if (bSitsDown)
 	{
@@ -372,6 +375,34 @@ void AMate::WalkAlong()
 
 // ---------------------------------------------------------------------------------------------
 
+void AMate::WaitForGround(float DeltaSeconds)
+{
+	if (GroundTime <= 0.f)
+	{
+		return;
+	}
+	GroundTime -= DeltaSeconds;
+	const FVector Here = GetActorLocation();
+	const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(MateGround), /*bTraceComplex*/ false, this);
+	FHitResult Hit;
+	const bool bGround = bSitsDown || GroundTime <= 0.f || GetWorld()->LineTraceSingleByObjectType(Hit, Here, Here - FVector(0.0, 0.0, 400.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams);
+	if (!bGround && !bHangs)
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+		GetCharacterMovement()->DisableMovement();
+		bHangs = true;
+	}
+	else if (bGround)
+	{
+		GroundTime = 0.f;
+		if (bHangs && !bSitsDown)
+		{
+			GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		}
+		bHangs = false;
+	}
+}
+
 bool AMate::Act(float DeltaSeconds)
 {
 	TalkTime -= DeltaSeconds;
@@ -410,6 +441,7 @@ bool AMate::Act(float DeltaSeconds)
 	{
 		Enter(ECitizenState::Stroll);
 	}
+	WaitForGround(DeltaSeconds);
 
 	bFacing = false;
 	switch (Order)

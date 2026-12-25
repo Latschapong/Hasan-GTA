@@ -24,7 +24,8 @@ enum class ESetting : uint8
 	Blood,
 	Colours,
 	CameraOnFoot,
-	CameraInCar
+	CameraInCar,
+	AllWeapons
 };
 
 /** Only for whoever aims with a stick */
@@ -81,10 +82,12 @@ public:
 	float GetShake() const;
 	bool HasRumble() const;
 	EBloodAmount GetBlood() const;
+	/** Nothing has to be bought */
+	bool HasAllWeapons() const;
 	FLinearColor GetInk(EInk What) const;
 
 	// ---- For the app ----
-	static constexpr int32 NumSettings = 8;
+	static constexpr int32 NumSettings = 9;
 	static const TCHAR* GetTitle(ESetting Which);
 	/** What it does, as it is set now */
 	const TCHAR* GetHelp(ESetting Which) const;
@@ -121,4 +124,7 @@ private:
 
 	UPROPERTY(config)
 	int32 Colours = 0;
+
+	UPROPERTY(config)
+	int32 AllWeapons = 0;
 };

@@ -102,12 +102,19 @@ def in_pad(x, y, margin=0.0):
     return (x > PAD[0] + x0 - margin) & (x < PAD[0] + x1 + margin) & (y > PAD[1] + y0 - margin) & (y < PAD[1] + y1 + margin)
 
 
-# The yard of the police where Hasan's car stands after an arrest, at the Bernstrasse in Schlieren:
-# middle, height, half sizes (along the road, away from it), and the way to the road
-YARD = (1459.15, 5621.6, 12.64, 11.0, 11.0, 0.08, 0.997)
-# Cousin Edi's car wash in Dietikon, at the Fahrweidstrasse
-WASH = (587.7, 5666.65, 9.78, 10.8, 12.0, 0.86, 0.51)
-PLOTS = (YARD, WASH)  # flat, and nothing stands on them. Places and ways also in IslandMap.cpp; as high as the pavement in front
+# Flat places on which nothing stands, because the game puts something there (the same places are in IslandMap.cpp).
+# Middle, height (as the pavement in front), half sizes along the road and away from it, and the way to the road
+PLOTS = (
+    (1459.15, 5621.6, 12.64, 11.0, 11.0, 0.08, 0.997),    # the yard of the police where Hasan's car stands after an arrest: Bernstrasse, Schlieren
+    (587.7, 5666.65, 9.78, 10.8, 12.0, 0.86, 0.51),       # Cousin Edi's car wash: Fahrweidstrasse, Dietikon
+    (1111.64, 5549.8, 10.10, 5.8, 6.4, 0.813, -0.582),    # a village shop: Chlosterstrasse, Schlieren
+    (457.46, 5433.95, 12.36, 5.8, 6.4, -0.633, -0.774),   # Schöneggstrasse, Dietikon
+    (1792.8, 3130.88, 61.88, 5.8, 6.4, -0.792, 0.611),    # Zürichstrasse, Mettmenstetten
+    (1559.34, 2421.44, 44.10, 5.8, 6.4, -0.219, -0.976),  # Luzernerstrasse, Knonau
+    (4041.69, 939.82, 170.68, 5.8, 6.4, 0.722, -0.692),   # Verbindigsstrass, Andermatt
+    (3464.21, 4670.68, 23.17, 5.8, 6.4, -0.666, -0.746),  # clothes: Löwenstrasse, Zürich
+    (372.63, 5593.11, 12.52, 5.8, 6.4, -0.736, 0.677),    # the barber: Weiningerstrasse, Dietikon
+)
 
 
 def in_plot(plot, x, y, margin=0.0):
@@ -116,7 +123,7 @@ def in_plot(plot, x, y, margin=0.0):
 
 
 def in_plots(x, y, margin=0.0):
-    return in_plot(YARD, x, y, margin) | in_plot(WASH, x, y, margin)
+    return np.any([in_plot(plot, x, y, margin) for plot in PLOTS], axis=0)
 
 
 # The airport: a flat rectangle on the north coast, see airport.py

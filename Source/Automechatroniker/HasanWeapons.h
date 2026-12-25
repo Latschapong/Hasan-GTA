@@ -14,6 +14,8 @@ class UGunStrapComponent;
 class UHasanBodyComponent;
 class UProceduralMeshComponent;
 class USoundWaveProcedural;
+class USpotLightComponent;
+enum class EGunPart : uint8;
 enum class EGunSound : uint8;
 struct FGunData;
 
@@ -51,7 +53,7 @@ using FSurfaceFinder = TFunction<bool(const FBulletHit& Hit, ESurfaceKind& OutKi
 /** Where a weapon of his is. */
 enum class EWeaponPlace : uint8
 {
-	/** Not his (later: he has to buy it) */
+	/** Not his: Cousin Edi sells it, see AGunCounter */
 	None,
 	OnHasan,
 	InTrunk
@@ -135,8 +137,25 @@ public:
 	static bool IsLong(int32 OfSlot);
 	static const TCHAR* GetName(int32 OfSlot);
 	int32 GetAmmoOf(int32 OfSlot) const { return Ammo[OfSlot]; }
-	static int32 GetMagazineOf(int32 OfSlot);
+	/** With what is fixed to it */
+	int32 GetMagazineOf(int32 OfSlot) const;
 	static bool HasMagazineOf(int32 OfSlot);
+
+	// ---- What is his ----
+	/** He starts with a pistol and two tools */
+	bool IsOwned(int32 OfSlot) const { return OfSlot > 0 && Places[OfSlot] != EWeaponPlace::None; }
+	/** Bought or found: into his hoodie, or into the trunk if he has enough on his shoulders */
+	void Give(int32 NewSlot);
+	/** Everything there is, for whoever only wants to play around */
+	void OwnAll();
+	bool OwnsPart(int32 OfSlot, EGunPart Part) const;
+	/** Is it on the gun? */
+	bool HasPart(int32 OfSlot, EGunPart Part) const;
+	/** All parts on this gun, see UGunPartsComponent::GetBit */
+	int32 GetParts(int32 OfSlot) const { return FittedParts[OfSlot]; }
+	/** Now it is his, and on the gun */
+	void GivePart(int32 OfSlot, EGunPart Part);
+	void FitPart(int32 OfSlot, EGunPart Part, bool bOn);
 
 	// ---- The weapon wheel ----
 	void OpenWheel();
@@ -188,6 +207,10 @@ protected:
 
 private:
 	void ShowGun(int32 NewSlot);
+	/** Silencers and so on, on everything that you can see */
+	void ShowParts();
+	void UpdateTorch();
+	void KeepInSaves();
 	/** Pistols and small machine guns */
 	static bool FitsIntoCar(int32 OfSlot);
 	AController* FindPlayer() const;
@@ -206,7 +229,8 @@ private:
 	void FireRocket(const FVector& Muzzle, const FVector& Way);
 	/** Marks, sparks, dust, broken windows. Returns true if the bullet flies on (glass). */
 	bool React(const FBulletHit& Hit, const FVector& Way);
-	void Play(EGunSound Sound, float Volume = 1.f);
+	/** bMuffled: with a silencer */
+	void Play(EGunSound Sound, float Volume = 1.f, bool bMuffled = false);
 	void PrepareVoices();
 
 	UPROPERTY(Transient)
@@ -241,6 +265,8 @@ private:
 		float Beside = 0.f;
 		/** From its middle to the side that lies on his back, and where the strap is fixed to it (its own space, cm) */
 		double Depth = 3.0;
+		/** The same without a drum */
+		double Side = 3.0;
 		FVector StrapTop = FVector::ZeroVector;
 		FVector StrapBottom = FVector::ZeroVector;
 	};
@@ -253,7 +279,15 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UGunStrapComponent> Strap;
 
+	/** The torch below the barrel */
+	UPROPERTY(Transient)
+	TObjectPtr<USpotLightComponent> Torch;
+
 	EWeaponPlace Places[NumSlots] = {};
+	/** For every gun: which parts he has, and which of them are on it. See UGunPartsComponent::GetBit */
+	int32 OwnedParts[NumSlots] = {};
+	int32 FittedParts[NumSlots] = {};
+	bool bOwnsAll = false;
 	/** The long gun he used last goes into his left hand */
 	int32 LastLongGun = 0;
 	int32 LastUsed = 1;

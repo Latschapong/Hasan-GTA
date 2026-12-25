@@ -59,7 +59,8 @@ public:
 	void AddSource(const FWalkwaySource& Source);
 
 	/** Something happened that everybody around can hear. */
-	static void Report(UWorld* World, EStreetNoise Noise, const FVector& Place, AActor* By);
+	/** Reach: 1 = as loud as usual. A quieter one is no crime as long as nobody hears it */
+	static void Report(UWorld* World, EStreetNoise Noise, const FVector& Place, AActor* By, float Reach = 1.f);
 	/** A car alarm: whoever is nearest says what they think of it. */
 	static void ReportAlarm(UWorld* World, const FVector& Place);
 	/** A bullet flew from here to there. */

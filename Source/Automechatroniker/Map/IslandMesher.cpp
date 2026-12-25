@@ -1620,6 +1620,7 @@ void IslandMesher::AddGrass(const FIslandData& Data, int32 SquareX, int32 Square
 		double X, Y, OutX, OutY;
 	};
 	TArray<FEdge> Paved;   // three for each triangle
+	const auto IsHigh = [&Data](const FVector3f& Point) { return Point.Z > Data.GroundHeight(Point.X, Point.Y) + 1.5f; };   // a bridge
 	if (Tile.Surface != INDEX_NONE)
 	{
 		const FIslandSurface& Surface = Data.Surfaces[Tile.Surface];
@@ -1632,7 +1633,7 @@ void IslandMesher::AddGrass(const FIslandData& Data, int32 SquareX, int32 Square
 				const FVector3f Points[] = { Corners[Triangles[Index]], Corners[Triangles[Index + 1]], Corners[Triangles[Index + 2]] };
 				if (FMath::Max3(Points[0].X, Points[1].X, Points[2].X) < West - Beside || FMath::Min3(Points[0].X, Points[1].X, Points[2].X) > West + GrassSquare + Beside
 					|| FMath::Max3(Points[0].Y, Points[1].Y, Points[2].Y) < South - Beside || FMath::Min3(Points[0].Y, Points[1].Y, Points[2].Y) > South + GrassSquare + Beside
-					|| Points[0].Z > Data.GroundHeight(Points[0].X, Points[0].Y) + 1.5f)
+					|| (IsHigh(Points[0]) && IsHigh(Points[1]) && IsHigh(Points[2])))
 				{
 					continue;
 				}

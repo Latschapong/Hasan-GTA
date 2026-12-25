@@ -48,7 +48,7 @@ namespace
 	const FBlow HeavyKick = { EPersonMove::Kick, 0.72f, 24.f, 420.f };
 	const FBlow Belly = { EPersonMove::BellyPush, 0.6f, 9.f, 620.f };
 	const FBlow Stomp = { EPersonMove::Kick, 0.6f, 26.f, 120.f };
-	const FBlow Counter = { EPersonMove::Cross, 0.4f, 32.f, 430.f };
+	const FBlow CounterBlow = { EPersonMove::Cross, 0.4f, 32.f, 430.f };
 	const FBlow ToolBlows[] = { { EPersonMove::SwingSide, 0.56f, 30.f, 260.f }, { EPersonMove::SwingDown, 0.6f, 36.f, 200.f } };
 	const FBlow HeavyTool = { EPersonMove::SwingDown, 0.8f, 58.f, 340.f };
 }
@@ -568,7 +568,7 @@ void UHasanMeleeComponent::Strike(bool bHeavy)
 	}
 	else if (bCounterBlow)
 	{
-		Blow = &Counter;
+		Blow = &CounterBlow;
 	}
 	else if (bHeavy)
 	{
@@ -630,7 +630,7 @@ void UHasanMeleeComponent::LandOn(ACitizen& Somebody)
 	}
 	else if (bCounterBlow)
 	{
-		Blow = &Counter;
+		Blow = &CounterBlow;
 	}
 	else if (Move == EPersonMove::BellyPush)
 	{

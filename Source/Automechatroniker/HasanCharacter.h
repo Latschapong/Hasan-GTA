@@ -20,6 +20,7 @@ class UHasanHealthComponent;
 class UHasanInstinctComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
+class ULootBagComponent;
 class UTsueriLiveComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
@@ -147,6 +148,10 @@ public:
 	/** His money and his post */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanWalletComponent> Wallet;
+
+	/** What he has stolen and not washed yet */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Life")
+	TObjectPtr<ULootBagComponent> Bag;
 
 	/** Mama, Kevin, his bank and the map */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")

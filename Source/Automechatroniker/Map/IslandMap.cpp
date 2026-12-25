@@ -15,6 +15,7 @@
 #include "ImpoundYard.h"
 #include "IslandMaterials.h"
 #include "HasanWeapons.h"
+#include "Laedeli.h"
 #include "Police.h"
 #include "StreetLife.h"
 #include "Traffic.h"
@@ -696,15 +697,27 @@ bool AIslandMap::TravelTo(const FString& PlaceName)
 
 void AIslandMap::PutPlots()
 {
-	// Middle and the way to the road, in map metres
-	const auto Turn = [this](const FVector& Middle, const FVector2D& Way)
+	// X and Y in map metres, and the way to the road
+	const auto Find = [this](double X, double Y, double WayX, double WayY)
 	{
-		return static_cast<float>((WorldPosition(Middle + FVector(Way.X, Way.Y, 0.0)) - WorldPosition(Middle)).Rotation().Yaw);
+		const FVector Middle(X, Y, Data->GroundHeight(X, Y));
+		const FVector Way = WorldPosition(Middle + FVector(WayX, WayY, 0.0)) - WorldPosition(Middle);
+		return FTransform(FRotator(0.0, Way.Rotation().Yaw, 0.0), WorldPosition(Middle));
 	};
-	const FVector Yard(1459.15, 5621.6, Data->GroundHeight(1459.15, 5621.6));    // Bernstrasse, Schlieren
-	AImpoundYard::Put(GetWorld(), WorldPosition(Yard), Turn(Yard, FVector2D(0.08, 0.997)));
-	const FVector Wash(587.7, 5666.65, Data->GroundHeight(587.7, 5666.65));      // Fahrweidstrasse, Dietikon
-	ACarWash::Put(GetWorld(), WorldPosition(Wash), Turn(Wash, FVector2D(0.86, 0.51)));
+	const FTransform Yard = Find(1459.15, 5621.6, 0.08, 0.997);   // Bernstrasse, Schlieren
+	AImpoundYard::Put(GetWorld(), Yard.GetLocation(), static_cast<float>(Yard.Rotator().Yaw));
+	const FTransform Wash = Find(587.7, 5666.65, 0.86, 0.51);     // Fahrweidstrasse, Dietikon
+	ACarWash::Put(GetWorld(), Wash.GetLocation(), static_cast<float>(Wash.Rotator().Yaw));
+
+	for (const FTransform& Shop : {
+		Find(1111.64, 5549.8, 0.813, -0.582),     // Chlosterstrasse, Schlieren
+		Find(457.46, 5433.95, -0.633, -0.774),    // Schöneggstrasse, Dietikon
+		Find(1792.8, 3130.88, -0.792, 0.611),     // Zürichstrasse, Mettmenstetten
+		Find(1559.34, 2421.44, -0.219, -0.976),   // Luzernerstrasse, Knonau
+		Find(4041.69, 939.82, 0.722, -0.692) })   // Verbindigsstrass, Andermatt
+	{
+		ALaedeli::Put(GetWorld(), Shop.GetLocation(), static_cast<float>(Shop.Rotator().Yaw));
+	}
 }
 
 bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)
