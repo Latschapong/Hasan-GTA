@@ -10,15 +10,19 @@
 #include "UObject/StrongObjectPtr.h"
 
 #if WITH_EDITOR
+#include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
+#include "Materials/MaterialExpressionPanner.h"
 #include "Materials/MaterialExpressionSaturate.h"
+#include "Materials/MaterialExpressionSine.h"
 #include "Materials/MaterialExpressionSubtract.h"
 #include "Materials/MaterialExpressionTextureCoordinate.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
+#include "Materials/MaterialExpressionTime.h"
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionVertexNormalWS.h"
 #include "Materials/MaterialExpressionWorldPosition.h"
@@ -93,6 +97,42 @@ namespace
 		Node->A.Connect(0, A);
 		Node->ConstB = B;
 		return Node;
+	}
+
+	/** How far the wind pushes a tuft of grass: gusts run over the meadow, and only the tips move. */
+	UMaterialExpression* AddWind(UMaterial* Material)
+	{
+		constexpr float GustLength = 900.f;   // cm
+		UMaterialExpression* Place = Multiply(Material, AddExpression<UMaterialExpressionWorldPosition>(Material), 1.f / GustLength);
+		UMaterialExpressionAdd* Along = AddExpression<UMaterialExpressionAdd>(Material);
+		Along->A.Connect(0, Parts(Material, Place, true, false, false));
+		Along->B.Connect(0, Parts(Material, Place, false, true, false));
+		UMaterialExpressionAdd* Moment = AddExpression<UMaterialExpressionAdd>(Material);
+		Moment->A.Connect(0, Along);
+		Moment->B.Connect(0, Multiply(Material, AddExpression<UMaterialExpressionTime>(Material), 0.35f));
+		UMaterialExpressionSine* Gust = AddExpression<UMaterialExpressionSine>(Material);
+		Gust->Input.Connect(0, Moment);
+
+		// The picture of the tuft is in the top quarter of the sheet: 1 at the tips, 0 at the ground
+		UMaterialExpressionSubtract* Tip = AddExpression<UMaterialExpressionSubtract>(Material);
+		Tip->ConstA = 1.f;
+		Tip->B.Connect(0, Multiply(Material, Parts(Material, AddExpression<UMaterialExpressionTextureCoordinate>(Material), false, true, false), 4.f));
+		UMaterialExpressionConstant3Vector* Push = AddExpression<UMaterialExpressionConstant3Vector>(Material);
+		Push->Constant = FLinearColor(5.f, 3.f, 0.f);
+		return Multiply(Material, Multiply(Material, Gust, Tip), Push);
+	}
+
+	/** One layer of waves that drifts over the water. Speeds in pictures per second. */
+	UMaterialExpression* AddWaves(UMaterial* Material, float WaveSize, float SpeedX, float SpeedY)
+	{
+		UMaterialExpression* Place = Multiply(Material, AddExpression<UMaterialExpressionWorldPosition>(Material), 1.f / WaveSize);
+		UMaterialExpressionPanner* Drift = AddExpression<UMaterialExpressionPanner>(Material);
+		Drift->Coordinate.Connect(0, Parts(Material, Place, true, true, false));
+		Drift->SpeedX = SpeedX;
+		Drift->SpeedY = SpeedY;
+		UMaterialExpressionTextureSampleParameter2D* Waves = AddPicture(Material, TEXT("Waves"), 1.f);
+		Waves->Coordinates.Connect(0, Drift);
+		return Waves;
 	}
 
 	/** Rock on a steep face: the picture hangs on it like on a wall, from the south or from the east. Put on from above, it would be stretched into stripes. */
@@ -223,13 +263,14 @@ namespace
 	}
 
 	/** Leaves: cut out of the picture, lit from both sides, and the sun shines a bit through them. */
-	UMaterialInterface* LeavesParent()
+	UMaterialInterface* LeavesParent(bool bWind)
 	{
-		static TStrongObjectPtr<UMaterialInterface> Leaves;
+		static TStrongObjectPtr<UMaterialInterface> Parents[2];
+		TStrongObjectPtr<UMaterialInterface>& Leaves = Parents[bWind ? 1 : 0];
 #if WITH_EDITOR
 		if (!Leaves.IsValid())
 		{
-			UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), TEXT("M_IslandLeaves"), RF_Transient);
+			UMaterial* Material = NewObject<UMaterial>(GetTransientPackage(), bWind ? TEXT("M_IslandGrass") : TEXT("M_IslandLeaves"), RF_Transient);
 			UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
 			Material->BlendMode = BLEND_Masked;
 			Material->OpacityMaskClipValue = 0.35f;
@@ -257,6 +298,10 @@ namespace
 			Inputs->BaseColor.Connect(0, Both);
 			Inputs->SubsurfaceColor.Connect(0, Through);
 			Inputs->OpacityMask.Connect(4, Picture);
+			if (bWind)
+			{
+				Inputs->WorldPositionOffset.Connect(0, AddWind(Material));
+			}
 			Inputs->Roughness.Connect(0, AddNumber(Material, 0.75f));
 			Inputs->Specular.Connect(0, AddNumber(Material, 0.15f));
 			Material->PreEditChange(nullptr);
@@ -267,7 +312,7 @@ namespace
 		return Leaves.Get();
 	}
 
-	UMaterialInterface* WaterMaterial()
+	UMaterialInterface* WaterParent()
 	{
 		static TStrongObjectPtr<UMaterialInterface> Water;
 #if WITH_EDITOR
@@ -280,6 +325,16 @@ namespace
 			Inputs->BaseColor.Connect(0, Color);
 			Inputs->Roughness.Connect(0, AddNumber(Material, 0.12f));
 			Inputs->Specular.Connect(0, AddNumber(Material, 0.5f));
+
+			// Two layers of waves cross each other. Each picture holds directions as 0 to 1, so the sum minus 1 is their middle
+			Material->bTangentSpaceNormal = false;
+			UMaterialExpressionAdd* Both = AddExpression<UMaterialExpressionAdd>(Material);
+			Both->A.Connect(0, AddWaves(Material, 1400.f, 0.045f, 0.02f));
+			Both->B.Connect(0, AddWaves(Material, 3700.f, -0.012f, 0.02f));
+			UMaterialExpressionSubtract* Direction = AddExpression<UMaterialExpressionSubtract>(Material);
+			Direction->A.Connect(0, Both);
+			Direction->ConstB = 1.f;
+			Inputs->Normal.Connect(0, Direction);
 			Material->PreEditChange(nullptr);
 			Material->PostEditChange();
 			Water.Reset(Material);
@@ -299,13 +354,21 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 
 	if (Layer == EIslandLayer::Water)
 	{
-		return WaterMaterial();
+		UMaterialInterface* Water = WaterParent();
+		UTexture2D* Waves = AutoMaterials::LoadTexture(TEXT("T_MapWaves.jpg"));
+		if (!Water || !Waves)
+		{
+			return Water;
+		}
+		UMaterialInstanceDynamic* Surface = UMaterialInstanceDynamic::Create(Water, Owner);
+		Surface->SetTextureParameterValue(TEXT("Waves"), Waves);
+		return Surface;
 	}
 	const TCHAR* FileName = Pictures[static_cast<int32>(Layer)];
 	UTexture2D* Texture = FileName ? AutoMaterials::LoadTexture(FileName) : nullptr;
 	const bool bGround = Layer == EIslandLayer::Ground;
 	const bool bWide = bGround || Layer == EIslandLayer::Asphalt || Layer == EIslandLayer::Pavement;
-	UMaterialInterface* Parent = !Texture ? ColoredParent(false) : Layer == EIslandLayer::Leaves ? LeavesParent() : bWide ? WideParent(bGround) : ColoredParent(true);
+	UMaterialInterface* Parent = !Texture ? ColoredParent(false) : Layer == EIslandLayer::Leaves ? LeavesParent(false) : bWide ? WideParent(bGround) : ColoredParent(true);
 	if (!Parent || !Texture)
 	{
 		return Parent;
@@ -321,5 +384,18 @@ UMaterialInterface* IslandMaterials::Get(EIslandLayer Layer, UObject* Owner)
 		Material->SetTextureParameterValue(TEXT("Yard"), AutoMaterials::LoadTexture(TEXT("T_MapYard.jpg")));
 		Material->SetTextureParameterValue(TEXT("Rock"), AutoMaterials::LoadTexture(TEXT("T_MapRock.jpg")));
 	}
+	return Material;
+}
+
+UMaterialInterface* IslandMaterials::GetGrass(UObject* Owner)
+{
+	UMaterialInterface* Parent = LeavesParent(true);
+	UTexture2D* Texture = AutoMaterials::LoadTexture(TEXT("T_MapLeaves.png"));
+	if (!Parent || !Texture)
+	{
+		return Parent;
+	}
+	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(Parent, Owner);
+	Material->SetTextureParameterValue(TEXT("Picture"), Texture);
 	return Material;
 }

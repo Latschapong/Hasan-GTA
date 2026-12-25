@@ -43,7 +43,7 @@ class AUTOMECHATRONIKER_API AStreetLife : public AActor
 public:
 	AStreetLife();
 
-	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves);
+	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InGrass);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -112,7 +112,7 @@ private:
 	TObjectPtr<UMaterialInterface> Material;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UMaterialInterface> Leaves;
+	TObjectPtr<UMaterialInterface> GrassMaterial;
 
 	TSharedPtr<FIslandData> Data;
 	/** Tiles that are there, with their mesh (null if nothing stands in them). */

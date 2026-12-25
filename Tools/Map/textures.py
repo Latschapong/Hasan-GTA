@@ -110,7 +110,23 @@ def clouds():
     save("Clouds", .80 + noise(90, .055) + noise(32, .04) + noise(11, .025) + noise(4, .012), 85)
 
 
+def waves():
+    """The slopes of small waves in the wind, as directions. Many sine waves that all fit into the picture, so it repeats without a seam."""
+    r = np.random.default_rng(21)
+    n = np.fft.fftfreq(S, 1 / S)
+    kx, ky = np.meshgrid(n, n)
+    k, along = np.hypot(kx, ky) + 1e-9, np.abs(np.cos(np.arctan2(ky, kx) - .5))
+    size = np.where((k > 3) & (k < 90), k ** -2.1 * (.15 + along ** 4), 0)
+    h = size * np.exp(2j * np.pi * r.random((S, S)))
+    gx, gy = (np.real(np.fft.ifft2(1j * q * h)) for q in (kx, ky))
+    much = .16 / np.hypot(gx.std(), gy.std())
+    d = np.dstack([-gx * much, -gy * much, np.ones((S, S))])
+    d = d / np.linalg.norm(d, axis=-1, keepdims=True) * .5 + .5
+    save("Waves", np.where(d < .0031308, d * 12.92, 1.055 * d ** (1 / 2.4) - .055), 95)  # the game reads all pictures as colours
+
+
 if __name__ == "__main__":
+    waves()
     clouds()
     asphalt()
     pavement()

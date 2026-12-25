@@ -81,12 +81,12 @@ AStreetLife::AStreetLife()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves)
+void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InGrass)
 {
 	Map = InMap;
 	Data = InData;
 	Material = InMaterial;
-	Leaves = InLeaves;
+	GrassMaterial = InGrass;
 }
 
 void AStreetLife::Tick(float DeltaSeconds)
@@ -257,7 +257,7 @@ void AStreetLife::UpdateGrass(const FVector& Viewer)
 	if (UProceduralMeshComponent* Mesh = Target.Get())
 	{
 		Mesh->CreateMeshSection(0, Part.Vertices, Part.Triangles, Part.Normals, Part.UVs, Part.Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(0, Leaves);
+		Mesh->SetMaterial(0, GrassMaterial);
 	}
 }
 
