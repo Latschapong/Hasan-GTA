@@ -30,6 +30,14 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** The one of this world, or null without the island. */
+	static ATraffic* Find(const UWorld* World);
+
+	/** For cars that somebody else steers, such as the police: a place on the ground in a lane, turned the way the lane goes. Near in the world, distances in metres. */
+	bool FindPlaceOnLane(const FVector& Near, double Nearest, double Furthest, FTransform& Out);
+	/** The quickest way along the lanes, in the world. Paces: how fast one can drive at each point, in cm/s. False if there is none. */
+	bool FindRoute(const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces) const;
+
 	/** How many cars drive around at the same time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
 	int32 MaxCars = 14;
@@ -68,8 +76,10 @@ private:
 	/** The driver is gone, and the car stays where it is. */
 	void Leave(int32 Index);
 	void Forget(int32 Index);
-	/** Somebody gets out of this car, or is thrown out by Hasan. */
-	void StepOut(AHasanCar& Car, int32 Kind, int32 Look, bool bThrownOut);
+	/** After a crash: the driver gets out and has something to say. */
+	void StepOut(AHasanCar& Car, int32 Kind, int32 Look, AActor* Culprit);
+	/** Hasan takes the car: the driver becomes a real person in the seat, and he drags them out. */
+	void HandOver(AHasanCar& Car, int32 Kind, int32 Look);
 	void ShowBody(FTrafficCar& Entry, bool bShow);
 	bool CanSee(const FVector& Place) const;
 	FVector WorldPlace(const FVector& MapPlace) const;

@@ -34,9 +34,6 @@ namespace
 	const TCHAR* const CrashLines[] = {
 		TEXT("Are you blind?!"), TEXT("My car! It's leased!"), TEXT("Gopfertami, my bumper!"), TEXT("You pay for that, in cash!"), TEXT("I'm calling my insurance. And my cousin."),
 	};
-	const TCHAR* const ThiefLines[] = {
-		TEXT("Hey! That's my car!"), TEXT("Thief! Stop him!"), TEXT("My lunch is still in there!"), TEXT("I just had it washed!"),
-	};
 
 	/** A crash at least this hard (speed lost in cm/s) makes the driver stop. */
 	constexpr float ShockKnock = 280.f;
@@ -228,6 +225,8 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		const double Far = FVector::Dist2D(Driver.Place, Viewer);
 		ShowBody(Entry, Far < BodyDistance);
 
+		Car.Electrics->SetIndicator(Driver.Indicator);
+
 		// ---- Crashes ----
 		const float Knock = Car.TakeKnock();
 		const bool bNearHasan = Hasan && FVector::Dist(HasansCar ? HasansCar->GetActorLocation() : Hasan->GetActorLocation(), Car.GetActorLocation()) < 900.0;
@@ -268,7 +267,7 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 		{
 			if (Far < 120.0)
 			{
-				StepOut(Car, Entry.Kind, Entry.Look, false);
+				StepOut(Car, Entry.Kind, Entry.Look, bNearHasan && Entry.bHurt ? Hasan : nullptr);
 				Leave(Index);
 			}
 			else
@@ -401,7 +400,7 @@ bool ATraffic::PutOnRoad(int32 Index, const FVector& Viewer, bool bNew)
 			{
 				if (ATraffic* Traffic = Weak.Get())
 				{
-					Traffic->StepOut(Stolen, Kind, Look, true);
+					Traffic->HandOver(Stolen, Kind, Look);
 				}
 			};
 			Car->SetTrafficDriver(true);
@@ -435,6 +434,7 @@ void ATraffic::Leave(int32 Index)
 	if (AHasanCar* Car = Cars[Index].Car.Get())
 	{
 		Car->Electrics->SetHorn(false);
+		Car->Electrics->SetIndicator(0);
 		if (Car->HasTrafficDriver())
 		{
 			Car->SetTrafficDriver(false);
@@ -444,7 +444,7 @@ void ATraffic::Leave(int32 Index)
 	Forget(Index);
 }
 
-void ATraffic::StepOut(AHasanCar& Car, int32 Kind, int32 Look, bool bThrownOut)
+void ATraffic::StepOut(AHasanCar& Car, int32 Kind, int32 Look, AActor* Culprit)
 {
 	AStreetPeople* People = AStreetPeople::Get(GetWorld());
 	if (!People)
@@ -452,27 +452,90 @@ void ATraffic::StepOut(AHasanCar& Car, int32 Kind, int32 Look, bool bThrownOut)
 		return;
 	}
 	// Beside the driver's door, on the ground
-	const FVector Left2D = -Car.GetActorRightVector().GetSafeNormal2D();
-	const FVector Beside = Car.GetActorLocation() - Car.GetActorForwardVector() * (bThrownOut ? 170.0 : 40.0) + Left2D * (bThrownOut ? 230.0 : 165.0);
+	const FVector Aside = -Car.GetActorRightVector().GetSafeNormal2D();
+	const FVector Beside = Car.GetActorLocation() - Car.GetActorForwardVector() * 40.0 + Aside * 165.0;
 	FHitResult Floor;
 	if (!GetWorld()->LineTraceSingleByObjectType(Floor, Beside + FVector(0.0, 0.0, 150.0), Beside - FVector(0.0, 0.0, 250.0), FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionQueryParams(SCENE_QUERY_STAT(TrafficStepOut), /*bTraceComplex*/ false)))
 	{
 		return;
 	}
-	const int32 Temper = static_cast<int32>(bThrownOut ? (Dice.FRand() < 0.6f ? ETemper::Scared : ETemper::Brave) : (Dice.FRand() < 0.5f ? ETemper::Aggressive : ETemper::Brave));
-	if (ACitizen* Somebody = People->Make(Floor.ImpactPoint, static_cast<float>(Left2D.Rotation().Yaw), Kind, Look, Temper, 0))
+	const ETemper Temper = Dice.FRand() < 0.5f ? ETemper::Aggressive : ETemper::Brave;
+	if (ACitizen* Somebody = People->Make(Floor.ImpactPoint, static_cast<float>(Aside.Rotation().Yaw), Kind, Look, static_cast<int32>(Temper), 0))
 	{
-		if (bThrownOut)
+		const TCHAR* const Text = CrashLines[Dice.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(CrashLines)) - 1)];
+		if (Culprit)
 		{
-			Somebody->Knock(Left2D * 260.0 + FVector(0.0, 0.0, 120.0));
-			Somebody->Say(ThiefLines[Dice.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(ThiefLines)) - 1)]);
+			Somebody->GetAngryAt(Culprit, Text);
 		}
 		else
 		{
 			Somebody->WaitHere(6.f);
-			Somebody->Say(CrashLines[Dice.RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(CrashLines)) - 1)], 3.5f);
+			Somebody->Say(Text, 3.5f);
 		}
 	}
+}
+
+void ATraffic::HandOver(AHasanCar& Car, int32 Kind, int32 Look)
+{
+	const int32 Index = Cars.IndexOfByPredicate([&Car](const FTrafficCar& Entry) { return Entry.Car.Get() == &Car; });
+	if (Index != INDEX_NONE)
+	{
+		ShowBody(Cars[Index], false);
+	}
+	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
+	{
+		Car.SeatDriver(People->Make(Car.GetActorLocation(), static_cast<float>(Car.GetActorRotation().Yaw), Kind, Look, Dice.RandRange(0, 3), 0));
+	}
+}
+
+ATraffic* ATraffic::Find(const UWorld* World)
+{
+	for (TActorIterator<ATraffic> It(World); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+bool ATraffic::FindPlaceOnLane(const FVector& Near, double Nearest, double Furthest, FTransform& Out)
+{
+	const FVector Place = Map->MapPosition(Near);
+	for (int32 Try = 0; Try < 8; ++Try)
+	{
+		int32 Road = INDEX_NONE;
+		float Along = 0.f;
+		double Height = 0.0;
+		FVector Middle;
+		FTrafficWay Way;
+		if (!Lanes.FindPlace(Place, Nearest, Furthest, Dice, Road, Along, Middle) || !Lanes.Start(Road, Dice.FRand() < 0.5f, Along, Dice, Way) || !Map->FindSolidGround(Way.Points[0].Place, Height))
+		{
+			continue;
+		}
+		FVector Start = Way.Points[0].Place;
+		const FVector Step = Way.Points[1].Place - Start;
+		Start.Z = Height;
+		const FVector Ground = WorldPlace(Start);
+		Out = FTransform((WorldPlace(Start + Step) - Ground).Rotation(), Ground);
+		return true;
+	}
+	return false;
+}
+
+bool ATraffic::FindRoute(const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces) const
+{
+	OutPoints.Reset();
+	OutPaces.Reset();
+	FTrafficWay Way;
+	if (!Lanes.FindRoute(Map->MapPosition(From), MapWay(Facing), Map->MapPosition(To), Way))
+	{
+		return false;
+	}
+	for (const FTrafficPoint& Point : Way.Points)
+	{
+		OutPoints.Add(WorldPlace(Point.Place));
+		OutPaces.Add(Point.Pace * 100.f);
+	}
+	return true;
 }
 
 void ATraffic::ShowBody(FTrafficCar& Entry, bool bShow)
