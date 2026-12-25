@@ -59,6 +59,8 @@ public:
 
 private:
 	void Solve();
+	/** How thick the body is there (cm) */
+	double GetRadius(int32 Point) const;
 	/** Pushes a point out of a surface and brakes it there. */
 	void KeepOut(int32 Point, const FVector& Place, const FVector& Normal);
 	FVector GetFront() const;

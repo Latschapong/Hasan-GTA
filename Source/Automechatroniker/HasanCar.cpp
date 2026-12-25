@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanCar.h"
+#include "HasanBalance.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "CarDamage.h"
@@ -2460,6 +2461,7 @@ void AHasanCar::BailOut()
 		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
 	}
 	Jumper->StartCameraFrom(ViewPlace, Jump, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
+	Jumper->Balance->IgnoreCars(1.2f);
 	Jumper->Tumble(Jump);
 	// The road is harder than the seat
 	Jumper->Health->Hurt(static_cast<float>(CarVelocity.Size() * 0.036 - 25.0) * 0.32f);
@@ -2491,7 +2493,8 @@ void AHasanCar::FlyOut(const FVector& Speed)
 		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
 	}
 	Flyer->StartCameraFrom(ViewPlace, Flight, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
-	Flyer->Tumble(Flight);
+	Flyer->Balance->IgnoreCars(1.2f);
+	Flyer->Balance->Fall(Flight);
 	// Glass in the face, and that is only the beginning
 	Flyer->Body->AddWound(Out + Speed.GetSafeNormal() * 14.0 + FVector(0.0, 0.0, 55.0), 4.f);
 	Flyer->Body->AddWound(Out + Speed.GetSafeNormal() * 14.0 + FVector(0.0, 0.0, 25.0), 3.f);

@@ -3,6 +3,7 @@
 #include "HasanCharacter.h"
 #include "AutoGameMode.h"
 #include "Automechatroniker.h"
+#include "HasanBalance.h"
 #include "HasanBodyComponent.h"
 #include "Explosive.h"
 #include "HasanCar.h"
@@ -70,6 +71,8 @@ namespace
 	constexpr double TrunkReach = 125.0;
 	/** Falling: speeds up to this one do not hurt (cm/s), about four metres deep */
 	constexpr float HarmlessFall = 900.f;
+	/** From this one on he stumbles, about two metres and a half */
+	constexpr float StumblingFall = 720.f;
 	/** Part of his health (0..1): below it he limps */
 	constexpr float BadlyHurt = 0.25f;
 	/** With a body over his shoulder (cm/s) */
@@ -131,6 +134,7 @@ AHasanCharacter::AHasanCharacter()
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
+	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
@@ -426,7 +430,7 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
 {
-	if (!Controller || bTumbling || DownTime >= 0.f || IsRolling() || IsClimbing())
+	if (!Controller || (IsHelpless() && !Balance->IsReeling()) || DownTime >= 0.f || IsRolling() || IsClimbing())
 	{
 		return;
 	}
@@ -448,6 +452,11 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 	const FVector Forward = FRotationMatrix(YawOnly).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawOnly).GetUnitAxis(EAxis::Y);
 
+	if (Balance->IsReeling())
+	{
+		Balance->SetStick((Forward * Axis.Y + Right * Axis.X).GetClampedToMaxSize(1.0));
+		return;
+	}
 	AddMovementInput(Forward, Axis.Y);
 	AddMovementInput(Right, Axis.X);
 }
@@ -501,7 +510,7 @@ void AHasanCharacter::SwitchSneaking()
 	{
 		bSneaking = false;
 	}
-	else if (!Trunk.IsValid() && !bTumbling && !IsRolling() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding() && GetCharacterMovement()->IsMovingOnGround())
+	else if (!Trunk.IsValid() && !IsHelpless() && !IsRolling() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding() && GetCharacterMovement()->IsMovingOnGround())
 	{
 		bSneaking = true;
 		bSprinting = false;
@@ -550,7 +559,7 @@ void AHasanCharacter::StartJump()
 		bSneaking = false; // first up, then jump
 		return;
 	}
-	if (!bTumbling && !IsRolling() && !IsClimbing() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	if (!IsHelpless() && !IsRolling() && !IsClimbing() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
 	{
 		if (Weapons->IsAiming())
 		{
@@ -665,14 +674,50 @@ void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 	MoveComp->Velocity = LaunchVelocity;
 }
 
+bool AHasanCharacter::IsHelpless() const
+{
+	return bTumbling || Balance->IsBusy();
+}
+
+void AHasanCharacter::LoseControl()
+{
+	if (Weapons->IsWheelOpen())
+	{
+		Weapons->CloseWheel(/*bTake*/ false);
+		SetSlowMotion(false);
+	}
+	CloseTrunk();
+	EndRoll();
+	StopAiming();
+	StopFiring();
+	JumpCountdown = -1.f;
+	Body->SetAboutToJump(false);
+	EnterCarCountdown = -1.f;
+	bSneaking = false;
+	bTumbling = false;
+	Body->SetTumbling(false);
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = false;
+	MoveComp->BrakingDecelerationWalking = 0.f;
+	MoveComp->GroundFriction = 0.f;
+}
+
+void AHasanCharacter::FindFeet()
+{
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->bOrientRotationToMovement = true;
+	MoveComp->BrakingDecelerationWalking = NormalBraking;
+	MoveComp->GroundFriction = NormalFriction;
+}
+
 void AHasanCharacter::TakeBlast(const FVector& Away, float Push)
 {
 	if (!Body->IsSitting())
 	{
 		Health->Hurt(130.f * FMath::Square(FMath::Clamp(Push, 0.f, 1.f)));
 	}
-	// Sitting in a car, or already rolling: the car (or the ground) takes care of him
-	if (Push < 0.22f || bTumbling || !Controller || Body->IsBusyWithCar())
+	// Sitting in a car: the car takes care of him
+	if (Push < 0.06f || !Controller || Body->IsBusyWithCar())
 	{
 		return;
 	}
@@ -681,7 +726,12 @@ void AHasanCharacter::TakeBlast(const FVector& Away, float Push)
 	{
 		Flat = -GetActorForwardVector();
 	}
-	Tumble(Flat * (420.0 + 620.0 * Push) + FVector(0.0, 0.0, 230.0 + 330.0 * Push));
+	if (Push < 0.22f)
+	{
+		Balance->Push(Flat * (90.0 + 900.0 * Push));
+		return;
+	}
+	Balance->Fall(Flat * (420.0 + 620.0 * Push) + FVector(0.0, 0.0, 230.0 + 330.0 * Push));
 }
 
 bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
@@ -722,22 +772,22 @@ bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
 	{
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::PainMale, Hit.Point, 0.6f);
 	}
-	if (bTumbling || Body->IsBusyWithCar())
+	if (Body->IsBusyWithCar())
 	{
 		return true;
 	}
-	if (Hit.bHeavy && Through >= 1.f && FMath::FRand() < 0.22f)
+	if (!bShot || Hit.Push * Through > 100.f)
 	{
-		Tumble(Hit.Way.GetSafeNormal2D() * 260.0 + FVector(0.0, 0.0, 170.0));
+		// A light blow he takes standing, after a heavy one he has to find his feet again
+		Balance->Push(Hit.Way.GetSafeNormal2D() * (Hit.Push * 0.7f * Through));
+	}
+	if (IsHelpless())
+	{
 		return true;
 	}
 	if (!Melee->IsStriking() && !Weapons->IsFacingAim())
 	{
 		Body->Acting->Start(Through < 1.f ? EPersonMove::FlinchBack : bShot || Hit.bHeavy ? EPersonMove::FlinchLow : EPersonMove::FlinchHigh, 0.36f, FMath::RandBool());
-	}
-	if (!bShot && GetCharacterMovement()->IsMovingOnGround())
-	{
-		GetCharacterMovement()->Velocity += Hit.Way.GetSafeNormal2D() * (Hit.Push * 0.7f * Through);
 	}
 	return true;
 }
@@ -799,7 +849,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		if (JumpCountdown < 0.f)
 		{
 			Body->SetAboutToJump(false);
-			if (!bTumbling && GetCharacterMovement()->IsMovingOnGround())
+			if (!IsHelpless() && GetCharacterMovement()->IsMovingOnGround())
 			{
 				Jump();
 				Health->UseStamina(6.f);
@@ -827,7 +877,8 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 
 	UpdateRoll(DeltaSeconds);
 	Climb->Update(DeltaSeconds);
-	if (Controller && !IsClimbing() && !bTumbling && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
+	Balance->Update(DeltaSeconds);
+	if (Controller && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
 	{
 		// In the air he grabs an edge by himself, if the stick points there
 		const FVector Stick = GetLastMovementInputVector();
@@ -847,7 +898,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
-	bSneaking = bSneaking && !bTumbling && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding();
+	bSneaking = bSneaking && !IsHelpless() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding();
 	Body->SetSneaking(bSneaking && !IsRolling());
 	Body->SetLimping(DownTime < 0.f && Health->GetPart() < BadlyHurt ? 1.f : 0.f);
 
@@ -869,6 +920,15 @@ void AHasanCharacter::Landed(const FHitResult& Hit)
 	const float Fall = static_cast<float>(-GetCharacterMovement()->Velocity.Z);
 	Super::Landed(Hit);
 	Health->Hurt((Fall - HarmlessFall) * 0.12f);
+	if (Fall > 0.5f * (HarmlessFall + StumblingFall) && !bTumbling)
+	{
+		Balance->Fall(GetVelocity().GetSafeNormal2D() * FMath::Max(120.0, 0.7 * GetVelocity().Size2D()) - FVector(0.0, 0.0, 0.25 * Fall));
+	}
+	else if (Fall > StumblingFall && !bTumbling)
+	{
+		// Too deep to stand it: he runs on after his own weight
+		Balance->Push(GetActorForwardVector() * FMath::Max(80.0, 0.16 * Fall - 0.35 * GetVelocity().Size2D()));
+	}
 }
 
 void AHasanCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -926,9 +986,9 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	}
 	DownTime += RealSeconds;
 	Weapons->PutAwayFor(0.5f);
-	if (!bArrested && !Body->IsBusyWithCar() && !GetCharacterMovement()->IsFalling())
+	if (!bArrested && !Body->IsBusyWithCar() && !Balance->IsFallen())
 	{
-		Body->SetCollapsed(true);
+		Balance->Fall(GetVelocity());
 	}
 	if (DownTime > 2.f)
 	{
@@ -940,6 +1000,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	}
 
 	// ---- Next morning at the garage ----
+	Balance->Stop();
 	if (AAutoGameMode* Game = GetWorld()->GetAuthGameMode<AAutoGameMode>())
 	{
 		Game->BringHome(this);
@@ -959,7 +1020,6 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	bSurrendered = false;
 	bTumbling = false;
 	Body->SetTumbling(false);
-	Body->SetCollapsed(false);
 	Health->Heal();
 	Health->Protect(2.f);
 	Body->Wash();
@@ -997,7 +1057,7 @@ void AHasanCharacter::UseTrunk()
 		return;
 	}
 	AHasanCar* Car = FindTrunk();
-	if (!Car || bTumbling || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())
+	if (!Car || IsHelpless() || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())
 	{
 		return;
 	}
@@ -1041,13 +1101,13 @@ void AHasanCharacter::SwapInTrunk()
 void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 {
 	Body->SetAttentive(Trunk.IsValid());
-	bAtTrunk = Controller && !Trunk.IsValid() && !bTumbling && DownTime < 0.f && FindTrunk() != nullptr;
+	bAtTrunk = Controller && !Trunk.IsValid() && !IsHelpless() && DownTime < 0.f && FindTrunk() != nullptr;
 	AHasanCar* Car = Trunk.Get();
 	if (!Car)
 	{
 		return;
 	}
-	if (Car->IsWrecked() || bTumbling || (Car->GetTrunkPlace() - GetActorLocation()).Size2D() > TrunkReach + 60.0)
+	if (Car->IsWrecked() || IsHelpless() || (Car->GetTrunkPlace() - GetActorLocation()).Size2D() > TrunkReach + 60.0)
 	{
 		CloseTrunk();
 		return;
@@ -1073,7 +1133,7 @@ void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 
 void AHasanCharacter::OpenWheel()
 {
-	if (Controller && !Trunk.IsValid() && DownTime < 0.f && !bTumbling)
+	if (Controller && !Trunk.IsValid() && DownTime < 0.f && !IsHelpless())
 	{
 		Weapons->OpenWheel();
 		SetSlowMotion(true);
@@ -1091,7 +1151,7 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || bTumbling || IsRolling() || IsClimbing() || Trunk.IsValid())
+	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Trunk.IsValid())
 	{
 		return;
 	}
@@ -1143,7 +1203,7 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 		ZoomView = Weapons->GetAimFieldOfView();
 	}
 	// Rolling or knocked out: back and down, so that he stays in the picture, and then up again with him
-	const bool bLow = DownTime >= 0.f || (IsRolling() && RollTime < 0.72f * RollLength);
+	const bool bLow = DownTime >= 0.f || Balance->IsFallen() || (IsRolling() && RollTime < 0.72f * RollLength);
 	CameraLow = FMath::FInterpConstantTo(CameraLow, bLow ? 1.f : 0.f, DeltaSeconds, bLow ? 4.5f : 3.f);
 	const float Low = FMath::SmoothStep(0.f, 1.f, CameraLow);
 	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(CameraArm, AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
@@ -1242,7 +1302,7 @@ void AHasanCharacter::SwitchSurrender()
 	{
 		bSurrendered = false;
 	}
-	else if (!Trunk.IsValid() && !bTumbling && !IsRolling() && !IsClimbing() && DownTime < 0.f && !Body->IsBusyWithCar() && EnterCarCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	else if (!Trunk.IsValid() && !IsHelpless() && !IsRolling() && !IsClimbing() && DownTime < 0.f && !Body->IsBusyWithCar() && EnterCarCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
 	{
 		Melee->Interrupt();
 		StopAiming();
@@ -1256,7 +1316,7 @@ void AHasanCharacter::SwitchSurrender()
 void AHasanCharacter::UpdateSurrender()
 {
 	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
-	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || bTumbling || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
+	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || IsHelpless() || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
 	{
 		bSurrendered = false; // changed his mind
 	}
@@ -1324,7 +1384,7 @@ void AHasanCharacter::Interact()
 		CloseTrunk();
 		return;
 	}
-	if (!GetWorld() || bTumbling || IsRolling() || IsClimbing() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!GetWorld() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}

@@ -10,6 +10,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class AHasanCar;
+class UHasanBalanceComponent;
 class UHasanBodyComponent;
 class UHasanClimbComponent;
 class UHasanEarsComponent;
@@ -52,6 +53,10 @@ public:
 	/** How many cars he has started without a key */
 	int32 GetCarsStarted() const { return CarsStarted; }
 	void NoteCarStarted() { ++CarsStarted; }
+	/** His legs do what they want: everything he was doing ends, and nothing brakes him. See UHasanBalanceComponent. */
+	void LoseControl();
+	/** And under control again */
+	void FindFeet();
 	/** Shakes the picture and the controller */
 	void ShakeCamera(float Strength);
 	/** Bent knees, quiet steps, small target */
@@ -122,6 +127,10 @@ public:
 	/** Slow motion that shows weak points */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanInstinctComponent> Instinct;
+
+	/** Pushed, hit, thrown over: steps, falls and gets up again */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanBalanceComponent> Balance;
 
 	/** Walls, fences, cars: up and over */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -301,6 +310,8 @@ private:
 	void UpdateRoll(float DeltaSeconds);
 	void EndRoll();
 
+	/** Rolling, falling or fighting for his balance */
+	bool IsHelpless() const;
 	void GetIntoCar();
 	/** Turns him to where he aims, and sets how fast he may walk. */
 	void UpdateFacing(float DeltaSeconds);
