@@ -17,6 +17,7 @@ class UHasanCoverComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanInstinctComponent;
+class UHasanWalletComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
 class UHasanWeaponsComponent;
@@ -129,6 +130,10 @@ public:
 	/** Slow motion that shows weak points */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanInstinctComponent> Instinct;
+
+	/** His money and his post */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanWalletComponent> Wallet;
 
 	/** Pushed, hit, thrown over: steps, falls and gets up again */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")

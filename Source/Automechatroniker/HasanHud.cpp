@@ -12,6 +12,7 @@
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
 #include "HasanMelee.h"
+#include "HasanWallet.h"
 #include "Helicopter.h"
 #include "Police.h"
 #include "StreetPeople.h"
@@ -19,6 +20,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Camera/PlayerCameraManager.h"
@@ -295,6 +297,8 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 		DrawRadio(Hasan);
 	}
 	DrawNotes(Hasan);
+	DrawMoney(Hasan, bOnFoot);
+	DrawLetter(Hasan);
 	DrawKnockout(Hasan);
 	Hud = nullptr;
 }
@@ -655,6 +659,77 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	{
 		Write(Hasan.Melee->GetHint(), HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
 	}
+}
+
+void FHasanHud::DrawMoney(const AHasanCharacter& Hasan, bool bOnFoot)
+{
+	const UHasanWalletComponent& Wallet = *Hasan.Wallet;
+	const bool bWheel = bOnFoot && Hasan.Weapons->IsWheelOpen();
+	const float Shown = bWheel ? 1.f : FMath::Clamp(Wallet.GetShowTime() / 0.5f, 0.f, 1.f);
+	if (Shown <= 0.f)
+	{
+		return;
+	}
+	// Below the weapon, if one is shown there
+	const bool bGun = !bWheel && Hasan.Weapons->HasGun() && (bOnFoot || Hasan.Weapons->IsShootingFromCar());
+	const float Y = bGun ? 212.f : 30.f;
+	const FLinearColor Green(0.16f, 0.62f, 0.2f, Shown);
+	const FLinearColor Red(HudRed.R, HudRed.G, HudRed.B, Shown);
+	Write(UHasanWalletComponent::ToText(Wallet.GetCash()), Green, Wide - 36.f, Y, 38.f, EAlign::Right);
+	Write(FString::Printf(TEXT("Account: %s"), *UHasanWalletComponent::ToText(Wallet.GetAccount())), FLinearColor(1.f, 1.f, 1.f, 0.85f * Shown), Wide - 36.f, Y + 42.f, 23.f, EAlign::Right);
+	float Below = Y + 70.f;
+	const int32 Change = Wallet.GetChange();
+	if (Change != 0)
+	{
+		Write(FString::Printf(TEXT("%s %s"), Change > 0 ? TEXT("+") : TEXT("-"), *UHasanWalletComponent::ToText(FMath::Abs(Change))), Change > 0 ? Green : Red, Wide - 36.f, Below, 27.f, EAlign::Right);
+		Below += 32.f;
+	}
+	if (Wallet.GetUnpaid() > 0)
+	{
+		Write(FString::Printf(TEXT("Open fines: %s"), *UHasanWalletComponent::ToText(Wallet.GetUnpaid())), Red, Wide - 36.f, Below, 23.f, EAlign::Right);
+	}
+}
+
+void FHasanHud::DrawLetter(const AHasanCharacter& Hasan)
+{
+	float Shown = 0.f;
+	const FOfficialLetter* Letter = Hasan.Wallet->GetLetter(Shown);
+	if (!Letter)
+	{
+		return;
+	}
+	// It comes in from the right
+	UTexture* Photo = Letter->Photo.Get();
+	constexpr float Width = 500.f;
+	constexpr float Margin = 28.f;
+	constexpr float PhotoWidth = Width - 2.f * Margin;
+	constexpr float PhotoHeight = 0.625f * PhotoWidth;
+	const float Height = 172.f + 27.f * Letter->Lines.Num() + (Photo ? PhotoHeight + 18.f : 0.f);
+	const float Left = Wide - (Width + 36.f) * Shown;
+	const float Top = 0.5f * (High - Height);
+	const FLinearColor Ink(0.012f, 0.012f, 0.016f, 1.f);
+	Box(FLinearColor(0.f, 0.f, 0.f, 0.45f), Left + 7.f, Top + 9.f, Width, Height);
+	Box(FLinearColor(0.84f, 0.83f, 0.78f, 1.f), Left, Top, Width, Height);
+	// Blue, like everything from this canton
+	Box(FLinearColor(0.02f, 0.13f, 0.42f, 1.f), Left, Top, Width, 8.f);
+
+	const float Edge = Left + Margin;
+	Write(Letter->Sender, FLinearColor(0.12f, 0.12f, 0.13f, 1.f), Edge, Top + 24.f, 21.f, EAlign::Left, false);
+	Write(Letter->Title, Ink, Edge, Top + 52.f, 37.f, EAlign::Left, false);
+	float Y = Top + 108.f;
+	if (Photo)
+	{
+		Box(Ink, Edge - 2.f, Y - 2.f, PhotoWidth + 4.f, PhotoHeight + 4.f);
+		Hud->DrawTexture(Photo, Edge * Unit, Y * Unit, PhotoWidth * Unit, PhotoHeight * Unit, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Opaque);
+		Y += PhotoHeight + 18.f;
+	}
+	for (const FString& Line : Letter->Lines)
+	{
+		Write(Line, Ink, Edge, Y, 24.f, EAlign::Left, false);
+		Y += 27.f;
+	}
+	Box(FLinearColor(0.3f, 0.3f, 0.3f, 1.f), Edge, Y + 8.f, PhotoWidth, 2.f);
+	Write(Letter->Result, Letter->bUnpaid ? FLinearColor(0.6f, 0.02f, 0.02f, 1.f) : Ink, Edge, Y + 20.f, 24.f, EAlign::Left, false);
 }
 
 void FHasanHud::DrawStars(const AHasanCharacter& Hasan)

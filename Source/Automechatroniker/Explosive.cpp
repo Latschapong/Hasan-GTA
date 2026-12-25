@@ -5,6 +5,7 @@
 #include "AutoModel.h"
 #include "CrashEffects.h"
 #include "Crate.h"
+#include "SpeedCamera.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -323,6 +324,15 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		if (Push > 0.3)
 		{
 			Crate->FallApart(Away * (900.0 * Push) + FVector(0.0, 0.0, 250.0 * Push));
+		}
+	}
+	for (TActorIterator<ASpeedCamera> It(World); It; ++It)
+	{
+		FVector Away;
+		const double Push = PushOf(It->GetActorLocation() + FVector(0.0, 0.0, 70.0), Away);
+		if (Push > 0.35)
+		{
+			It->KnockOver(Away * (900.0 * Push) + FVector(0.0, 0.0, 200.0 * Push));
 		}
 	}
 	for (TActorIterator<ALoosePart> It(World); It; ++It)

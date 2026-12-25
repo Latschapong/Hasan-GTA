@@ -14,6 +14,7 @@
 #include "HasanCover.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
+#include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "PersonHit.h"
 #include "PersonModels.h"
@@ -22,6 +23,7 @@
 #include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
+#include "SpeedCamera.h"
 #include "WaterJet.h"
 
 #include "Camera/CameraActor.h"
@@ -500,8 +502,43 @@ void APeopleShow::Plan()
 	Then(1.2f, [this]() { Hasan->Weapons->SetCarAim(true, true); });
 	Picture(0.3f, TEXT("drive-by"));
 	Then(1.f, [this]() { Hasan->Weapons->SetCarAim(false, false); Note(TEXT("after")); });
+	// ---- Too fast in his own car: the flash, and the letter with the picture ----
+	Then(1.f, [this]()
+	{
+		SceneName = TEXT("radar");
+		ASpeedCamera::Put(GetWorld(), Home.TransformPosition(FVector(1500.0, -330.0, -92.0)), static_cast<float>(Home.Rotator().Yaw) + 180.f, 30.f, TEXT("Garagenweg, Schlieren"));
+		if (Camera)
+		{
+			const FVector Place = Home.TransformPosition(FVector(350.0, -700.0, 90.0));
+			Camera->SetActorLocationAndRotation(Place, (Home.TransformPosition(FVector(1150.0, -230.0, -20.0)) - Place).Rotation());
+		}
+		ShowFromHere();
+		if (Car.IsValid())
+		{
+			Car->SetOwnedByHasan(true);
+			Car->Chassis->SetPhysicsLinearVelocity(Car->GetActorForwardVector() * 2300.0);
+		}
+	});
+	Picture(0.17f, TEXT("radar"));
+	Then(0.25f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->Chassis->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Car->SetActorLocationAndRotation(Home.TransformPosition(FVector(200.0, 0.0, -29.0)), Home.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		Hasan->Wallet->HurryPost();
+	});
+	Picture(1.4f, TEXT("radar-letter"));
 	Then(1.2f, [this]()
 	{
+		for (TActorIterator<ASpeedCamera> It(GetWorld()); It; ++It)
+		{
+			if ((It->GetActorLocation() - Home.GetLocation()).Size2D() < 3000.0)
+			{
+				It->Destroy();
+			}
+		}
 		SceneName = TEXT("windscreen");
 		PutBlock(1150.0, FVector(40.0, 200.0, 45.0));
 		if (Camera)

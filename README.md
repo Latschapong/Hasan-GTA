@@ -72,6 +72,8 @@ There are people on the pavements. Everybody has a temper: some run, some stand 
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
 back by itself. Below a quarter he limps and holds his side. When it is empty he wakes up at the garage, and so does his car.
 
+His money shows at the top right after every change and beside the weapon wheel: the notes in his pocket, which are gone after a knockout or an arrest (less if he gives up by himself), and his wage account. Driving too fast brings no stars. The grey speed cameras flash, and one or two minutes later the fine arrives by post, with the picture. Real Swiss prices. In a stolen car the letter goes to somebody else.
+
 Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
 The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
 

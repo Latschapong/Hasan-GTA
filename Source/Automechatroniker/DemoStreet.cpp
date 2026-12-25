@@ -7,6 +7,7 @@
 #include "Crate.h"
 #include "HasanCar.h"
 #include "Police.h"
+#include "SpeedCamera.h"
 #include "StreetPeople.h"
 
 #include "Algo/Reverse.h"
@@ -62,6 +63,10 @@ void ADemoStreet::BeginPlay()
 	{
 		ACrate::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(Crate.X, Crate.Y, Crate.Z)), static_cast<float>(GetActorRotation().Yaw + Crate.W));
 	}
+
+	// ---- Two speed cameras on the long sides of the ring road, for both directions ----
+	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(10560.0, 1500.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 50.f, TEXT("Badenerstrasse, Schlieren"));
+	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(2765.0, -2600.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 30.f, TEXT("Garagenweg, Schlieren"));
 
 	// ---- The pavements on both sides of the ring road: here people walk ----
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
@@ -152,7 +157,7 @@ void ADemoStreet::TellRoads()
 	const auto MakeLane = [Here](bool bClockwise)
 	{
 		constexpr double Corner = 700.0;
-		const double Out = bClockwise ? 200.0 : -200.0; // the lane to the right of the middle
+		const double Out = bClockwise ? -200.0 : 200.0; // the lane to the right of the middle
 		const FVector2D Low(2100.0 - Out, -6000.0 - Out);
 		const FVector2D High(9900.0 + Out, 6000.0 + Out);
 		const FVector2D Corners[] = { Low, FVector2D(High.X, Low.Y), High, FVector2D(Low.X, High.Y) };
