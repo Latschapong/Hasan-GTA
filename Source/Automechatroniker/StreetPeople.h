@@ -26,7 +26,9 @@ enum class EStreetNoise : uint8
 	Shot,
 	Explosion,
 	Scream,
-	Fight
+	Fight,
+	/** A car in a hurry; By is the car */
+	Horn
 };
 
 /** Asks somebody who knows the map for the walkways around a place. Radius in cm. */
@@ -56,6 +58,8 @@ public:
 
 	/** Something happened that everybody around can hear. */
 	static void Report(UWorld* World, EStreetNoise Noise, const FVector& Place, AActor* By);
+	/** A car alarm: whoever is nearest says what they think of it. */
+	static void ReportAlarm(UWorld* World, const FVector& Place);
 	/** A bullet flew from here to there. */
 	static void ReportBullet(UWorld* World, const FVector& From, const FVector& To, AActor* By);
 	/** Everybody near an explosion */

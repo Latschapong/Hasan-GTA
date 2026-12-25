@@ -45,6 +45,10 @@ enum class EGunSound : uint8
 	ScreamMale,
 	ScreamFemale,
 	PainMale,
+	/** An engine that does not want to start */
+	EngineCough,
+	/** Two wires */
+	Zap,
 	Num
 };
 

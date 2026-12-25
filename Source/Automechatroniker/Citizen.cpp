@@ -65,6 +65,10 @@ namespace
 		TEXT("Bitte... nöd..."), TEXT("Rüef d Ambulanz..."), TEXT("Ich... gspür mini Bei nüm..."), TEXT("D Franchise... isch nonig ufbruucht...") };
 	const TCHAR* const PushedLines[] = {
 		TEXT("Hey, pass doch uf!"), TEXT("Gaht s no?!"), TEXT("Trottoir! Das isch es Trottoir!") };
+	const TCHAR* const HornLines[] = {
+		TEXT("Ich ha Vortritt!"), TEXT("Hup dini Mueter!"), TEXT("Heb emal d Füess still am Hupi!"), TEXT("Jaja, isch ja guet!") };
+	const TCHAR* const AlarmLines[] = {
+		TEXT("Nachtruhe! Es isch Nachtruhe!"), TEXT("Stell das ab, ich schaffe Schicht!"), TEXT("Ich schriibe de Verwaltig es Mail!"), TEXT("Wem ghört die Charre?!") };
 	const TCHAR* const WonLines[] = {
 		TEXT("Und bliib lige!"), TEXT("So. Und jetzt go Zmittag."), TEXT("Nächschts Mal bringsch din Meischter mit.") };
 
@@ -787,6 +791,10 @@ void ACitizen::Hear(EStreetNoise Noise, const FVector& Place, AActor* By)
 	Danger = Place;
 	switch (Noise)
 	{
+	case EStreetNoise::Horn:
+		// Has its own way, see HearHorn
+		break;
+
 	case EStreetNoise::Shot:
 	case EStreetNoise::Explosion:
 		if (GunSlot > 0 && Noise == EStreetNoise::Shot && By && Far < 2600.0 && Temper != ETemper::Scared && Dice < 0.7f && CanSee(Place))
@@ -1501,8 +1509,8 @@ void ACitizen::TakeBlast(const FVector& Location, float Power, double Radius)
 	{
 		return;
 	}
-	Body->Burn(FMath::Clamp(Push * 1.7f - 0.25f, 0.f, 0.95f));
-	const FVector Speed = Away * (260.0 + 720.0 * Push) + FVector(0.0, 0.0, 120.0 + 380.0 * Push);
+	Body->Burn(FMath::Clamp(Push * 1.1f - 0.2f, 0.f, 0.62f));
+	const FVector Speed = Away * (200.0 + 480.0 * Push) + FVector(0.0, 0.0, 120.0 + 330.0 * Push);
 	if (!Body->IsLimp() && (Push > 0.16f || IsDead()))
 	{
 		Collapse(Speed);
@@ -1510,6 +1518,11 @@ void ACitizen::TakeBlast(const FVector& Location, float Power, double Radius)
 	else if (Body->IsLimp())
 	{
 		Body->GetRagdoll().PushAll(Speed);
+	}
+	if (Body->IsLimp())
+	{
+		// The blast comes from below: it takes the legs away first, so they turn over in the air
+		Body->GetRagdoll().Push(Middle - FVector(0.0, 0.0, 85.0), (Away + FMath::VRand() * 0.5) * (650.0 * Push), 95.0);
 	}
 	if (Push > 0.5f)
 	{
@@ -1823,6 +1836,29 @@ void ACitizen::UpdateBlood(float DeltaSeconds)
 // ---------------------------------------------------------------------------------------------
 // Cars
 // ---------------------------------------------------------------------------------------------
+
+void ACitizen::HearHorn(const FVector& Place, const FVector& CarWay)
+{
+	if (!IsUpright() || State == ECitizenState::Held || CarPause > 0.f)
+	{
+		return;
+	}
+	CarPause = 2.5f;
+	const FVector From = GetActorLocation() - Place;
+	const FVector Beside = From - CarWay * FVector::DotProduct(From, CarWay);
+	const FVector Aside = Beside.Size2D() > 5.0 ? Beside.GetSafeNormal2D() : FVector(-CarWay.Y, CarWay.X, 0.0);
+	LaunchCharacter(Aside * 380.0 + FVector(0.0, 0.0, 150.0), true, true);
+	Body->Acting.Start(FVector::DotProduct(Aside, GetActorRightVector()) > 0.0 ? EPersonMove::DodgeRight : EPersonMove::DodgeLeft, 0.7f);
+	if (People.IsValid() && People->MaySpeak())
+	{
+		Say(AnyOf(HornLines));
+	}
+}
+
+void ACitizen::Complain()
+{
+	Say(AnyOf(AlarmLines));
+}
 
 void ACitizen::UpdateCars(float DeltaSeconds)
 {

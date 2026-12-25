@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "CarDamage.h"
+#include "CarElectrics.h"
 #include "CrashEffects.h"
 #include "Explosive.h"
 #include "GunSounds.h"
@@ -14,6 +15,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
+#include "StreetPeople.h"
 #include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
@@ -133,6 +135,7 @@ AHasanCar::AHasanCar()
 
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
 	TyreSound = CreateDefaultSubobject<UTyreSoundComponent>(TEXT("TyreSound"));
+	Electrics = CreateDefaultSubobject<UCarElectricsComponent>(TEXT("Electrics"));
 	EngineSound = CreateDefaultSubobject<UEngineSoundComponent>(TEXT("EngineSound"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
@@ -240,6 +243,10 @@ ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section,
 	{
 		BurstTyre(Wheel);
 		return ECarSurface::Soft; // the engine does not mind
+	}
+	if (!Driver)
+	{
+		Electrics->StartAlarm();
 	}
 	// Some thirty bullets, and it starts to burn. Then better run
 	BulletHurt += Power / 14.f;
@@ -368,6 +375,7 @@ void AHasanCar::BlowUp()
 	{
 		AutoModels::Burn(Wheel, AutoModels::CarWheel());
 	}
+	Electrics->Kill();
 	Damage->Wreck();
 	for (int32 Wheel = 0; Wheel < 4; ++Wheel)
 	{
@@ -505,6 +513,15 @@ void AHasanCar::Tick(float DeltaSeconds)
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
+	if (!ThrownOut.IsZero())
+	{
+		if (Driver && CanDrive() && Driver->GetDownTime() < 0.f && GetController())
+		{
+			FlyOut(ThrownOut);
+		}
+		ThrownOut = FVector::ZeroVector;
+	}
+	Electrics->SetBraking(CanDrive() && (BrakeInput > 0.05f || bHandbrake));
 	if (Driver)
 	{
 		Driver->Radio->SetPower(CanDrive() && !IsWrecked());
@@ -1148,9 +1165,20 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		}
 	}
 	NewHits.Reset();
+	if (HardestKnock > 260.f && !Driver && !bRollingOn)
+	{
+		Electrics->StartAlarm();
+	}
 	if (Driver && CanDrive())
 	{
-		Driver->Health->Hurt((HardestKnock - 1000.f) / 55.f);
+		// Straight into something, and nothing holds him
+		const double Ahead = FVector::DotProduct(VelocityBefore, Car.GetUnitAxis(EAxis::X));
+		const double AheadLost = Ahead - FVector::DotProduct(Velocity, Car.GetUnitAxis(EAxis::X));
+		if (!(bBelt && bHasansCar) && Ahead > 0.0 && AheadLost > WindscreenKmh / 0.036f && HardestKnock > 1200.f && Car.GetUnitAxis(EAxis::Z).Z > 0.5)
+		{
+			ThrownOut = VelocityBefore;
+		}
+		Driver->Health->Hurt((HardestKnock - (bBelt ? 1500.f : 1000.f)) / 55.f);
 	}
 
 	// ---- Bumper or sill on the road after a jump ----
@@ -1208,6 +1236,9 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
 	MakeAction(CameraAction, TEXT("IA_CarCamera_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_CarSetOff_Code"), EInputActionValueType::Boolean);
+	MakeAction(HornAction, TEXT("IA_CarHorn_Code"), EInputActionValueType::Boolean);
+	MakeAction(LightsAction, TEXT("IA_CarLights_Code"), EInputActionValueType::Boolean);
+	MakeAction(BeltAction, TEXT("IA_CarBelt_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextStationAction, TEXT("IA_CarNextStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastStationAction, TEXT("IA_CarLastStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextSongAction, TEXT("IA_CarNextSong_Code"), EInputActionValueType::Boolean);
@@ -1248,6 +1279,14 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
+
+	// Horn: H / left stick pressed, lights: L / right stick pressed, seatbelt: B / B (Xbox) / Circle
+	Context->MapKey(HornAction, EKeys::H);
+	Context->MapKey(HornAction, EKeys::Gamepad_LeftThumbstick);
+	Context->MapKey(LightsAction, EKeys::L);
+	Context->MapKey(LightsAction, EKeys::Gamepad_RightThumbstick);
+	Context->MapKey(BeltAction, EKeys::B);
+	Context->MapKey(BeltAction, EKeys::Gamepad_FaceButton_Right);
 
 	// Radio: E and Q / D-pad right and left for the station, R / D-pad up for another song
 	Context->MapKey(NextStationAction, EKeys::E);
@@ -1347,6 +1386,19 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	{
 		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCar::ChangeCamera);
 	}
+	if (HornAction)
+	{
+		Input->BindAction(HornAction, ETriggerEvent::Started, this, &AHasanCar::HornOn);
+		Input->BindAction(HornAction, ETriggerEvent::Completed, this, &AHasanCar::HornOff);
+	}
+	if (LightsAction)
+	{
+		Input->BindAction(LightsAction, ETriggerEvent::Started, this, &AHasanCar::NextLights);
+	}
+	if (BeltAction)
+	{
+		Input->BindAction(BeltAction, ETriggerEvent::Started, this, &AHasanCar::SwitchBelt);
+	}
 	if (NextStationAction)
 	{
 		Input->BindAction(NextStationAction, ETriggerEvent::Started, this, &AHasanCar::NextStation);
@@ -1383,6 +1435,40 @@ void AHasanCar::NextSong()
 	{
 		Driver->Radio->SkipSong();
 	}
+}
+
+void AHasanCar::HornOn()
+{
+	Electrics->SetHorn(CanDrive());
+}
+
+void AHasanCar::HornOff()
+{
+	Electrics->SetHorn(false);
+}
+
+void AHasanCar::NextLights()
+{
+	if (CanDrive())
+	{
+		Electrics->NextHeadlights();
+	}
+}
+
+void AHasanCar::SwitchBelt()
+{
+	if (!CanDrive())
+	{
+		return;
+	}
+	if (!bHasansCar)
+	{
+		Driver->Weapons->Say(TEXT("The belt in this one is cut off"));
+		return;
+	}
+	bBelt = !bBelt;
+	Driver->Weapons->Say(bBelt ? TEXT("Seatbelt on") : TEXT("Seatbelt off"));
+	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, GetActorLocation(), 0.35f);
 }
 
 void AHasanCar::Throttle(const FInputActionValue& Value)
@@ -1553,6 +1639,7 @@ void AHasanCar::ClearInputs()
 	ThrottleInput = 0.f;
 	BrakeInput = 0.f;
 	SteerInput = 0.f;
+	Electrics->SetHorn(false);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1571,11 +1658,15 @@ namespace
 	constexpr float CloseOutsideTime = 0.8f;
 	constexpr float JumpOutTime = 0.28f;
 	constexpr float WalkToDoorSpeed = 330.f;
+	/** The first time; later he knows how */
+	constexpr float HotwireTime = 2.6f;
 
 	/** Places for his hand on the left door, measured from its hinges on the road: handle, top of the back edge, arm rest inside */
 	const FVector DoorHandle(-92.0, -5.5, 77.0);
 	const FVector DoorEdge(-101.0, -2.0, 86.0);
 	const FVector DoorArmRest(-37.0, 12.0, 66.0);
+	/** Two wires below the steering wheel */
+	const FVector UnderTheWheel(-13.0, 42.0, 58.0);
 
 	/** Height of Hasan's middle when he stands next to the car, measured from the middle of the car */
 	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
@@ -1851,9 +1942,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 				StartDoorAction(EDoorAction::SlideAcross);
 				break;
 			}
-			bHandbrake = false;
-			StartDoorAction(EDoorAction::None);
-			UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
+			SitReady();
 		}
 		break;
 	}
@@ -1870,9 +1959,42 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		Body->SetHandsOnWheel(Ease((Progress - 0.55f) / 0.45f));
 		if (Progress >= 1.f)
 		{
+			SitReady();
+		}
+		break;
+	}
+
+	case EDoorAction::Hotwire:
+	{
+		// Down under the wheel. With every car he is faster
+		const float Length = FMath::Max(0.9f, HotwireTime - 0.25f * Driver->GetCarsStarted());
+		const float Progress = DoorTime / Length;
+		const float Down = Ease(Progress / 0.22f) * (1.f - Ease((Progress - 0.82f) / 0.18f));
+		Body->SetDuck(0.85f * Down);
+		Body->SetHandsOnWheel(1.f - Down);
+		HoldDoor(UnderTheWheel, Down);
+		const float Moments[] = { 0.3f, 0.46f, 0.58f, 0.72f };
+		if (HotwireStep < UE_ARRAY_COUNT(Moments) && Progress >= Moments[HotwireStep])
+		{
+			++HotwireStep;
+			const FVector Wires = DoorMeshes[0]->GetComponentTransform().TransformPosition(UnderTheWheel);
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Zap, Wires, 0.8f);
+			if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
+			{
+				Effects->AddSparks(Wires, FVector(0.0, 0.0, 0.4) - GetActorForwardVector() * 0.3, GetVelocity(), 5, 0.3f);
+			}
+			if (HotwireStep == 2)
+			{
+				UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::EngineCough, GetActorLocation(), 0.9f);
+			}
+		}
+		if (Progress >= 1.f)
+		{
+			bHotwired = true;
+			Driver->NoteCarStarted();
+			Electrics->StopAlarm();
 			bHandbrake = false;
 			StartDoorAction(EDoorAction::None);
-			UE_LOG(LogAuto, Log, TEXT("Hasan got into %s from the passenger side"), *GetName());
 		}
 		break;
 	}
@@ -1934,6 +2056,20 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	default:
 		break;
 	}
+}
+
+void AHasanCar::SitReady()
+{
+	UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
+	if (!bHasansCar && !bHotwired)
+	{
+		HotwireStep = 0;
+		Electrics->StartAlarm();
+		StartDoorAction(EDoorAction::Hotwire);
+		return;
+	}
+	bHandbrake = false;
+	StartDoorAction(EDoorAction::None);
 }
 
 void AHasanCar::PlaceDriver(const FVector2D& Position, float Height, float Yaw)
@@ -2034,6 +2170,43 @@ void AHasanCar::BailOut()
 	Jumper->Health->Hurt(static_cast<float>(CarVelocity.Size() * 0.036 - 25.0) * 0.32f);
 
 	UE_LOG(LogAuto, Log, TEXT("Hasan jumped out of %s at %d km/h"), *GetName(), FMath::RoundToInt32(CarVelocity.Size() * 0.036));
+}
+
+void AHasanCar::FlyOut(const FVector& Speed)
+{
+	AHasanCharacter* Flyer = Driver;
+	AController* Player = GetController();
+	const FVector ViewPlace = ChaseCamera->GetComponentLocation();
+	const FRotator View = ChaseCamera->GetComponentRotation();
+	const FTransform Car = Chassis->GetComponentTransform();
+
+	Damage->SmashWindow(FVector(60.0, 0.0, 50.0));
+	ClearInputs();
+	bRollingOn = true;
+	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
+	ReleaseDriver();
+	// Over the bonnet, not beside the door
+	const FVector Out = Car.TransformPosition(FVector(95.0, -30.0, 118.0));
+	Flyer->SetActorLocationAndRotation(Out, FRotator(0.f, Speed.Rotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+	const FVector Flight = Speed * FMath::Min(0.55, 1500.0 / FMath::Max(Speed.Size(), 1.0)) + FVector(0.0, 0.0, 300.0);
+
+	if (Player)
+	{
+		Player->Possess(Flyer);
+		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
+	}
+	Flyer->StartCameraFrom(ViewPlace, Flight, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, ChaseCamera->PostProcessSettings.MotionBlurAmount);
+	Flyer->Tumble(Flight);
+	// Glass in the face, and that is only the beginning
+	Flyer->Body->AddWound(Out + Speed.GetSafeNormal() * 14.0 + FVector(0.0, 0.0, 55.0), 4.f);
+	Flyer->Body->AddWound(Out + Speed.GetSafeNormal() * 14.0 + FVector(0.0, 0.0, 25.0), 3.f);
+	if (AGore* Gore = AGore::Get(GetWorld()))
+	{
+		Gore->Drip(Out, Speed * 0.3 + FVector(0.0, 0.0, 120.0), 8, 1.f);
+	}
+	Flyer->Health->Hurt(static_cast<float>(Speed.Size() * 0.036 - 45.0) * 0.55f);
+	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitGlass, Out, 1.f);
+	UE_LOG(LogAuto, Log, TEXT("Hasan flew through the windscreen of %s at %d km/h"), *GetName(), FMath::RoundToInt32(Speed.Size() * 0.036));
 }
 
 void AHasanCar::UpdateParking(float DeltaSeconds)

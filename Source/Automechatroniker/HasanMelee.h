@@ -42,6 +42,8 @@ public:
 	bool IsInCharge() const;
 	bool IsGuarding() const { return bGuard; }
 	bool IsStriking() const { return bStriking; }
+	/** Fights, holds or throws: the left hand has no time for a second gun */
+	bool NeedsBothHands() const { return bGuard || bStriking || bThrowing || IsHolding() || HasThing() || DodgeTime >= 0.f; }
 	/** Does he keep looking at somebody (or ahead), whichever way he walks? */
 	bool IsFacing() const { return bGuard || bStriking || IsHolding() || DodgeTime >= 0.f; }
 	float GetFacingYaw() const { return FacingYaw; }

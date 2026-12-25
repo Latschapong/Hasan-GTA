@@ -786,6 +786,25 @@ void UCarDamageComponent::HurtWindows(const FVector& Point, const FVector& Inwar
 	}
 }
 
+void UCarDamageComponent::SmashWindow(const FVector& Point)
+{
+	FCarWindow* Nearest = nullptr;
+	double Far = 90.0;
+	for (FCarWindow& Window : Windows)
+	{
+		const double Distance = (Window.Middle - Point).Size();
+		if (Window.Section >= 0 && Distance < Far)
+		{
+			Far = Distance;
+			Nearest = &Window;
+		}
+	}
+	if (Nearest && !Nearest->bGone)
+	{
+		BreakWindow(*Nearest);
+	}
+}
+
 void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& Point)
 {
 	if (!Cracks)

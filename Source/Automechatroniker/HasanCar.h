@@ -11,6 +11,7 @@
 class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
+class UCarElectricsComponent;
 class UTyreSoundComponent;
 class UEngineSoundComponent;
 enum class ECarSurface : uint8;
@@ -63,7 +64,9 @@ enum class EDoorAction : uint8
 	OpenFromInside,
 	StandUp,
 	CloseFromOutside,
-	JumpOut
+	JumpOut,
+	/** Not his car: two wires under the wheel */
+	Hotwire
 };
 
 /** Something hard touched the car during the last physics step. */
@@ -187,6 +190,10 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UEngineSoundComponent> EngineSound;
 
+	/** Horn, alarm and lights */
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UCarElectricsComponent> Electrics;
+
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
 	FLinearColor BodyColor = FLinearColor(0.37f, 0.018f, 0.012f);
@@ -236,6 +243,17 @@ public:
 	/** G: sets off the sticky bombs, also from the driver's seat */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> HornAction;
+
+	/** Off, dipped, full */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> LightsAction;
+
+	/** Seatbelt, only in his own car */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> BeltAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
@@ -366,6 +384,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
 	float CurveLookAngle = 15.f;
 
+	/** A frontal crash that costs more speed than this (km/h) throws him through the windscreen, unless he wears the belt. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
+	float WindscreenKmh = 68.f;
+
 	/** Show the speed in the top left while driving (until we have a real HUD). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Car")
 	bool bShowDebugSpeed = true;
@@ -387,6 +409,10 @@ private:
 	void LastStation();
 	void NextSong();
 	void SetOffBombs();
+	void HornOn();
+	void HornOff();
+	void NextLights();
+	void SwitchBelt();
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();
@@ -416,6 +442,10 @@ private:
 	void ReleaseDriver();
 	/** Hasan rolls over the road, the car drives on alone. */
 	void BailOut();
+	/** ... or through the windscreen. Speed: of the car just before the crash */
+	void FlyOut(const FVector& Speed);
+	/** He sits and has shut the door: drives off, or first has to start it without a key */
+	void SitReady();
 	bool CanDrive() const { return Driver != nullptr && DoorAction == EDoorAction::None; }
 
 	/** A parked car stands like a rock until somebody drives it, so nobody can shove it around. */
@@ -443,6 +473,12 @@ private:
 	TObjectPtr<AHasanCharacter> Driver;
 
 	bool bHasansCar = false;
+	/** He has started it once: the wires stay together */
+	bool bHotwired = false;
+	bool bBelt = false;
+	int32 HotwireStep = 0;
+	/** Set while physics still knows the speed before the crash, done at the end of the frame */
+	FVector ThrownOut = FVector::ZeroVector;
 	bool bTrunkOpen = false;
 	/** How far the tailgate is open: 0 = shut, 1 = up */
 	float HatchOpen = 0.f;

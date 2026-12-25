@@ -2,6 +2,7 @@
 
 #include "PeopleShow.h"
 #include "Automechatroniker.h"
+#include "CarElectrics.h"
 #include "Citizen.h"
 #include "Explosive.h"
 #include "HasanBodyComponent.h"
@@ -17,6 +18,9 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -153,6 +157,22 @@ ACitizen* APeopleShow::Somebody(double Ahead, double Side, float Yaw, int32 Kind
 	return Person;
 }
 
+void APeopleShow::ShowFromHere() const
+{
+	APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (Player && Camera)
+	{
+		Player->SetViewTarget(Camera);
+	}
+}
+
+void APeopleShow::PutCar(double Ahead, double Side, float Yaw)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Car = GetWorld()->SpawnActor<AHasanCar>(AHasanCar::StaticClass(), Home.TransformPosition(FVector(Ahead, Side, -29.0)), FRotator(0.0, Home.Rotator().Yaw + Yaw, 0.0), Params);
+}
+
 void APeopleShow::Plan()
 {
 	using namespace PersonModels;
@@ -255,8 +275,71 @@ void APeopleShow::Plan()
 	Picture(0.3f, TEXT("blast"));
 	Picture(3.5f, TEXT("blast-after"));
 
+	// ---- Cars ----
+	Scene(TEXT("lights"), FVector(620.0, -300.0, 60.0), FVector(250.0, 0.0, -20.0));
+	Then(0.1f, [this]() { PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
+	Then(0.5f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->Electrics->SetHeadlights(EHeadlights::Full);
+			Car->Electrics->StartAlarm();
+		}
+	});
+	Picture(1.f, TEXT("lights"));
+
+	Scene(TEXT("hotwire"), FVector(260.0, -330.0, 70.0), FVector(200.0, -20.0, 10.0));
+	Then(0.1f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->Electrics->SetHeadlights(EHeadlights::Off);
+			Hasan->SetActorLocation(Home.TransformPosition(FVector(200.0, -220.0, 0.0)));
+			Car->EnterCar(Hasan.Get());
+		}
+	});
+	// Whoever gets into a car gets the camera too
+	Then(0.1f, [this]() { ShowFromHere(); });
+	Then(3.f, [this]() { ShowFromHere(); });
+	Picture(0.8f, TEXT("hotwire"));
+	Then(2.5f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he drives") : TEXT("he does NOT drive")); });
+	Then(0.1f, [this]()
+	{
+		SceneName = TEXT("windscreen");
+		AStaticMeshActor* Wall = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Home.TransformPosition(FVector(1150.0, 0.0, -45.0)), Home.Rotator());
+		if (Wall)
+		{
+			Wall->SetMobility(EComponentMobility::Movable);
+			Wall->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Wall->SetActorScale3D(FVector(0.8, 4.0, 0.9));
+			Block = Wall;
+		}
+		if (Camera)
+		{
+			const FVector Place = Home.TransformPosition(FVector(1050.0, -700.0, 90.0));
+			Camera->SetActorLocationAndRotation(Place, (Home.TransformPosition(FVector(1080.0, 0.0, 20.0)) - Place).Rotation());
+		}
+		ShowFromHere();
+		if (Car.IsValid())
+		{
+			Car->Chassis->SetPhysicsLinearVelocity(Car->GetActorForwardVector() * 3000.0);
+		}
+	});
+	Then(0.32f, [this]() { ShowFromHere(); });
+	Picture(0.1f, TEXT("windscreen"));
+	Then(0.4f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he is still INSIDE") : TEXT("he flew out")); });
+	Picture(2.5f, TEXT("windscreen-after"));
+
 	Then(1.f, [this]()
 	{
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		if (Block.IsValid())
+		{
+			Block->Destroy();
+		}
 		Note(TEXT("end"));
 		UE_LOG(LogAuto, Log, TEXT("Show finished"));
 		if (APlayerController* Player = GetWorld()->GetFirstPlayerController())

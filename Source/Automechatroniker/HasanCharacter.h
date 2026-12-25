@@ -46,6 +46,9 @@ public:
 	void TakeBlast(const FVector& Away, float Push);
 	/** Somebody hits him or shoots at him. False if it went past him. */
 	bool TakeHit(const FPersonHit& Hit);
+	/** How many cars he has started without a key */
+	int32 GetCarsStarted() const { return CarsStarted; }
+	void NoteCarStarted() { ++CarsStarted; }
 	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
 
 	/** The car whose trunk he is looking into, or null. */
@@ -243,6 +246,7 @@ private:
 
 	/** Red footprints */
 	void UpdateSteps();
+	int32 CarsStarted = 0;
 	FBloodyFoot Feet[2];
 	int32 LastStep = 0;
 

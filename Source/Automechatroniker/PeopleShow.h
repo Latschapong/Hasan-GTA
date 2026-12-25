@@ -8,6 +8,7 @@
 
 class ACameraActor;
 class ACitizen;
+class AHasanCar;
 class AHasanCharacter;
 
 /**
@@ -44,12 +45,17 @@ private:
 	void Scene(const TCHAR* Name, const FVector& Eye, const FVector& Look);
 	ACitizen* Somebody(double Ahead, double Side, float Yaw, int32 Kind, int32 Temper, int32 GunSlot = 0);
 	void Note(const TCHAR* What) const;
+	/** Hasan's place is the middle of the show, Ahead is in front of it. */
+	void ShowFromHere() const;
+	void PutCar(double Ahead, double Side, float Yaw);
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
 
 	TWeakObjectPtr<AHasanCharacter> Hasan;
 	TArray<TWeakObjectPtr<ACitizen>> Folks;
+	TWeakObjectPtr<AHasanCar> Car;
+	TWeakObjectPtr<AActor> Block;
 	TArray<FStep> Steps;
 	FTransform Home;
 	float Clock = 0.f;

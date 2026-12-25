@@ -80,6 +80,10 @@ public:
 	/** Somebody points a gun at them. Called all the time while it lasts. */
 	void Threaten(AActor* By);
 	void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
+	/** Somebody honks at them. CarWay: where the car points. */
+	void HearHorn(const FVector& Place, const FVector& CarWay);
+	/** An alarm goes on and on */
+	void Complain();
 	/** A bullet just missed. */
 	void FeelBullet(const FVector& From, AActor* By);
 	/** Knocks them over without much harm. */
@@ -101,6 +105,7 @@ public:
 	ETemper GetTemper() const { return Temper; }
 	bool IsDead() const { return State == ECitizenState::Dead; }
 	/** On the feet, or at least not lying on the ground */
+	bool IsCalm() const { return State <= ECitizenState::Stare; }
 	bool IsUpright() const { return State < ECitizenState::Fallen || State == ECitizenState::Held; }
 	bool IsFighting() const { return State == ECitizenState::Fight || State == ECitizenState::Shoot; }
 	bool HasGunInHand() const { return bGunOut; }

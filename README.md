@@ -83,8 +83,15 @@ too much blows up and burns out, and so does one that is shot too often (`AExplo
 | Handbrake | Space | RB / R1 |
 | Look around | Mouse | Right stick |
 | Camera distance | V | View / Share |
+| Horn (people jump aside) | H | Left stick pressed |
+| Lights: off, dipped, full | L | Right stick pressed |
+| Seatbelt (his own car only) | B | B / Circle |
 | Radio: next / last station | E / Q | D-pad right / left |
 | Radio: another song | R | D-pad up |
+
+A car that is not Hasan's has to be started without a key: he ducks under the wheel, two wires spark and the engine coughs. With every car he gets faster (`EDoorAction::Hotwire`).
+Many parked cars have an alarm (`UCarElectricsComponent`): shoot at them, bump into them or break in, and they honk and flash until the neighbours complain.
+Whoever drives into a wall at more than about 70 km/h without a seatbelt flies through the windscreen (`WindscreenKmh`).
 
 The radio (`UCarRadioComponent`) plays the songs from the folder `Music/Hasan GTA` of the PC. Every folder in it is a station
 with that name, folders inside it included; MP3, WAV, M4A and WMA work. New songs are found every time he gets into a car.

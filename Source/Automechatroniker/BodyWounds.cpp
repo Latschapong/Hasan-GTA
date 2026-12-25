@@ -14,9 +14,10 @@ void FBodyWounds::Add(const FVector& Place, float Size, bool bStain)
 	}
 	FWound Wound;
 	Wound.Place = Place;
-	Wound.Size = Size;
+	// Cloth soaks up more than the hole itself: from across the street it has to be seen
+	Wound.Size = bStain ? Size : Size * 1.5f + 1.5f;
 	Wound.Run = 0.f;
-	Wound.MostRun = bStain ? 0.f : Size * FMath::FRandRange(3.5f, 7.5f);
+	Wound.MostRun = bStain ? 0.f : Size * FMath::FRandRange(5.f, 11.f);
 	Wound.bStain = bStain;
 	Wounds.Add(Wound);
 }

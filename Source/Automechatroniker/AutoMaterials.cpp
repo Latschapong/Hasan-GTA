@@ -413,7 +413,7 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 
 		// The cloth still shows a little through the blood
 		UMaterialExpressionConstant3Vector* Red = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Red->Constant = FLinearColor(0.13f, 0.004f, 0.003f);
+		Red->Constant = FLinearColor(0.21f, 0.005f, 0.004f);
 		UMaterialExpressionConstant3Vector* Tint = AddNode<UMaterialExpressionConstant3Vector>(Material);
 		Tint->Constant = FLinearColor(0.35f, 0.02f, 0.015f);
 		UMaterialExpressionMultiply* Through = AddNode<UMaterialExpressionMultiply>(Material);
@@ -428,7 +428,7 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 		Surface->Alpha.Connect(0, Bloody);
 
 		UMaterialExpressionLinearInterpolate* Light = AddNode<UMaterialExpressionLinearInterpolate>(Material);
-		Light->ConstA = 0.06f;
+		Light->ConstA = 0.1f;
 		Light->ConstB = 1.f;
 		Light->Alpha.Connect(2, State);
 		UMaterialExpressionMultiply* Shaded = AddNode<UMaterialExpressionMultiply>(Material);
@@ -437,10 +437,13 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 
 		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Roughness->ConstA = 0.78f;
-		Roughness->ConstB = 0.28f;
+		Roughness->ConstB = 0.42f;
 		Roughness->Alpha.Connect(0, Bloody);
-		UMaterialExpressionConstant* Specular = AddNode<UMaterialExpressionConstant>(Material);
-		Specular->R = 0.3f;
+		// Wet blood would mirror the blue sky and hide its own red
+		UMaterialExpressionLinearInterpolate* Specular = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Specular->ConstA = 0.3f;
+		Specular->ConstB = 0.1f;
+		Specular->Alpha.Connect(0, Bloody);
 
 		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
 		Inputs->BaseColor.Connect(0, Shaded);
@@ -490,15 +493,15 @@ UMaterialInterface* AutoMaterials::Blood()
 		Mask->ConstB = 0.52f;
 
 		UMaterialExpressionConstant3Vector* Thin = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Thin->Constant = FLinearColor(0.20f, 0.004f, 0.003f);
+		Thin->Constant = FLinearColor(0.27f, 0.005f, 0.004f);
 		UMaterialExpressionConstant3Vector* Thick = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Thick->Constant = FLinearColor(0.055f, 0.001f, 0.001f);
+		Thick->Constant = FLinearColor(0.11f, 0.002f, 0.002f);
 		UMaterialExpressionLinearInterpolate* Red = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Red->A.Connect(0, Thin);
 		Red->B.Connect(0, Thick);
 		Red->Alpha.Connect(2, Picture);
 		UMaterialExpressionConstant3Vector* Dry = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Dry->Constant = FLinearColor(0.034f, 0.006f, 0.003f);
+		Dry->Constant = FLinearColor(0.05f, 0.007f, 0.004f);
 		UMaterialExpressionLinearInterpolate* Age = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Age->A.Connect(0, Dry);
 		Age->B.Connect(0, Red);
@@ -512,13 +515,17 @@ UMaterialInterface* AutoMaterials::Blood()
 
 		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Roughness->ConstA = 0.85f;
-		Roughness->ConstB = 0.16f;
+		Roughness->ConstB = 0.38f;
 		Roughness->Alpha.Connect(2, State);
+		// Seen from standing height a pool mirrors the sky and looks blue. A little shine is enough
+		UMaterialExpressionConstant* Specular = AddNode<UMaterialExpressionConstant>(Material);
+		Specular->R = 0.07f;
 
 		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
 		Inputs->BaseColor.Connect(0, Surface);
 		Inputs->OpacityMask.Connect(0, Mask);
 		Inputs->Roughness.Connect(0, Roughness);
+		Inputs->Specular.Connect(0, Specular);
 		FinishMaterial(Material);
 		Parent.Reset(Material);
 	}
