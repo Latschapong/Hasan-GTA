@@ -84,6 +84,8 @@ public:
 
 	/** Hands up: he gives up, and nobody shoots at him any more */
 	bool HasSurrendered() const { return bSurrendered; }
+	/** Both hands at this thing, for as long as somebody calls it every frame */
+	void WorkOn(const FVector& Thing);
 	/** Hands up, or down again */
 	void SwitchSurrender();
 	/** The police have him. Goes on like a knockout, but he stays on his feet. */
@@ -356,6 +358,7 @@ private:
 
 	bool bSneaking = false;
 	bool bSurrendered = false;
+	float WorkTime = 0.f;
 	bool bArrested = false;
 	bool bSprinting = false;
 	bool bTumbling = false;

@@ -59,6 +59,8 @@ public:
 	const FWeatherAt& GetWeather() const { return Now; }
 	/** 0 = dry streets, 1 = puddles */
 	float GetWetness() const { return Wetness; }
+	/** For a saved game, after ADayTime::SetHoursSinceStart: the weather of that hour is there at once. */
+	void Restore(float NewWetness);
 	/** Stays until it is called again. Unset: back to the plan. */
 	void Force(const TOptional<FWeatherAt>& NewWeather) { Forced = NewWeather; }
 

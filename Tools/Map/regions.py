@@ -103,7 +103,7 @@ def in_pad(x, y, margin=0.0):
 
 
 # The yard of the police where Hasan's car stands after an arrest, at the Bernstrasse in Schlieren: middle, height, half sizes (along the road, away from it)
-YARD = (1459.3, 5623.5, 12.5, 13.3, 10.3)
+YARD = (1459.15, 5621.6, 12.64, 11.0, 11.0)  # also in IslandMap.cpp; as high as the pavement in front of it
 YARD_WAY = (0.08, 0.997)  # its gate looks this way, to the road
 
 

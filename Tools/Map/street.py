@@ -10,7 +10,7 @@ import shapely
 from collections import defaultdict
 
 import roads
-from regions import DATA, in_airport, in_pad, sample
+from regions import DATA, in_airport, in_pad, in_yard, sample
 
 # The same numbers as in Source/Automechatroniker/Map/IslandData.h
 LAMP, BENCH, BIN, SHELTER, SIGN, POST, HYDRANT, PARKING, CAR, BARRIER = range(10)
@@ -231,6 +231,7 @@ def build():
     ok |= bars
     print("barriers beside the usual ground:", int((bars & (np.where(grass, kind >= 0, ~np.isin(kind, (1, 4))))).sum()))
     ok &= ~in_pad(w[:, 0], w[:, 1], 4) & ~in_airport(w[:, 0], w[:, 1], 4)
+    ok &= ~in_yard(w[:, 0], w[:, 1], 5)  # cars drive out there
     # long things need room at both ends too
     for shift_u, shift_v, who, layer in [(a, b, k, l) for k, l, u, v in ((SHELTER, (1, 4), 1.9, .5), (BENCH, (1, 4), .9, .2), (PARKING, (0,), 2.9, .95)) for a in (-u, u) for b in (-v, v)]:
         m = np.flatnonzero(w[:, 5] == who)

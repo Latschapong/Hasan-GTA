@@ -192,6 +192,12 @@ void ADayTime::SetHour(double NewHour)
 	Show();
 }
 
+void ADayTime::SetHoursSinceStart(double Hours)
+{
+	Day = FMath::Max(0, FMath::FloorToInt32(Hours / 24.0));
+	SetHour(Hours);
+}
+
 void ADayTime::ShowSky()
 {
 	ShownClouds = Clouds;

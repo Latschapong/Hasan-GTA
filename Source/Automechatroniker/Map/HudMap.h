@@ -24,6 +24,11 @@ public:
 	/** Once per frame. True while the big map covers the screen: then nothing else needs drawing. */
 	bool Draw(AHUD& Hud, UCanvas& Canvas);
 
+	/** Where he wants to go, in the world. For a saved game. */
+	bool GetWaypoint(FVector& OutPlace) const;
+	/** The way there is planned as soon as the map is there. */
+	void SetWaypoint(const FVector& Place) { Restored = Place; }
+
 private:
 	void DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const FVector2D& Here, float CameraYaw, float PawnYaw);
 	void DrawPlace(AHUD& Hud, UCanvas& Canvas);
@@ -45,6 +50,7 @@ private:
 	float MetersPerPixel = 1.f;                 // of the minimap, follows the speed
 
 	TOptional<FVector2D> Target;                // where he wants to go, map metres
+	TOptional<FVector> Restored;                // see SetWaypoint
 	FRoadRoute Route;
 	float NextPlan = 0.f;                       // seconds until it may look for a new way again
 	float ArrivedTime = 0.f;                    // how long the message is still shown

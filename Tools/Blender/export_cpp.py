@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|hasan|helicopter|people|radar|weapons|world ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|hasan|helicopter|people|radar|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -20,6 +20,7 @@ import preview
 import radar
 import weapons
 import world
+import yard
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Source", "Automechatroniker", "ModelData")
 TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Textures")
@@ -126,7 +127,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "hasan", "helicopter", "people", "cattle", "radar", "weapons", "world"}
+    parts = set(sys.argv[1:]) or {"car", "cattle", "hasan", "helicopter", "people", "radar", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -159,6 +160,9 @@ def main():
             export(gun, 100)
     if "world" in parts:
         export_world()
+    if "yard" in parts:
+        for part in yard.build_all():
+            export(part, 10)
 
 
 def export_world():

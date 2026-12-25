@@ -4,8 +4,10 @@
 #include "AutoMaterials.h"
 #include "Automechatroniker.h"
 #include "DayTime.h"
+#include "GameClock.h"
 #include "HasanCar.h"
 #include "Herds.h"
+#include "ImpoundYard.h"
 #include "IslandMaterials.h"
 #include "HasanWeapons.h"
 #include "Police.h"
@@ -117,6 +119,15 @@ void AIslandMap::BeginPlay()
 			Weather->Setup(this, Clock);
 		}
 	}
+	GameClock::SetFinder([](const UWorld* World)
+	{
+		const ADayTime* Clock = ADayTime::Find(World);
+		return Clock ? Clock->GetHour() : -1.0;
+	});
+	// The yard of the police at the Bernstrasse in Schlieren. The ground is flat there, see YARD in Tools/Map/regions.py
+	const FVector YardPlace(1459.15, 5621.6, Data->GroundHeight(1459.15, 5621.6));
+	const FVector YardWay = WorldPosition(YardPlace + FVector(0.08, 0.997, 0.0)) - WorldPosition(YardPlace);
+	AImpoundYard::Put(GetWorld(), WorldPosition(YardPlace), static_cast<float>(YardWay.Rotation().Yaw));
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
 	{
 		const AIslandMap* Island = Weak.Get();

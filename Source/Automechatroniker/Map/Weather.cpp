@@ -210,6 +210,12 @@ void AWeather::LookForRoofs(const FVector& Eye)
 	DropMaterial->SetVectorParameterValue(TEXT("Roofs"), FLinearColor(static_cast<float>(Bits[0]), static_cast<float>(Bits[1]), static_cast<float>(Bits[2]), static_cast<float>(Bits[3])));
 }
 
+void AWeather::Restore(float NewWetness)
+{
+	Wetness = FMath::Clamp(NewWetness, 0.f, 1.f);
+	bFirst = true;
+}
+
 void AWeather::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -230,7 +236,7 @@ void AWeather::Tick(float DeltaSeconds)
 	Now.Fog += (Wanted.Fog - Now.Fog) * Step;
 	if (bFirst)
 	{
-		Wetness = FMath::Min(1.f, Now.Rain * 2.f);
+		Wetness = FMath::Max(Wetness, FMath::Min(1.f, Now.Rain * 2.f));
 		bFirst = false;
 	}
 	const float WetGoal = FMath::Clamp(Now.Rain * 3.f, 0.f, 1.f);

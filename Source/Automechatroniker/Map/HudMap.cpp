@@ -5,6 +5,8 @@
 #include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
+#include "HasanCar.h"
+#include "ImpoundYard.h"
 #include "Police.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -122,6 +124,29 @@ namespace
 		const float X = static_cast<float>(Place.X), Y = static_cast<float>(Place.Y);
 		Hud.DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.85f), X - Size * 0.6f, Y - Size * 0.6f, Size * 1.2f, Size * 1.2f);
 		Hud.DrawRect(GarageYellow, X - Size * 0.45f, Y - Size * 0.45f, Size * 0.9f, Size * 0.9f);
+	}
+
+	/** Where the police keep Hasan's car. Null while they have not got it. */
+	const AImpoundYard* FindYardWithCar(const AIslandMap& Island)
+	{
+		for (TActorIterator<AHasanCar> It(Island.GetWorld()); It; ++It)
+		{
+			const AImpoundYard* Yard = It->IsOwnedByHasan() ? AImpoundYard::Find(Island.GetWorld(), It->GetActorLocation()) : nullptr;
+			if (Yard && Yard->Holds(*It))
+			{
+				return Yard;
+			}
+		}
+		return nullptr;
+	}
+
+	/** A blue square with a white bar, like a sign of the police */
+	void DrawYard(AHUD& Hud, const FVector2D& Place, float Size)
+	{
+		const float X = static_cast<float>(Place.X), Y = static_cast<float>(Place.Y);
+		Hud.DrawRect(FLinearColor::White, X - Size * 0.6f, Y - Size * 0.6f, Size * 1.2f, Size * 1.2f);
+		Hud.DrawRect(FLinearColor(0.02f, 0.12f, 0.7f), X - Size * 0.48f, Y - Size * 0.48f, Size * 0.96f, Size * 0.96f);
+		Hud.DrawRect(FLinearColor::White, X - Size * 0.3f, Y - Size * 0.1f, Size * 0.6f, Size * 0.2f);
 	}
 
 	/** Where he wants to go: a diamond with a dark outline. */
@@ -352,6 +377,12 @@ bool FHudMap::Draw(AHUD& Hud, UCanvas& Canvas)
 	{
 		SetOpen(*World, !bOpen, Here);
 	}
+	if (Restored.IsSet())
+	{
+		const FVector Goal = Island->MapPosition(Restored.GetValue());
+		Restored.Reset();
+		SetTarget(FVector2D(Goal.X, Goal.Y), Place);
+	}
 	UpdateRoute(Place);
 
 	if (bOpen)
@@ -379,6 +410,21 @@ void FHudMap::SetTarget(const FVector2D& Place, const FVector& From)
 	ArrivedTime = 0.f;
 	NextPlan = 1.f;
 	Route.Plan(Island->GetData(), From, Place);
+}
+
+bool FHudMap::GetWaypoint(FVector& OutPlace) const
+{
+	if (Restored.IsSet())
+	{
+		OutPlace = Restored.GetValue();
+		return true;
+	}
+	if (!Target.IsSet() || !Island.IsValid())
+	{
+		return false;
+	}
+	OutPlace = Island->WorldPosition(FVector(Target->X, Target->Y, Island->GetData().GroundHeight(Target->X, Target->Y)));
+	return true;
 }
 
 void FHudMap::ClearTarget()
@@ -481,6 +527,10 @@ void FHudMap::DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const F
 	const FVector2D North = OnMap(FVector2D(0.0, 100000.0));
 	DrawName(Hud, TEXT("N"), FLinearColor::White, static_cast<float>(North.X), static_cast<float>(North.Y) - 9.f * Unit, 1.1f * Unit, 0.5f);
 	DrawGarage(Hud, OnMap(Island->GetGarage() - Here), 13.f * Unit);
+	if (const AImpoundYard* Yard = FindYardWithCar(*Island))
+	{
+		DrawYard(Hud, OnMap(FVector2D(Island->MapPosition(Yard->GetActorLocation())) - Here), 13.f * Unit);
+	}
 	if (Target.IsSet())
 	{
 		DrawTarget(Shapes, OnMap(*Target - Here), 8.f * Unit);
@@ -623,6 +673,12 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	};
 	DrawGarage(Hud, Garage, 16.f * Unit);
 	Label(TEXT("Garage B\u00fcnzli"), Garage + FVector2D(0.0, 22.0 * Unit), 1.2f * Unit, GarageYellow, true);
+	if (const AImpoundYard* Yard = FindYardWithCar(*Island))
+	{
+		const FVector2D Spot = OnScreen(FVector2D(Island->MapPosition(Yard->GetActorLocation())));
+		DrawYard(Hud, Spot, 16.f * Unit);
+		Label(TEXT("Your car (police)"), Spot + FVector2D(0.0, 22.0 * Unit), 1.2f * Unit, FLinearColor::White, true);
+	}
 	for (const bool bCities : { true, false })
 	{
 		for (const FIslandPlace& Town : Island->GetPlaces())

@@ -39,6 +39,8 @@ public:
 	void SetHour(double NewHour);
 	/** Since midnight before the game began */
 	double GetHoursSinceStart() const { return Day * 24.0 + Hour; }
+	/** For a saved game. The weather comes from this too, see WeatherPlan. */
+	void SetHoursSinceStart(double Hours);
 	/** 0 = blue sky, 1 = grey. Takes the light from the sun and the stars. */
 	void SetClouds(float NewClouds) { Clouds = NewClouds; }
 	/** 0 by day, 1 at night */

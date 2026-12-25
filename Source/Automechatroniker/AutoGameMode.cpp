@@ -8,6 +8,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
+#include "ImpoundYard.h"
 #include "Map/IslandMap.h"
 
 #include "Engine/Engine.h"
@@ -99,6 +100,11 @@ void AAutoGameMode::BringCarHome()
 	const FVector Location = Start.GetLocation() + Yaw.RotateVector(TestCarOffset);
 
 	AHasanCar* Car = FindHasansCar();
+	const AImpoundYard* Yard = Car ? AImpoundYard::Find(GetWorld(), Car->GetActorLocation()) : nullptr;
+	if (Yard && Yard->Holds(Car))
+	{
+		return; // he has to get it back himself
+	}
 	if (Car && (Car->GetActorLocation() - Location).Size2D() < 3000.0 && Car->GetActorUpVector().Z > 0.7)
 	{
 		return; // near enough, and on its wheels
@@ -168,12 +174,21 @@ void AAutoGameMode::Tick(float DeltaSeconds)
 
 void AAutoGameMode::BringHome(AHasanCharacter* Hasan)
 {
+	const FVector Before = Hasan->GetActorLocation();
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
 		if (It->IsDrivenBy(Hasan))
 		{
 			It->DropDriver();
 		}
+	}
+	// The police take his car with them, if it is anywhere near
+	AHasanCar* Car = Hasan->WasArrested() ? FindHasansCar() : nullptr;
+	AImpoundYard* Yard = Car ? AImpoundYard::Find(GetWorld(), Before) : nullptr;
+	if (Yard && (Yard->Holds(Car) || (Car->GetActorLocation() - Before).Size2D() < 20000.0))
+	{
+		Yard->TakeIn(Car);
+		Hasan->Weapons->Say(TEXT("Your car stands in the yard of the police now"));
 	}
 	const FTransform Start = GetStartPlace();
 	const FRotator Yaw(0.f, Start.Rotator().Yaw, 0.f);

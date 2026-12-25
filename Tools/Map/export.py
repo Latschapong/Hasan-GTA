@@ -58,9 +58,10 @@ def build():
 
     cover = np.where((t["cover"] == TOWN) & b["gardens"], PARK, t["cover"])
     cover[in_pad(*grid())] = PARK  # the lawns around the start
-    cover[in_yard(*grid()) & ~road] = WORKS
-    # quite flat, but at its rim as it was, because the road ends there
-    inside = sum(in_yard(*grid(), -m).astype(float) for m in (0.5, 1.0, 1.5, 2.0)) / 4 * ~road
+    cover[in_yard(*grid(), 1.5)] = WORKS
+    # quite flat, and around it a slope down to the ground as it was
+    inside = sum(in_yard(*grid(), m).astype(float) for m in (0.0, 1.0, 2.0, 3.0)) / 4
+    inside *= ~road | (inside == 1)
     ground = ground + (YARD[2] - ground) * inside
     raw = [struct.pack("<iffffff", N, CELL, BORDER, SEA, *PAD), squeeze(centimetres(ground)), squeeze(level), cover.astype(np.uint8).tobytes()]
 

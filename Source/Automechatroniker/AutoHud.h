@@ -20,6 +20,9 @@ public:
 	/** A flashbang: 1 = he sees nothing for a while */
 	void Blind(float Strength) { Blinded = FMath::Max(Blinded, FMath::Clamp(Strength, 0.f, 1.f)); }
 
+	/** The big map and the waypoint */
+	FHudMap& GetMap() { return Map; }
+
 private:
 	void DrawCrosshair();
 
