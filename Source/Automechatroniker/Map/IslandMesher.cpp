@@ -6,6 +6,9 @@
 
 namespace
 {
+	/** Metres that markings lie above the line of the road. The asphalt is not quite as low as the line everywhere. */
+	constexpr double PaintLift = 0.065;
+
 	constexpr float FloorHeight = 3.1f;
 	constexpr float WindowWidth = 3.2f;
 
@@ -305,7 +308,7 @@ namespace
 				const auto At = [&](double S, double Side)
 				{
 					const double T = (S - A) / (B - A);
-					return FMath::Lerp(Point(Index) + Left(Index) * Side, Point(Index + 1) + Left(Index + 1) * Side, T) + FVector(0, 0, 0.055);
+					return FMath::Lerp(Point(Index) + Left(Index) * Side, Point(Index + 1) + Left(Index + 1) * Side, T) + FVector(0, 0, PaintLift);
 				};
 				Builder.Quad(At(Start, Right), At(Stop, Right), At(Stop, LeftSide), At(Start, LeftSide), Color);
 			}
@@ -485,6 +488,34 @@ namespace
 		}
 	}
 
+	/** Is there a slip road at this place? */
+	bool JoinsHere(const FIslandData& Data, const FVector& Place)
+	{
+		for (const FIslandRoad& Road : Data.Roads)
+		{
+			if (Road.Kind != EIslandRoad::Link)
+			{
+				continue;
+			}
+			const double Reach = Road.Width / 2 + 0.4;
+			for (int32 Index = 0; Index + 1 < Road.Points.Num(); ++Index)
+			{
+				const FVector A(Road.Points[Index]), B(Road.Points[Index + 1]);
+				if (FMath::Abs(A.X - Place.X) > 20.0 || FMath::Abs(A.Y - Place.Y) > 20.0 || FMath::Abs(A.Z - Place.Z) > 3.0)
+				{
+					continue;
+				}
+				const FVector Step(B.X - A.X, B.Y - A.Y, 0.0), Way(Place.X - A.X, Place.Y - A.Y, 0.0);
+				const double Share = FMath::Clamp(FVector::DotProduct(Way, Step) / FMath::Max(FVector::DotProduct(Step, Step), 0.01), 0.0, 1.0);
+				if ((Way - Step * Share).Size() < Reach)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	void AddRoad(const FIslandData& Data, const FIslandRoadPiece& Piece, FIslandMeshSet& Out)
 	{
 		const FIslandRoad& Road = Data.Roads[Piece.Road];
@@ -510,7 +541,14 @@ namespace
 		{
 			for (const double Side : { -Half + 0.5, -0.9, 0.9, Half - 0.5 })
 			{
-				Line.Paint(Asphalt, First, Last, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
+				for (int32 Index = First; Index < Last; ++Index)
+				{
+					// No edge line where a slip road joins
+					if (FMath::Abs(Side) < 1.0 || !JoinsHere(Data, (Line.Point(Index) + Line.Point(Index + 1)) * 0.5 + Line.Left(Index) * Side))
+					{
+						Line.Paint(Asphalt, Index, Index + 1, LineStart, LineEnd, Side - 0.1, Side + 0.1, White);
+					}
+				}
 			}
 		}
 		else if (!Road.bUrban && (Road.Kind <= EIslandRoad::Secondary || Road.Kind == EIslandRoad::Link))
@@ -521,11 +559,17 @@ namespace
 				Line.Paint(Asphalt, First, Last, bSlip ? FMath::Max(LineStart, 45.f) : LineStart, bSlip ? LineEnd - 1.f : LineEnd, Side - 0.06, Side + 0.06, White);
 			}
 		}
-		const int32 FirstBeat = FMath::Max(0, FMath::FloorToInt32((Road.Along[First] - LineStart) / 9.f));
-		for (int32 Beat = FirstBeat; LineStart + Beat * 9.f < FMath::Min(LineEnd, Road.Along[Last]); ++Beat)
+		// Yellow zebra crossings in town, just before the junction. The middle line begins behind them
+		const bool bZebras = Road.bUrban && Road.Kind >= EIslandRoad::Primary && Road.Kind <= EIslandRoad::Tertiary && Length > Road.TrimStart + Road.TrimEnd + 14.f;
+		const bool bZebraAtStart = bZebras && Road.TrimStart > 0.f;
+		const bool bZebraAtEnd = bZebras && Road.TrimEnd > 0.f && (Road.TrimStart <= 0.f || Length > Road.TrimStart + Road.TrimEnd + 32.f);
+		const float DashStart = LineStart + (bZebraAtStart ? 3.6f : 0.f);
+		const float DashEnd = LineEnd - (bZebraAtEnd ? 3.6f : 0.f);
+		const int32 FirstBeat = FMath::Max(0, FMath::FloorToInt32((Road.Along[First] - DashStart) / 9.f));
+		for (int32 Beat = FirstBeat; DashStart + Beat * 9.f < FMath::Min(DashEnd, Road.Along[Last]); ++Beat)
 		{
-			const float From = LineStart + Beat * 9.f;
-			const float To = FMath::Min(From + 3.f, LineEnd);
+			const float From = DashStart + Beat * 9.f;
+			const float To = FMath::Min(From + 3.f, DashEnd);
 			if (Road.Kind == EIslandRoad::Motorway)
 			{
 				for (const double Side : { -Half / 2 - 0.2, Half / 2 + 0.2 })
@@ -550,7 +594,7 @@ namespace
 					continue;
 				}
 				const double T = (Tips - Road.Along[Index]) / FMath::Max(Road.Along[Index + 1] - Road.Along[Index], 0.01f);
-				const FVector Place = FMath::Lerp(Line.Point(Index), Line.Point(Index + 1), T) + FVector(0, 0, 0.055);
+				const FVector Place = FMath::Lerp(Line.Point(Index), Line.Point(Index + 1), T) + FVector(0, 0, PaintLift);
 				const FVector Along = (Line.Point(Index + 1) - Line.Point(Index)).GetSafeNormal() * (bStart ? 1.0 : -1.0);
 				const FVector Side = FVector(-Along.Y, Along.X, 0.0).GetSafeNormal();
 				// Those who arrive keep right: seen from the junction that is the left side
@@ -603,8 +647,7 @@ namespace
 			}
 		}
 
-		// Yellow zebra crossings in town, just before the junction
-		if (Road.bUrban && Road.Kind >= EIslandRoad::Primary && Road.Kind <= EIslandRoad::Tertiary && Length > Road.TrimStart + Road.TrimEnd + 14.f)
+		if (bZebraAtStart || bZebraAtEnd)
 		{
 			const auto Zebra = [&](float Middle)
 			{
@@ -621,16 +664,16 @@ namespace
 					Along *= 1.4;
 					for (double Offset = -Half + 0.7; Offset < Half - 0.4; Offset += 1.0)
 					{
-						const FVector Bar = Place + Side * Offset + FVector(0, 0, 0.055);
+						const FVector Bar = Place + Side * Offset + FVector(0, 0, PaintLift);
 						Asphalt.Quad(Bar - Along - Side * 0.26, Bar + Along - Side * 0.26, Bar + Along + Side * 0.26, Bar - Along + Side * 0.26, Paint(ZebraColor));
 					}
 				}
 			};
-			if (Road.TrimStart > 0.f)
+			if (bZebraAtStart)
 			{
 				Zebra(Road.TrimStart + 1.6f);
 			}
-			if (Road.TrimEnd > 0.f && (Road.TrimStart <= 0.f || Length > Road.TrimStart + Road.TrimEnd + 32.f))
+			if (bZebraAtEnd)
 			{
 				Zebra(Length - Road.TrimEnd - 1.6f);
 			}

@@ -3,6 +3,7 @@
 All roads together become one shape, so a junction is one clean piece of asphalt with round corners. Pavements run around it.
 Bridges are shapes of their own. The ground is dug out below the roads and river banks are smoothed.
 """
+import multiprocessing
 import pickle
 import time
 from collections import defaultdict
@@ -22,7 +23,9 @@ WALK = 2.0         # width of a pavement
 TILE = 64 * CELL   # see IslandData.h
 SNAP = 0.01
 SLOPE = 1.4        # soft edge between road and grass
-BEND = 0.04        # a triangle may miss the real height of the road by this much
+SOFT = 3.0 * np.array([[0, 0]] + [[np.cos(a), np.sin(a)] for a in np.arange(6) * np.pi / 3])
+WORKERS = -1
+BEND = 0.025       # a triangle may miss the real height of the road by this much
 PAVED = ("primary", "secondary", "tertiary", "street", "ring", "trunk")
 
 
@@ -50,7 +53,7 @@ class Heights:
     def ask(self, q, count=56, reach=24.0, beside=False):
         """Per point and road nearby: (point index, distance beyond the road's edge, height).
         beside: only roads that pass right next to the point, not those that end before it."""
-        d, i = self.tree.query(q, k=min(count, len(self.at)), distance_upper_bound=reach, workers=-1)
+        d, i = self.tree.query(q, k=min(count, len(self.at)), distance_upper_bound=reach, workers=WORKERS)
         d, i = d.reshape(len(q), -1), i.reshape(len(q), -1)
         n, k = np.nonzero(np.isfinite(d))
         i = i[n, k]
@@ -78,7 +81,7 @@ class Heights:
         out = np.zeros(len(q))
         for s in range(0, len(q), 50000):
             part = q[s:s + 50000]
-            d, i = self.tree.query(part, k=min(count, len(self.at)), distance_upper_bound=reach, workers=-1)
+            d, i = self.tree.query(part, k=min(count, len(self.at)), distance_upper_bound=reach, workers=WORKERS)
             d, i = d.reshape(len(part), -1), i.reshape(len(part), -1)
             n, k = np.nonzero(np.isfinite(d))
             d, i = d[n, k], i[n, k]
@@ -86,7 +89,12 @@ class Heights:
             z = self.z[i] + np.clip(on, -8, 8) * self.climb[i]
             w = (1 - (d / reach) ** 2) ** 2 / (np.maximum(d - self.half[i], 0) + 2.5) ** 4
             if own is not None:
-                first = own(part)[n]
+                mine = w * own.has[self.who[i]]
+                weight = np.bincount(n, mine, len(part))
+                first = np.bincount(n, mine * z, len(part)) / np.maximum(weight, 1e-12)
+                if (weight < 1e-9).any():
+                    first[weight < 1e-9] = own(part[weight < 1e-9])
+                first = first[n]
                 w *= np.where(own.has[self.who[i]], 1, np.clip((1.5 - np.abs(z - first)) / .9, 0, 1))
             total = np.bincount(n, w, len(part))
             z = np.bincount(n, w * z, len(part)) / np.maximum(total, 1e-12)
@@ -109,7 +117,8 @@ class Level:
         self.own.has[self.start:self.start + self.own.who.max() + 1] = True
 
     def __call__(self, q):
-        z = self.every(q, self.own)
+        # the middle of a small circle: so a slope goes over into the next one softly, and the car does not hit the ground there
+        z = self.every(np.concatenate([q + r for r in SOFT]), self.own).reshape(len(SOFT), len(q)).mean(0)
         d, tracks = self.crossings(q)
         flat = np.clip((7 - d) / 5.4, 0, 1)  # the road lies flat across the rails
         return z + np.where(np.abs(tracks - z) < 1.5, (tracks - z) * flat * flat * (3 - 2 * flat), 0)
@@ -241,13 +250,17 @@ def shape(pieces, paved, joints, discs, height):
 
 
 def bent(a, b, height):
-    """Which straight edges miss the real height by more than BEND in the middle, and the middles."""
+    """Which straight edges miss the real height by more than BEND, and their middles."""
     middle = np.round((a + b) / 2, 2)
     todo = np.flatnonzero(np.hypot(*(a - b).T) > 1.6)
     out = np.zeros(len(a), bool)
     if len(todo):
-        h = height(np.vstack([a[todo], b[todo], middle[todo]])).reshape(3, -1)
-        out[todo] = np.abs(h[2] - (h[0] + h[1]) / 2) > BEND
+        a, b = a[todo], b[todo]
+        # also at a quarter of the way: in a double bend the middle is right by chance
+        q, back = np.unique(np.vstack([a, b, middle[todo], np.round(a * .75 + b * .25, 2), np.round(a * .25 + b * .75, 2)]), axis=0, return_inverse=True)
+        h = height(q)[back.ravel()].reshape(5, -1)
+        miss = [h[2] - (h[0] + h[1]) / 2, h[3] - h[0] * .75 - h[1] * .25, h[4] - h[0] * .25 - h[1] * .75]
+        out[todo] = np.abs(miss).max(0) > BEND
     return out, middle
 
 
@@ -278,6 +291,20 @@ def finer(c, height, rounds=4):
         if not len(c):
             break
     return np.vstack(done + [c])
+
+
+def spread(work, items):
+    """The same work for many items, on all processors."""
+    global job
+    job = work
+    with multiprocessing.get_context("fork").Pool() as pool:
+        return dict(zip(items, pool.map(run_job, items, chunksize=8)))
+
+
+def run_job(item):
+    global WORKERS
+    WORKERS = 1
+    return job(item)
 
 
 def in_tiles(part, x0, y0, x1, y1):
@@ -606,6 +633,13 @@ def build():
     for h in heights + [height]:
         h.join(every_road, sum(map(len, fields)))
     settle_tracks(g.edges, road_ends(g.edges)[0], height, crossings)
+    # the lines take over the height of the finished surface: the game paints the markings along them
+    top = {}
+    for h, runs_ in [(height, level_runs[False])] + [(h, some) for h, (some, _) in zip(heights, levels)]:
+        for e, _, _, s, stop in runs_:
+            top.setdefault(id(e), e["z"].copy())[s:stop + 1] = h(e["p"][s:stop + 1])
+    for e in normal:
+        e["z"] = top[id(e)]
     asphalt, walk, green = shape(pieces, paved, joints, discs, laps(field))
     flat = shapely.buffer(airport.asphalt(), 0)
     cut = shapely.union_all([pad, flat])
@@ -661,9 +695,8 @@ def build():
     np.save(f"{DATA}/roadcells.npy", road)
 
     # heights for all corners at once, then packed per tile
-    tiles = {}
-    size = [0] * (edges_ + 2)
-    for tile, layers in out.items():
+    def pack(tile):
+        layers = out[tile]
         origin = np.array([tile % ((N - 1) // 64) * TILE - BORDER, tile // ((N - 1) // 64) * TILE - BORDER])
         packed = []
         for k in range(edges_):
@@ -685,15 +718,15 @@ def build():
                 tris.append(tri + base)
                 base += len(xyz)
             packed.append((np.vstack(verts), np.vstack(tris)) if verts else (np.zeros((0, 3)), np.zeros((0, 3), int)))
-            size[k] += len(packed[-1][1])
         for k in (edges_, edges_ + 1):
             sides = np.array(layers[k]).reshape(-1, 4, 3)
             if k == edges_ and len(sides):  # on steep slopes the soft edge reaches down to the ground, so that there is no hole
                 far = sides[:, 2:]
                 far[..., 2] = np.minimum(far[..., 2], sample(new, far[..., 0].ravel(), far[..., 1].ravel()).reshape(-1, 2) - .1)
             packed.append(sides)
-            size[k] += len(packed[-1])
-        tiles[tile] = (origin, packed)
+        return origin, packed
+    tiles = spread(pack, list(out))
+    size = [sum(len(p[k][1]) if k < edges_ else len(p[k]) for _, p in tiles.values()) for k in range(edges_ + 2)]
     with open(f"{DATA}/surfaces.pkl", "wb") as f:
         pickle.dump(dict(tiles=tiles, urban=[town(e, t["cover"]) for e in g.edges], edges=g.edges), f)
     print("triangles: asphalt, pavement, green, deck, deck pavement, paint; edges: soft, railing", size, round(time.time() - clock), "s")
