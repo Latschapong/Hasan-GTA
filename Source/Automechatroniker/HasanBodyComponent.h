@@ -77,6 +77,25 @@ struct FClimbPose
 	FVector Places[2] = { FVector::ZeroVector, FVector::ZeroVector };
 };
 
+/** Fighting for his balance: see UHasanBalanceComponent. */
+struct FBalancePose
+{
+	/** 0..1: how much of it one sees */
+	float Amount = 0.f;
+	/** Degrees, forwards and to the right */
+	FVector2D Lean = FVector2D::ZeroVector;
+	/** 0..1: how wildly he waves his arms */
+	float Flail = 0.f;
+	float Seconds = 0.f;
+	/** Left, right: these places in the world are where his feet stand, and so high they are lifted (cm) */
+	FVector Feet[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	float Lift[2] = { 0.f, 0.f };
+	/** The hand that found something to hold on to: 0 left, 1 right, -1 none */
+	int32 HoldHand = -1;
+	float HoldPart = 0.f;
+	FVector HoldPlace = FVector::ZeroVector;
+};
+
 /** What the body has to know about the gun in his hands. In the gun's own space: its middle is where the right hand holds it. */
 struct FGunHold
 {
@@ -160,7 +179,7 @@ public:
 	/** On: rolls over the ground head over heels. Off: finishes the roll and gets up. */
 	void SetTumbling(bool bNewTumbling) { bTumbling = bNewTumbling; }
 	/** Still rolling or getting up. */
-	bool IsTumbling() const { return bTumbling || TumbleAlpha > 0.03f; }
+	bool IsTumbling() const { return bTumbling || bLimp || TumbleAlpha > 0.03f; }
 	/** 0 = upright, 1 = rolled up like a ball. */
 	float GetBall() const { return FMath::Max(TumbleAlpha, RollAmount); }
 	/** How far a gun sticks out of his back in cm: rolling over it lifts him a bit. */
@@ -182,10 +201,10 @@ public:
 	/** The gun jumps back (cm) and its muzzle up (degrees). Support: the left hand moves back with a pump (cm). */
 	void SetGunKick(float Back, float Up, float Support) { GunKickBack = Back; GunKickUp = Up; GunPump = Support; }
 	/**
-	 * A second gun hangs in his left hand. Balance: the place on it where he carries it, in its own space.
+	 * A second gun hangs in his left hand. Middle: the place on it where he carries it, in its own space.
 	 * Amount: 0 = the hand is empty, 1 = he carries it. Where the gun is then: GetLeftCarryPlace.
 	 */
-	void SetLeftCarry(const FVector& Balance, float Amount) { CarryBalance = Balance; LeftCarry = FMath::Clamp(Amount, 0.f, 1.f); }
+	void SetLeftCarry(const FVector& Middle, float Amount) { CarryBalance = Middle; LeftCarry = FMath::Clamp(Amount, 0.f, 1.f); }
 	/** All in the space of this component */
 	const FTransform& GetLeftCarryPlace() const { return LeftCarryPlace; }
 	/** The model as it was drawn, and as it is bent right now, point by point. In the space of this component */
@@ -197,11 +216,16 @@ public:
 	bool IsLeftHandBusy() const { return WantedClimb > 0.f || Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
-	/** On: his legs give way and he falls on his back. Off: he stands again, at once. */
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
-	void SetCollapsed(bool bNewCollapsed) { bCollapsed = bNewCollapsed; if (!bCollapsed) { CollapseAlpha = 0.f; } }
+	void SetBalance(const FBalancePose& NewBalance) { Balance = NewBalance; }
+	/** Nothing holds him up any more: from his last pose on he falls like a real body, with this speed. */
+	void Collapse(const FVector& Velocity);
+	/** Gets up from the way he lies there; it takes this many seconds. The character has to stand in the right place already. */
+	void Recover(float Seconds);
+	bool IsLimp() const { return bLimp; }
+	class FPersonRagdoll& GetRagdoll() { return *Ragdoll; }
 
 	/** Where the left hand holds things, in the world. */
 	FVector GetLeftPalm() const;
@@ -223,6 +247,14 @@ private:
 		TArray<FVector> Positions;
 		TArray<FVector> Normals;
 	};
+
+	/** Draws him with the bones like this. In the space of this component */
+	void FindLimpBones(FQuat* OutRotation, FVector* OutPosition) const;
+	void BendSkin(const FQuat* BoneRotation, const FVector* BonePosition);
+	/** Both feet stay where they stand, and the hips go down as far as they need to. */
+	void PlantFeet(FQuat* BoneRotation, FVector* BonePosition) const;
+	/** Two bones from the hip to the ankle; the knee bends further to where it already points. */
+	static void PlaceAnkle(FQuat* BoneRotation, FVector* BonePosition, int32 Thigh, const FVector& Ankle, const FVector& KneeWay);
 
 	/** The model as it was drawn, before bending. */
 	TArray<FSectionCopy> RestSections;
@@ -283,9 +315,18 @@ private:
 	float LeftCarry = 0.f;
 	FTransform LeftCarryPlace;
 	FTransform ChestMove;
-	bool bCollapsed = false;
 	bool bAttentive = false;
-	float CollapseAlpha = 0.f;
+
+	TUniquePtr<class FPersonRagdoll> Ragdoll;
+	bool bLimp = false;
+	FBalancePose Balance;
+	/** The bones in the last picture, and where he lay when he began to get up */
+	FQuat LastRotation[FHasanPose::NumBones];
+	FVector LastPosition[FHasanPose::NumBones];
+	FQuat LyingRotation[FHasanPose::NumBones];
+	FVector LyingPosition[FHasanPose::NumBones];
+	float RecoverTime = 0.f;
+	float RecoverLength = 0.f;
 
 	TWeakObjectPtr<USceneComponent> Gun;
 	FGunHold GunHold;

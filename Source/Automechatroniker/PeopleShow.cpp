@@ -5,6 +5,7 @@
 #include "CarElectrics.h"
 #include "Citizen.h"
 #include "Explosive.h"
+#include "HasanBalance.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -141,6 +142,7 @@ void APeopleShow::Scene(const TCHAR* Name, const FVector& Eye, const FVector& Lo
 		Hasan->Weapons->SetTrigger(false);
 		Hasan->Weapons->Select(0);
 		Hasan->Health->Heal();
+		Hasan->Balance->Stop();
 		Hasan->GetCharacterMovement()->StopMovementImmediately();
 		Hasan->SetActorLocationAndRotation(Home.GetLocation(), Home.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
 		APlayerController* Player = GetWorld()->GetFirstPlayerController();
@@ -342,6 +344,19 @@ void APeopleShow::Plan()
 	Then(0.6f, [this]() { AExplosive::Explode(GetWorld(), Home.TransformPosition(FVector(600.0, 0.0, -70.0)), 1.f, Hasan.Get()); });
 	Picture(0.3f, TEXT("blast"));
 	Picture(3.5f, TEXT("blast-after"));
+
+	// ---- Pushed from the side ----
+	const FVector InFront(430.0, 130.0, 30.0);
+	Scene(TEXT("stagger"), InFront, FVector(0.0, 90.0, -15.0));
+	Then(0.6f, [this]() { Hasan->Balance->Push(Hasan->GetActorRightVector() * 270.0); });
+	Picture(0.24f, TEXT("stagger-1"));
+	Picture(0.35f, TEXT("stagger-2"));
+	Then(1.5f, [this]() { Note(Hasan->Balance->IsBusy() ? TEXT("he is still NOT on his feet") : TEXT("on his feet")); });
+	Scene(TEXT("fall"), InFront, FVector(0.0, 120.0, -40.0));
+	Then(0.6f, [this]() { Hasan->Balance->Push(Hasan->GetActorRightVector() * 520.0); });
+	Picture(0.5f, TEXT("fall-1"));
+	Picture(0.9f, TEXT("fall-2"));
+	Then(3.2f, [this]() { Note(Hasan->Balance->IsBusy() ? TEXT("he is still NOT on his feet") : TEXT("on his feet")); });
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

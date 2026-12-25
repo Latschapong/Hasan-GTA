@@ -83,6 +83,9 @@ From three stars on they block the road in front of you and lay a strip of nails
 (`AHelicopter`): its searchlight follows you, and it sees what is in the light. Roofs and tunnels hide you. Its engine, below the rotor, does not like bullets.
 `auto.Stars 3` in the console sends them at once.
 
+**Balance** (`UHasanBalanceComponent`): blows, cars, explosions and deep jumps push Hasan. His feet run after his weight, he waves his arms and holds on to walls and cars;
+pull the stick against the fall to help him. If that is not enough he falls as a ragdoll and gets up from the way he lies. No finished animation in any of it.
+
 **Bullets** throw sparks off metal, splinters off wood, shards off glass, dust off stone and clods out of the soil, each with its own sound; some whistle away.
 What a map is made of it tells with `UHasanWeaponsComponent::SetSurfaceFinder`.
 

@@ -5,6 +5,8 @@
 #include "AutoModel.h"
 #include "HasanCar.h"
 #include "PersonActing.h"
+#include "PersonModels.h"
+#include "PersonRagdoll.h"
 #include "PoseMath.h"
 
 #include "GameFramework/Character.h"
@@ -25,6 +27,23 @@ namespace
 	const FVector SoleHeel(-9.0, 0.0, -AnkleHeight);
 	const FVector SoleBall(11.0, 0.0, -AnkleHeight);
 	const FVector SoleTip(17.0, 0.0, -AnkleHeight);
+
+	/** For the ragdoll, which knows everybody on the street as one of these */
+	const FPersonModel& HasanAsPerson()
+	{
+		static FVector3f Joints[PersonModels::RightWrist + 1];
+		static const FPersonModel Person = []()
+		{
+			for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+			{
+				Joints[Bone] = AutoData_Hasan::Joints[Bone];
+			}
+			Joints[PersonModels::LeftWrist] = FVector3f(1.5f, -32.6f, 87.5f);
+			Joints[PersonModels::RightWrist] = FVector3f(1.5f, 32.6f, 87.5f);
+			return FPersonModel{ TEXT("Hasan"), &AutoData_Hasan::Model, Joints, nullptr, 0, false, false, 1.f };
+		}();
+		return Person;
+	}
 }
 
 FHasanPose::FHasanPose()
@@ -506,6 +525,7 @@ UHasanBodyComponent::UHasanBodyComponent(const FObjectInitializer& ObjectInitial
 	PrimaryComponentTick.bCanEverTick = true;
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Acting = MakeUnique<FPersonActing>();
+	Ragdoll = MakeUnique<FPersonRagdoll>();
 }
 
 UHasanBodyComponent::~UHasanBodyComponent() = default;
@@ -538,7 +558,7 @@ FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
 	FHasanPose Pose = FHasanPose::Idle(IdleTime);
 
 	// After standing around for a while he gets bored: phone, belly, stretching, and again
-	const bool bStanding = MoveAlpha < 0.05f && AirAlpha < 0.05f && BreathAlpha < 0.05f && Seated <= 0.f && Reach <= 0.f && !bCollapsed && !bAttentive;
+	const bool bStanding = MoveAlpha < 0.05f && AirAlpha < 0.05f && BreathAlpha < 0.05f && Seated <= 0.f && Reach <= 0.f && Balance.Amount <= 0.f && RecoverTime >= RecoverLength && !bAttentive;
 	StandingTime = bStanding ? StandingTime + DeltaTime : 0.f;
 	const float ActionLength = 3.6f;
 	const float Pause = 4.5f;
@@ -585,6 +605,19 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		PaintPause = 0.2f;
 		PaintBlood();
 	}
+
+	// ---- Fallen: the ragdoll says where everything is ----
+	if (bLimp)
+	{
+		Ragdoll->Update(GetWorld(), DeltaTime, GetOwner());
+		FQuat BoneRotation[FHasanPose::NumBones];
+		FVector BonePosition[FHasanPose::NumBones];
+		FindLimpBones(BoneRotation, BonePosition);
+		Fist[0] = Fist[1] = 0.f;
+		BendSkin(BoneRotation, BonePosition);
+		return;
+	}
+	RecoverTime += DeltaTime;
 
 	Steer = FMath::FInterpTo(Steer, TargetSteer, DeltaTime, 8.f);
 	{
@@ -813,6 +846,34 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::Head] = Tip(-13.f * Load) * Lean(-7.f * Load) * Pose[EHasanBone::Head];
 		Pose[EHasanBone::UpperArmL] = Spread(12.f * Load, -1.f) * Pose[EHasanBone::UpperArmL];
 	}
+	if (Balance.Amount > 0.f)
+	{
+		// The hips go where he falls, the chest swings back, and the arms turn like the sails of a mill
+		const float Ahead = static_cast<float>(Balance.Lean.X);
+		const float Aside = static_cast<float>(Balance.Lean.Y);
+		const float Wild = Balance.Flail;
+		FHasanPose Reeling;
+		Reeling[EHasanBone::Pelvis] = Tip(0.62f * Aside) * Lean(0.62f * Ahead + 5.f);
+		Reeling[EHasanBone::Chest] = Turn(9.f * Wild * FMath::Sin(Balance.Seconds * 8.f)) * Tip(0.3f * Aside) * Lean(0.3f * Ahead + 7.f);
+		Reeling[EHasanBone::Head] = Tip(-0.7f * Aside) * Lean(-0.6f * Ahead + 6.f);
+		for (const float Side : { -1.f, 1.f })
+		{
+			const bool bLeft = Side < 0.f;
+			// The arm on the high side goes up, the other one reaches for the ground
+			const float High = FMath::Clamp(-Side * Aside / 22.f, -1.f, 1.f);
+			const float Circle = Balance.Seconds * 10.5f + (bLeft ? 0.f : 2.3f);
+			Reeling[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(16.f + Wild * (52.f + 26.f * High + 24.f * FMath::Sin(Circle)), Side) * Swing(-Ahead * 0.9f + Wild * 38.f * FMath::Cos(Circle));
+			Reeling[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(26.f + Wild * (16.f + 18.f * FMath::Sin(Circle + 1.1f)));
+		}
+		Pose.Blend(Reeling, Balance.Amount);
+	}
+	if (RecoverTime < RecoverLength)
+	{
+		// On all fours, then on one knee, then up
+		const float Part = RecoverTime / RecoverLength;
+		Pose.Blend(FHasanPose::Climb(4, RecoverTime), 1.f - SmoothRamp((Part - 0.62f) / 0.38f));
+		Pose.Blend(FHasanPose::Climb(3, RecoverTime), 1.f - SmoothRamp((Part - 0.4f) / 0.3f));
+	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
 	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
 	if (AirAlpha > 0.f)
@@ -894,30 +955,6 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		}
 	}
 
-	// ---- Knocked out: the knees give way, then he lies on his back ----
-	if (bCollapsed)
-	{
-		CollapseAlpha = FMath::Min(1.f, CollapseAlpha + DeltaTime / 0.95f);
-		const float Knees = SmoothRamp(CollapseAlpha / 0.4f) * (1.f - SmoothRamp((CollapseAlpha - 0.45f) / 0.5f));
-		const float Down = SmoothRamp((CollapseAlpha - 0.25f) / 0.75f);
-		FHasanPose Lying;
-		Lying[EHasanBone::Head] = Turn(24.f) * Lean(-4.f);
-		Lying[EHasanBone::UpperArmL] = Spread(58.f, -1.f);
-		Lying[EHasanBone::ForearmL] = Swing(34.f);
-		Lying[EHasanBone::UpperArmR] = Spread(34.f, 1.f);
-		Lying[EHasanBone::ForearmR] = Swing(12.f);
-		Lying[EHasanBone::ThighL] = Spread(9.f, -1.f);
-		Lying[EHasanBone::ThighR] = Spread(13.f, 1.f) * Swing(26.f);
-		Lying[EHasanBone::ShinR] = Swing(-48.f);
-		Pose.Blend(Lying, Down);
-		Pose.Blend(FHasanPose::Crouch(), Knees);
-		const FQuat Fall = Lean(-88.f * Down);
-		Pose[EHasanBone::Pelvis] = Fall * Pose[EHasanBone::Pelvis];
-		Pose.HipDropWeight = 0.f;
-		ApplyPose(Pose, 1.f - Down, FVector(-26.0, 0.0, 15.0 - AutoData_Hasan::Joints[0].Z) * Down, Down);
-		return;
-	}
-
 	// ---- Rolling over the road after a jump from a moving car ----
 	if (bTumbling)
 	{
@@ -996,7 +1033,6 @@ void UHasanBodyComponent::StepOverSill(FQuat* BoneRotation, FVector* BonePositio
 	for (const EHasanBone Leg : { EHasanBone::ThighL, EHasanBone::ThighR })
 	{
 		const int32 Thigh = static_cast<int32>(Leg);
-		const int32 Shin = Thigh + 1;
 		const int32 Foot = Thigh + 2;
 
 		// ---- How far is the shoe below what it should stand on? ----
@@ -1013,24 +1049,67 @@ void UHasanBodyComponent::StepOverSill(FQuat* BoneRotation, FVector* BonePositio
 			continue;
 		}
 
-		// ---- Same place, but higher: the knee bends further in the direction it already points ----
-		const FVector Hip = BonePosition[Thigh];
-		const FVector ToAnkle = BonePosition[Foot] + FVector(0.0, 0.0, Lift) - Hip;
-		const FVector ThighNow = BonePosition[Shin] - Hip;
-		const FVector ShinNow = BonePosition[Foot] - BonePosition[Shin];
-		const double ThighLong = ThighNow.Size();
-		const double ShinLong = ShinNow.Size();
-		const FVector Way = ToAnkle.GetSafeNormal();
-		const double Distance = FMath::Clamp(ToAnkle.Size(), 16.0, ThighLong + ShinLong - 0.2);
-		const FVector Forward = ThighNow + FVector(12.0, 0.0, 0.0);
-		const FVector KneeSide = (Forward - Way * FVector::DotProduct(Forward, Way)).GetSafeNormal();
-		const double Along = (ThighLong * ThighLong + Distance * Distance - ShinLong * ShinLong) / (2.0 * Distance);
-		const FVector ToKnee = Way * Along + KneeSide * FMath::Sqrt(FMath::Max(0.0, ThighLong * ThighLong - Along * Along));
+		// Same place, but higher
+		PlaceAnkle(BoneRotation, BonePosition, Thigh, BonePosition[Foot] + FVector(0.0, 0.0, Lift), FVector(12.0, 0.0, 0.0));
+	}
+}
 
-		BoneRotation[Thigh] = FQuat::FindBetweenNormals(ThighNow.GetSafeNormal(), ToKnee.GetSafeNormal()) * BoneRotation[Thigh];
-		BoneRotation[Shin] = FQuat::FindBetweenNormals(ShinNow.GetSafeNormal(), (Way * Distance - ToKnee).GetSafeNormal()) * BoneRotation[Shin];
-		BonePosition[Shin] = Hip + ToKnee;
-		BonePosition[Foot] = Hip + Way * Distance;
+void UHasanBodyComponent::PlaceAnkle(FQuat* BoneRotation, FVector* BonePosition, int32 Thigh, const FVector& Ankle, const FVector& KneeWay)
+{
+	const int32 Shin = Thigh + 1;
+	const int32 Foot = Thigh + 2;
+	const FVector Hip = BonePosition[Thigh];
+	const FVector ToAnkle = Ankle - Hip;
+	const FVector ThighNow = BonePosition[Shin] - Hip;
+	const FVector ShinNow = BonePosition[Foot] - BonePosition[Shin];
+	const double ThighLong = ThighNow.Size();
+	const double ShinLong = ShinNow.Size();
+	const FVector Way = ToAnkle.GetSafeNormal();
+	const double Distance = FMath::Clamp(ToAnkle.Size(), 16.0, ThighLong + ShinLong - 0.2);
+	const FVector Forward = ThighNow + KneeWay;
+	const FVector KneeSide = (Forward - Way * FVector::DotProduct(Forward, Way)).GetSafeNormal();
+	const double Along = (ThighLong * ThighLong + Distance * Distance - ShinLong * ShinLong) / (2.0 * Distance);
+	const FVector ToKnee = Way * Along + KneeSide * FMath::Sqrt(FMath::Max(0.0, ThighLong * ThighLong - Along * Along));
+
+	BoneRotation[Thigh] = FQuat::FindBetweenNormals(ThighNow.GetSafeNormal(), ToKnee.GetSafeNormal()) * BoneRotation[Thigh];
+	BoneRotation[Shin] = FQuat::FindBetweenNormals(ShinNow.GetSafeNormal(), (Way * Distance - ToKnee).GetSafeNormal()) * BoneRotation[Shin];
+	BonePosition[Shin] = Hip + ToKnee;
+	BonePosition[Foot] = Hip + Way * Distance;
+}
+
+void UHasanBodyComponent::PlantFeet(FQuat* BoneRotation, FVector* BonePosition) const
+{
+	constexpr double LegLong = 77.6;
+	constexpr double DeepestHips = 27.0;
+	const int32 Thighs[] = { static_cast<int32>(EHasanBone::ThighL), static_cast<int32>(EHasanBone::ThighR) };
+	const double Amount = Balance.Amount;
+	FVector Ankles[2];
+	double Lower = 0.0;
+	for (int32 Leg = 0; Leg < 2; ++Leg)
+	{
+		const FVector Place = GetComponentTransform().InverseTransformPosition(Balance.Feet[Leg]) + FVector(0.0, 0.0, AnkleHeight + Balance.Lift[Leg]);
+		Ankles[Leg] = FMath::Lerp(BonePosition[Thighs[Leg] + 2], Place, Amount);
+		const FVector& Hip = BonePosition[Thighs[Leg]];
+		const double Beside = FMath::Min((Ankles[Leg] - Hip).Size2D(), LegLong * 0.95);
+		const double Highest = Ankles[Leg].Z + FMath::Sqrt(LegLong * LegLong - Beside * Beside);
+		// A foot in the air has nothing to say yet
+		const double Say = 1.0 - FMath::Clamp(Balance.Lift[Leg] / 7.0, 0.0, 1.0);
+		Lower = FMath::Max(Lower, (Hip.Z - Highest) * Say);
+	}
+	Lower = FMath::Min(Lower, DeepestHips);
+	for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+	{
+		BonePosition[Bone].Z -= Lower;
+	}
+	for (int32 Leg = 0; Leg < 2; ++Leg)
+	{
+		const int32 Foot = Thighs[Leg] + 2;
+		const double Side = Leg == 0 ? -1.0 : 1.0;
+		PlaceAnkle(BoneRotation, BonePosition, Thighs[Leg], Ankles[Leg], FVector(26.0, Side * 5.0, 0.0));
+		// Flat on the ground; in the air, or too far behind, the toes hang down
+		const double Hangs = FMath::Clamp(BonePosition[Foot].Z - Ankles[Leg].Z + 0.5 * Balance.Lift[Leg], 0.0, 14.0);
+		const FQuat Flat = Turn(static_cast<float>(Side) * 9.f) * Swing(-3.2f * static_cast<float>(Hangs));
+		BoneRotation[Foot] = FQuat::Slerp(BoneRotation[Foot], Flat, Balance.Amount);
 	}
 }
 
@@ -1446,6 +1525,19 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	{
 		ReachForTarget(BoneRotation, BonePosition);
 	}
+	if (Balance.Amount > 0.f)
+	{
+		PlantFeet(BoneRotation, BonePosition);
+	}
+	if (RecoverTime < RecoverLength)
+	{
+		const float Part = SmoothRamp(RecoverTime / (0.55f * RecoverLength));
+		for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+		{
+			BoneRotation[Bone] = FQuat::Slerp(LyingRotation[Bone], BoneRotation[Bone], Part);
+			BonePosition[Bone] = FMath::Lerp(LyingPosition[Bone], BonePosition[Bone], static_cast<double>(Part));
+		}
+	}
 	Fist[0] = Fist[1] = Acting->GetFists();
 	WristTurn[0] = WristTurn[1] = FQuat::Identity;
 	for (int32 Foot = 0; Foot < 2; ++Foot)
@@ -1482,6 +1574,31 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			Fist[Hand] = 0.35f * ClimbPose.Hands[Hand];
 		}
 	}
+	if (Balance.HoldPart > 0.01f && Balance.HoldHand >= 0)
+	{
+		// The flat hand against the wall, or on the roof of a car
+		const bool bRight = Balance.HoldHand == 1;
+		const FVector Palm = GetComponentTransform().InverseTransformPosition(Balance.HoldPlace);
+		const FVector Way = FVector(Palm.X, Palm.Y, 0.0).GetSafeNormal();
+		const FQuat Turned = FRotationMatrix::MakeFromXZ(FVector(0.0, 0.0, 1.0) + Way * 0.45, FVector::CrossProduct(Way, FVector(0.0, 0.0, 1.0)) * (bRight ? 1.0 : -1.0)).ToQuat();
+		PlaceHand(BoneRotation, BonePosition, bRight, Palm - Way * 4.0 - Turned.RotateVector(FVector(PalmAlong, 0.0, 0.0)), Turned, Balance.HoldPart);
+		Fist[bRight ? 1 : 0] = 0.12f * Balance.HoldPart;
+	}
+	BendSkin(BoneRotation, BonePosition);
+}
+
+void UHasanBodyComponent::BendSkin(const FQuat* BoneRotation, const FVector* BonePosition)
+{
+	const FAutoModel& Model = AutoData_Hasan::Model;
+	if (RestSections.Num() != Model.NumSections)
+	{
+		return; // not built yet
+	}
+	for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+	{
+		LastRotation[Bone] = BoneRotation[Bone];
+		LastPosition[Bone] = BonePosition[Bone];
+	}
 	const int32 ChestBone = static_cast<int32>(EHasanBone::Chest);
 	ChestMove = FTransform(BoneRotation[ChestBone], BonePosition[ChestBone] - BoneRotation[ChestBone].RotateVector(FVector(AutoData_Hasan::Joints[ChestBone])));
 
@@ -1509,7 +1626,7 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			Twist.Start = FQuat::FindBetweenNormals(BoneRotation[Before].RotateVector(Twist.Axis), BoneRotation[Bone].RotateVector(Twist.Axis)) * BoneRotation[Before];
 		}
 	}
-	auto TurnAt = [&BoneRotation, &Twisted](int32 Bone, const FVector& Place)
+	auto TurnAt = [BoneRotation, &Twisted](int32 Bone, const FVector& Place)
 	{
 		const FTwistedBone& Twist = Twisted[Bone];
 		if (Twist.Length <= 0.0)
@@ -1572,6 +1689,60 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 
 		UpdateMeshSection(SectionIndex, BentPositions, BentNormals, NoUVs, SectionIndex == 0 ? BloodColors : TArray<FColor>(), NoTangents);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Falling and getting up
+// ---------------------------------------------------------------------------------------------
+
+void UHasanBodyComponent::FindLimpBones(FQuat* OutRotation, FVector* OutPosition) const
+{
+	Ragdoll->GetBones(OutRotation, OutPosition);
+	const FTransform& Place = GetComponentTransform();
+	for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+	{
+		OutRotation[Bone] = Place.GetRotation().Inverse() * OutRotation[Bone];
+		OutPosition[Bone] = Place.InverseTransformPosition(OutPosition[Bone]);
+	}
+}
+
+void UHasanBodyComponent::Collapse(const FVector& Velocity)
+{
+	if (bLimp)
+	{
+		Ragdoll->PushAll(Velocity);
+		return;
+	}
+	bLimp = true;
+	bTumbling = false;
+	TumbleAlpha = TumbleAngle = 0.f;
+	RollAmount = 0.f;
+	RecoverLength = 0.f;
+	Balance = FBalancePose();
+	const FTransform& Place = GetComponentTransform();
+	FQuat WorldRotation[FHasanPose::NumBones];
+	FVector WorldPosition[FHasanPose::NumBones];
+	for (int32 Bone = 0; Bone < FHasanPose::NumBones; ++Bone)
+	{
+		WorldRotation[Bone] = Place.GetRotation() * LastRotation[Bone];
+		WorldPosition[Bone] = Place.TransformPosition(LastPosition[Bone]);
+	}
+	Ragdoll->Start(HasanAsPerson(), 1.f, WorldRotation, WorldPosition, Velocity);
+}
+
+void UHasanBodyComponent::Recover(float Seconds)
+{
+	if (!bLimp)
+	{
+		return;
+	}
+	bLimp = false;
+	FindLimpBones(LyingRotation, LyingPosition);
+	RecoverTime = 0.f;
+	RecoverLength = Seconds;
+	MoveAlpha = RunAlpha = AirAlpha = LandAlpha = 0.f;
+	LeanAngle = LeanSpeed = TipAngle = TipSpeed = 0.f;
+	bWasInAir = false;
 }
 
 // ---------------------------------------------------------------------------------------------

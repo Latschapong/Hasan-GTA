@@ -77,6 +77,12 @@ void FPersonRagdoll::Start(const FPersonModel& Model, float Size, const FQuat* B
 	Impact = 0.f;
 }
 
+double FPersonRagdoll::GetRadius(int32 Point) const
+{
+	// A belly is in the way of the floor
+	return PointRadius[Point] * Scale * (1.0 + (Point <= HeadTop ? 0.6 : 0.3) * Who->Weight);
+}
+
 void FPersonRagdoll::Push(const FVector& Place, const FVector& Speed, double Radius)
 {
 	for (int32 Point = 0; Point < NumPoints; ++Point)
@@ -162,7 +168,7 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	for (int32 Point = 0; Point < NumPoints; ++Point)
 	{
-		const double Radius = PointRadius[Point] * Scale;
+		const double Radius = GetRadius(Point);
 		const FVector Way = (Points[Point] - Before[Point]) * (DeltaTime / RagdollStep);
 		FHitResult Hit;
 		bFloor[Point] = World->LineTraceSingleByObjectType(Hit, Points[Point] + FVector(0.0, 0.0, 45.0), Points[Point] - FVector(0.0, 0.0, 60.0 + FMath::Max(0.0, -Way.Z)), Objects, TraceParams);
@@ -232,7 +238,7 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 			if (Point > HipR && Out.Z < HeldHeight)
 			{
 				Out.Z = 0.0;
-				const double Deep = 19.0 + 0.7 * PointRadius[Point] * Scale - Out.Size();
+				const double Deep = 19.0 + 0.7 * GetRadius(Point) - Out.Size();
 				if (Deep > 0.0)
 				{
 					Points[Point] += Out.GetSafeNormal() * Deep;
@@ -272,7 +278,7 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 
 void FPersonRagdoll::KeepOut(int32 Point, const FVector& Place, const FVector& Normal)
 {
-	const double Deep = PointRadius[Point] * Scale - FVector::DotProduct(Points[Point] - Place, Normal);
+	const double Deep = GetRadius(Point) - FVector::DotProduct(Points[Point] - Place, Normal);
 	if (Deep <= 0.0)
 	{
 		return;
@@ -282,7 +288,7 @@ void FPersonRagdoll::KeepOut(int32 Point, const FVector& Place, const FVector& N
 	if (Into / RagdollStep > Impact)
 	{
 		Impact = static_cast<float>(Into / RagdollStep);
-		ImpactPlace = Points[Point] - Normal * (PointRadius[Point] * Scale);
+		ImpactPlace = Points[Point] - Normal * GetRadius(Point);
 		ImpactNormal = Normal;
 	}
 	Points[Point] += Normal * Deep;
