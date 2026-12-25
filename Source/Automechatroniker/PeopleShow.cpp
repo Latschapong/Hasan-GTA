@@ -456,6 +456,61 @@ void APeopleShow::Plan()
 	Picture(1.3f, TEXT("petrol-car"));
 	Picture(3.f, TEXT("petrol-after"));
 
+	// ---- Somebody else's car, with somebody in it ----
+	Scene(TEXT("carjack"), FVector(-70.0, -420.0, 80.0), FVector(160.0, -60.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		PutCar(200.0, 40.0, 0.f);
+		if (Car.IsValid())
+		{
+			Car->SetTrafficDriver(true);
+			Car->OnTrafficDriverOut = [this](AHasanCar& Taken, AHasanCharacter&)
+			{
+				Taken.SeatDriver(Somebody(-600.0, 0.0, 0.f, Worker, 1));
+			};
+			Car->Electrics->SetHeadlights(EHeadlights::Dipped);
+			Car->Electrics->SetIndicator(-1);
+			Hasan->SetActorLocation(Home.TransformPosition(FVector(120.0, -160.0, 0.0)));
+		}
+	});
+	Then(0.6f, [this]()
+	{
+		if (Car.IsValid())
+		{
+			Car->EnterCar(Hasan.Get());
+		}
+	});
+	Then(0.1f, [this]() { ShowFromHere(); });
+	Picture(1.35f, TEXT("carjack-grab"));
+	Picture(0.35f, TEXT("carjack-out"));
+	Then(0.3f, [this]() { ShowFromHere(); });
+	Picture(0.5f, TEXT("carjack-road"));
+	Then(3.f, [this]()
+	{
+		Note(Car.IsValid() && Car->IsDriven() ? TEXT("he drives") : TEXT("he does NOT drive"));
+		if (Car.IsValid() && Car->HasDriver())
+		{
+			Car->ExitCar();
+		}
+	});
+	Then(2.5f, [this]() { Note(TEXT("after")); });
+
+	// ---- And somebody who wants to talk about the scratch in his door ----
+	Scene(TEXT("angry"), FVector(120.0, -330.0, 60.0), FVector(90.0, 0.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (ACitizen* Angry = Somebody(420.0, 0.0, 180.f, Manager, 3))
+		{
+			Angry->GetAngryAt(Hasan.Get());
+		}
+	});
+	Picture(2.2f, TEXT("angry"));
+	Picture(3.6f, TEXT("angry-fight"));
+
 	Then(1.f, [this]()
 	{
 		if (Car.IsValid())

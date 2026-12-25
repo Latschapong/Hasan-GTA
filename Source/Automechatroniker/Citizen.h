@@ -101,6 +101,14 @@ public:
 	void CarryTo(const FVector& Location, float Yaw, const FVector& Velocity);
 	/** He lets go, or pushes them away. */
 	void Release(const FVector& Velocity);
+	/** Sits in a car now, at this place measured from its middle, and stays there until somebody pulls. */
+	void SitIn(AActor* Car, const FVector& Place);
+	/** Somebody drags them out of the seat. All measured from the middle of the car. */
+	void DragOut(const FVector& Place, float Yaw, bool bOnFeet);
+	/** Lets go of them: they land on the road. */
+	void ThrowOut(const FVector& Velocity, AActor* By);
+	/** Somebody ruined their day: walks up to him, scolds, and then it depends on the temper. Text: what they say first */
+	void GetAngryAt(AActor* By, const TCHAR* Text = nullptr);
 	/** 0..1: at 1 they have wriggled free */
 	float GetStruggle() const { return Struggle; }
 
@@ -144,6 +152,7 @@ private:
 	void Walk(float DeltaSeconds);
 
 	void FleeFrom(const FVector& Place, float Seconds);
+	void Confront(float DeltaSeconds);
 	/** Someone has hurt them, and they are still standing. */
 	void React(AActor* By, bool bWithGun);
 	void Collapse(const FVector& Velocity);
@@ -206,6 +215,10 @@ private:
 	/** Has already seen the one on his back */
 	bool bSawStrap = false;
 	float Patience = 3.f;
+	/** Comes after him to tell him off */
+	bool bComesCloser = false;
+	/** In a car seat, or on the way out of it */
+	bool bInSeat = false;
 
 	// ---- Fighting ----
 	float AttackPause = 1.f;

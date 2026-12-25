@@ -22,6 +22,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 class AHasanCharacter;
+class ACitizen;
 struct FInputActionValue;
 struct FHitResult;
 
@@ -65,6 +66,10 @@ enum class EDoorAction : uint8
 	StandUp,
 	CloseFromOutside,
 	JumpOut,
+	/** Somebody sits there: out with him */
+	PullOut,
+	/** The same from the passenger seat */
+	PushOut,
 	/** Not his car: two wires under the wheel */
 	Hotwire
 };
@@ -116,8 +121,8 @@ public:
 	/** Hasan's own car: his weapons are in its trunk. */
 	/** Turns the camera around the car (degrees from its nose), as if the player did it */
 	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
-	/** Somebody sits at the wheel and is ready to go */
-	bool IsDriven() const { return CanDrive(); }
+	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
+	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
@@ -143,6 +148,19 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Car")
 	bool HasDriver() const { return Driver != nullptr; }
 	bool IsDrivenBy(const AHasanCharacter* Somebody) const { return Driver == Somebody; }
+
+	// ---- Traffic: somebody else at the wheel, see ATraffic ----
+	/** The car drives as DriveTraffic says, until the driver is taken out again or Hasan gets in. */
+	void SetTrafficDriver(bool bThere);
+	bool HasTrafficDriver() const { return bTrafficDriver; }
+	/** Pedals 0..1, SteerDegrees: of the front wheels, positive = right. bHold: stands with the handbrake on. */
+	void DriveTraffic(float Gas, float Braking, float SteerDegrees, bool bHold);
+	/** Hasan wants this car while somebody sits in it. HasTrafficDriver is already false then. */
+	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
+	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
+	void SeatDriver(ACitizen* Somebody);
+	/** The hardest crash since the last question: speed lost in cm/s. */
+	float TakeKnock();
 
 protected:
 	virtual void BeginPlay() override;
@@ -454,6 +472,9 @@ private:
 	/** Position and Yaw as if it was the driver's door; mirrored when he uses the other one. */
 	void PlaceDriver(const FVector2D& Position, float Height, float Yaw);
 	/** Which door he uses: 0 = left, 1 = right. */
+	/** Where the one in the seat is on the way out (0..1), and the end of it */
+	void DragVictim(float Out, bool bOnFeet);
+	void ThrowVictim();
 	int32 GetDoor() const { return DoorSide < 0.f ? 0 : 1; }
 	/** His hand goes to a place on the door he uses (measured from the hinges of the left door). */
 	void HoldDoor(const FVector& Place, float Reach);
@@ -493,6 +514,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Driver;
+
+	bool bTrafficDriver = false;
+	/** Sits in his way */
+	TWeakObjectPtr<ACitizen> Seated;
+	float KnockToTell = 0.f;
 
 	bool bHasansCar = false;
 	/** He has started it once: the wires stay together */

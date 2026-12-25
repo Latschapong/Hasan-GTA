@@ -5,6 +5,8 @@
 #include "AutoModel.h"
 #include "CarDamage.h"
 #include "CarElectrics.h"
+#include "Citizen.h"
+#include "CitizenBodyComponent.h"
 #include "CrashEffects.h"
 #include "Explosive.h"
 #include "GunSounds.h"
@@ -244,7 +246,7 @@ ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section,
 		BurstTyre(Wheel);
 		return ECarSurface::Soft; // the engine does not mind
 	}
-	if (!Driver)
+	if (!Driver && !bTrafficDriver)
 	{
 		Electrics->StartAlarm();
 	}
@@ -521,7 +523,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 		}
 		ThrownOut = FVector::ZeroVector;
 	}
-	Electrics->SetBraking(CanDrive() && (BrakeInput > 0.05f || bHandbrake));
+	Electrics->SetBraking(IsDriven() && (BrakeInput > 0.05f || bHandbrake));
 	if (Driver)
 	{
 		Driver->Radio->SetPower(CanDrive() && !IsWrecked());
@@ -647,7 +649,7 @@ void AHasanCar::SquashTyre(int32 WheelIndex)
 void AHasanCar::UpdatePhysics(float DeltaSeconds)
 {
 	UWorld* World = GetWorld();
-	const bool bEngineOn = (CanDrive() || bRollingOn) && !IsWrecked();
+	const bool bEngineOn = (IsDriven() || bRollingOn) && !IsWrecked();
 	if (!World || DeltaSeconds <= 0.f || !Chassis->IsSimulatingPhysics())
 	{
 		TyreSound->SetSlip(0.f, 0.f, 0.f, 0.f);
@@ -666,7 +668,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float MaxReverse = FMath::Max(MaxReverseKmh / 0.036f, 1.f);
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
-	const bool bParked = !CanDrive() && !bRollingOn;
+	const bool bParked = !IsDriven() && !bRollingOn;
 	const float ThrottleNow = bParked ? 0.f : ThrottleInput;
 	const float BrakeNow = bParked ? 0.f : BrakeInput;
 
@@ -823,7 +825,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		// A tyre can only grip as hard as it is pressed onto the road
 		// An empty car has normal tyres: they scrub over the road when something crashes into it
 		const float FlatGrip = 1.f - 0.42f * Wheel.Flat;
-		const float MaxGripForce = TyreLoad * (Driver ? TyreGrip : EmptyCarGrip) * FlatGrip;
+		const float MaxGripForce = TyreLoad * (Driver || bTrafficDriver ? TyreGrip : EmptyCarGrip) * FlatGrip;
 
 		const FVector WheelForward = bFront ? Forward.RotateAngleAxis(SteerDeg, Up) : Forward;
 		const FVector WheelRight = bFront ? RightDir.RotateAngleAxis(SteerDeg, Up) : RightDir;
@@ -883,7 +885,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const float Sideways = (FMath::Abs(SideVelocity) - 160.f) / 520.f;
 		const float Locked = bSkids ? 0.55f : bRearLocked && !bParked ? FMath::Abs(RollVelocity) / 900.f : 0.f;
 		const float Wanted01 = FMath::Clamp(FMath::Max3(Sideways, Locked, Wheel.Spin / 700.f), 0.f, 1.f) * FMath::Clamp(TyreLoad / (MassPerWheel * 400.f), 0.f, 1.f);
-		Wheel.Slip = Driver || bRollingOn ? FMath::FInterpTo(Wheel.Slip, Wanted01, DeltaSeconds, 14.f) : 0.f;
+		Wheel.Slip = Driver || bTrafficDriver || bRollingOn ? FMath::FInterpTo(Wheel.Slip, Wanted01, DeltaSeconds, 14.f) : 0.f;
 		ShowSlip(WheelIndex, &Hit, WheelRight, WheelForward * Wheel.Spin + WheelRight * SideVelocity, DeltaSeconds);
 	}
 
@@ -1165,11 +1167,12 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		}
 	}
 	NewHits.Reset();
+	KnockToTell = FMath::Max(KnockToTell, HardestKnock);
 	if (HardestKnock > 120.f && Driver && CanDrive())
 	{
 		AHasanCharacter::Rumble(GetWorld(), 0.15f + HardestKnock / 1600.f, 0.15f + FMath::Min(0.35f, HardestKnock / 4000.f));
 	}
-	if (HardestKnock > 260.f && !Driver && !bRollingOn)
+	if (HardestKnock > 260.f && !Driver && !bTrafficDriver && !bRollingOn)
 	{
 		Electrics->StartAlarm();
 	}
@@ -1698,6 +1701,12 @@ namespace
 	constexpr float WalkToDoorSpeed = 330.f;
 	/** The first time; later he knows how */
 	constexpr float HotwireTime = 2.6f;
+	constexpr float PullOutTime = 1.25f;
+	constexpr float PushOutTime = 0.85f;
+	/** Part of it after which he lets go */
+	constexpr float PullLetGo = 0.62f;
+	/** Height of somebody else's middle in the seat: their bodies are measured from the bottom when they sit */
+	constexpr double VictimSeatHeight = 57.0;
 
 	/** Places for his hand on the left door, measured from its hinges on the road: handle, top of the back edge, arm rest inside */
 	const FVector DoorHandle(-92.0, -5.5, 77.0);
@@ -1710,6 +1719,44 @@ namespace
 	constexpr float StandHeight = HasanCarShape::GroundHeight + 92.f;
 }
 
+void AHasanCar::SeatDriver(ACitizen* Somebody)
+{
+	Seated = Somebody;
+	if (Somebody)
+	{
+		Somebody->SitIn(this, FVector(SeatOffset.X, SeatOffset.Y, VictimSeatHeight));
+	}
+}
+
+void AHasanCar::DragVictim(float Out, bool bOnFeet)
+{
+	ACitizen* Somebody = Seated.Get();
+	if (!Somebody || !Driver)
+	{
+		return;
+	}
+	// Always through the driver's door: over the sill, and upright just outside
+	const FVector Seat(SeatOffset.X, SeatOffset.Y, VictimSeatHeight);
+	const FVector Sill(-34.0, -112.0, VictimSeatHeight - 4.0); // still bent, so that the head stays below the roof
+	const FVector Outside(-42.0, -156.0, StandHeight + 2.0);
+	const float First = Ease(Out / 0.6f);
+	const float Second = Ease((Out - 0.5f) / 0.5f);
+	Somebody->DragOut(FMath::Lerp(FMath::Lerp(Seat, Sill, First), Outside, Second), -75.f * First, bOnFeet && Out > 0.46f);
+	// His hand at the collar
+	const FVector Collar = Somebody->Body->GetBonePlace(EHasanBone::Chest) + FVector(0.0, 0.0, 12.0);
+	Driver->Body->SetHandTarget(Chassis, Chassis->GetComponentTransform().InverseTransformPosition(Collar));
+}
+
+void AHasanCar::ThrowVictim()
+{
+	if (ACitizen* Somebody = Seated.Get())
+	{
+		Somebody->ThrowOut(GetActorRotation().RotateVector(FVector(-25.0, -310.0, 90.0)) + GetVelocity(), Driver);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Swing, Somebody->GetActorLocation(), 0.8f);
+	}
+	Seated = nullptr;
+}
+
 void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 {
 	if (!NewDriver || Driver || bWrecked || !NewDriver->GetController())
@@ -1719,6 +1766,16 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 
 	Driver = NewDriver;
 	bRollingOn = false;
+	if (bTrafficDriver)
+	{
+		// The engine is running: no need to look for the wires
+		SetTrafficDriver(false);
+		bHotwired = true;
+		if (OnTrafficDriverOut)
+		{
+			OnTrafficDriverOut(*this, *NewDriver);
+		}
+	}
 	Driver->GetCharacterMovement()->StopMovementImmediately();
 	Driver->GetCharacterMovement()->DisableMovement();
 	Driver->SetActorEnableCollision(false);
@@ -1949,7 +2006,49 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		PlaceDriver(DoorStandOffset - StepBack * Back, StandHeight, WalkYaw - 16.f * Back);
 		if (Progress >= DoorLetGo)
 		{
+			StartDoorAction(Seated.IsValid() && DoorSide < 0.f ? EDoorAction::PullOut : EDoorAction::SitDown);
+		}
+		break;
+	}
+
+	case EDoorAction::PullOut:
+	{
+		const float Progress = DoorTime / PullOutTime;
+		SetDoorAngle(Door, FMath::Max(DoorAngles[Door], DoorOpenAngle * Ease((DoorLetGo + DoorTime / OpenOutsideTime - 0.32f) / 0.68f)));
+		// Grabs the collar, steps back and swings them round past himself onto the road
+		const float Back = Ease((Progress - 0.18f) / 0.4f) * (1.f - Ease((Progress - 0.72f) / 0.28f));
+		PlaceDriver(DoorStandOffset - FVector2D(42.0, 4.0) * Back, StandHeight, 84.f - 88.f * Back);
+		Body->SetScriptedSpeed(Progress > 0.2f && Progress < 0.95f ? 90.f : 0.f);
+		if (Seated.IsValid())
+		{
+			DragVictim(FMath::Clamp((Progress - 0.2f) / (PullLetGo - 0.2f), 0.f, 1.f), true);
+			if (Progress >= PullLetGo)
+			{
+				ThrowVictim();
+			}
+		}
+		Body->SetReach(Ease(Progress / 0.18f) * (1.f - Ease((Progress - PullLetGo) / 0.14f)));
+		if (Progress >= 1.f)
+		{
+			Body->SetScriptedSpeed(0.f);
 			StartDoorAction(EDoorAction::SitDown);
+		}
+		break;
+	}
+
+	case EDoorAction::PushOut:
+	{
+		// From the passenger seat: opens the other door over their lap, and out they go
+		const float Progress = DoorTime / PushOutTime;
+		SetDoorAngle(0, DoorOpenAngle * Ease((Progress - 0.1f) / 0.35f));
+		Body->SetSlide(-0.5f * FMath::Sin(FMath::Clamp(Progress, 0.f, 1.f) * UE_PI));
+		Body->SetReach(FMath::Sin(FMath::Clamp(Progress / 0.95f, 0.f, 1.f) * UE_PI));
+		DragVictim(FMath::Clamp((Progress - 0.25f) / 0.65f, 0.f, 1.f), false);
+		if (Progress >= 0.9f || !Seated.IsValid())
+		{
+			ThrowVictim();
+			Body->SetReach(0.f);
+			StartDoorAction(EDoorAction::SlideAcross);
 		}
 		break;
 	}
@@ -1958,7 +2057,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	{
 		const float Progress = DoorTime / SitDownTime;
 		// He is already on his way while the door swings the last bit
-		const float Back = SwingDoorOpen(DoorLetGo + DoorTime / OpenOutsideTime);
+		const float Back = SwingDoorOpen(DoorAngles[Door] >= DoorOpenAngle ? 1.f : DoorLetGo + DoorTime / OpenOutsideTime);
 		PlaceBetween(FMath::Clamp(Progress, 0.f, 1.f), DoorStandOffset - StepBack * Back, 84.f - 16.f * Back);
 		if (Progress >= 1.f)
 		{
@@ -1977,7 +2076,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		{
 			if (DoorSide > 0.f)
 			{
-				StartDoorAction(EDoorAction::SlideAcross);
+				StartDoorAction(Seated.IsValid() ? EDoorAction::PushOut : EDoorAction::SlideAcross);
 				break;
 			}
 			SitReady();
@@ -1991,6 +2090,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		const float Progress = FMath::Clamp(DoorTime / SlideTime, 0.f, 1.f);
 		const float Over = Ease(Progress);
 		const float Busy = FMath::Sin(Progress * UE_PI);
+		SetDoorAngle(0, DoorAngles[0] * (1.f - Ease((Progress - 0.5f) / 0.45f)));
 		PlaceDriver(FVector2D(Seat.X - 5.0 * Busy, FMath::Lerp(Seat.Y, -Seat.Y, Over)), static_cast<float>(SeatOffset.Z) + 6.f * Busy, 0.f);
 		Body->SetReach(0.f);
 		Body->SetSlide(-FMath::Min(1.f, 1.3f * Busy));
@@ -2096,6 +2196,37 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 	}
 }
 
+void AHasanCar::SetTrafficDriver(bool bThere)
+{
+	bTrafficDriver = bThere;
+	if (!Driver)
+	{
+		ClearInputs();
+		bHandbrake = !bThere;
+	}
+}
+
+void AHasanCar::DriveTraffic(float Gas, float Braking, float SteerDegrees, bool bHold)
+{
+	if (!bTrafficDriver || Driver)
+	{
+		return;
+	}
+	ThrottleInput = Gas;
+	BrakeInput = Braking;
+	bHandbrake = bHold;
+	// The faster, the less the front wheels turn: see UpdatePhysics
+	const float SteerRatio = FMath::Clamp(FMath::Abs(GetSpeedKmh()) / FMath::Max(CalmSteerKmh, 1.f), 0.f, 1.f);
+	SteerInput = FMath::Clamp(SteerDegrees / (MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio)), -1.f, 1.f);
+}
+
+float AHasanCar::TakeKnock()
+{
+	const float Knock = KnockToTell;
+	KnockToTell = 0.f;
+	return Knock;
+}
+
 void AHasanCar::SitReady()
 {
 	UE_LOG(LogAuto, Log, TEXT("Hasan got into %s"), *GetName());
@@ -2134,6 +2265,7 @@ void AHasanCar::ReleaseDriver()
 	AHasanCharacter* OldDriver = Driver;
 	StartDoorAction(EDoorAction::None);
 	OldDriver->Radio->SetPower(false);
+	ThrowVictim();
 	Driver = nullptr;
 
 	OldDriver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
@@ -2249,7 +2381,7 @@ void AHasanCar::FlyOut(const FVector& Speed)
 
 void AHasanCar::UpdateParking(float DeltaSeconds)
 {
-	if (CanDrive())
+	if (IsDriven())
 	{
 		StillTime = 0.f;
 		if (!Chassis->IsSimulatingPhysics())
@@ -2280,7 +2412,7 @@ void AHasanCar::WakeCarsAhead()
 		return;
 	}
 	const double Speed = Chassis->GetPhysicsLinearVelocity().Size();
-	if (!CanDrive() && Speed < 60.0)
+	if (!IsDriven() && Speed < 60.0)
 	{
 		return;
 	}
@@ -2289,7 +2421,7 @@ void AHasanCar::WakeCarsAhead()
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
 		AHasanCar* Other = *It;
-		if (Other != this && !Other->CanDrive() && FVector::DistSquared(Other->GetActorLocation(), GetActorLocation()) < Reach * Reach)
+		if (Other != this && !Other->IsDriven() && FVector::DistSquared(Other->GetActorLocation(), GetActorLocation()) < Reach * Reach)
 		{
 			Other->AwakeUntil = GetWorld()->GetTimeSeconds() + 0.5f;
 			if (!Other->Chassis->IsSimulatingPhysics())
