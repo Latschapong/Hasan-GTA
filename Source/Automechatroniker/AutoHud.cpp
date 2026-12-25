@@ -38,7 +38,12 @@ void AAutoHud::DrawHUD()
 void AAutoHud::DrawCrosshair()
 {
 	const APlayerController* Player = GetOwningPlayerController();
-	const AHasanCharacter* Hasan = Player ? Cast<AHasanCharacter>(Player->GetPawn()) : nullptr;
+	const TActorIterator<AHasanCharacter> Anybody(GetWorld());
+	const AHasanCharacter* Hasan = Player && Anybody ? *Anybody : nullptr;
+	if (Hasan && Player->GetPawn() != Hasan && !Hasan->Weapons->IsShootingFromCar())
+	{
+		return;
+	}
 	const UHasanWeaponsComponent* Weapons = Hasan ? Hasan->Weapons.Get() : nullptr;
 	if (!Weapons || !Canvas || (!Weapons->HasFirearm() && !Hasan->Melee->HasThing()) || Weapons->IsWheelOpen())
 	{

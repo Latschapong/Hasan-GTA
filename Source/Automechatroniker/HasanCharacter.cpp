@@ -6,6 +6,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "CarRadio.h"
+#include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
@@ -65,6 +66,8 @@ namespace
 	constexpr double TrunkReach = 125.0;
 	/** Falling: speeds up to this one do not hurt (cm/s), about four metres deep */
 	constexpr float HarmlessFall = 900.f;
+	/** Part of his health (0..1): below it he limps */
+	constexpr float BadlyHurt = 0.25f;
 }
 
 AHasanCharacter::AHasanCharacter()
@@ -119,6 +122,7 @@ AHasanCharacter::AHasanCharacter()
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
+	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
 
@@ -170,6 +174,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(FireAction, TEXT("IA_Fire_Code"), EInputActionValueType::Boolean);
 	MakeAction(ReloadAction, TEXT("IA_Reload_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
+	MakeAction(SneakAction, TEXT("IA_Sneak_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(WheelAction, TEXT("IA_WeaponWheel_Code"), EInputActionValueType::Boolean);
@@ -234,6 +239,10 @@ void AHasanCharacter::EnsureDefaultInput()
 	Context->MapKey(FireAction, EKeys::Gamepad_RightTrigger);
 	Context->MapKey(ReloadAction, EKeys::R);
 	Context->MapKey(ReloadAction, EKeys::Gamepad_FaceButton_Right);
+
+	// Crouch: C / left stick pressed, like in GTA
+	Context->MapKey(SneakAction, EKeys::C);
+	Context->MapKey(SneakAction, EKeys::Gamepad_LeftThumbstick);
 
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
@@ -360,6 +369,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AHasanCharacter::ReloadWeapon);
 	}
+	if (SneakAction)
+	{
+		Input->BindAction(SneakAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSneaking);
+	}
 	if (SetOffAction)
 	{
 		Input->BindAction(SetOffAction, ETriggerEvent::Started, this, &AHasanCharacter::SetOffBombs);
@@ -442,11 +455,67 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
 }
 
+void AHasanCharacter::Rumble(const UWorld* World, float Strength, float Seconds)
+{
+	APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+	if (Player && Strength > 0.02f)
+	{
+		// The big motor for blows, the small one for everything
+		Player->PlayDynamicForceFeedback(FMath::Clamp(Strength, 0.f, 1.f), Seconds, Strength > 0.25f, true, Strength > 0.25f, true);
+	}
+}
+
+void AHasanCharacter::ShakeCamera(float Strength)
+{
+	CameraShake = FMath::Min(1.2f, CameraShake + Strength);
+	Rumble(GetWorld(), 0.2f + Strength, 0.12f + 0.3f * FMath::Min(1.f, Strength));
+}
+
+void AHasanCharacter::SwitchSneaking()
+{
+	if (bSneaking)
+	{
+		bSneaking = false;
+	}
+	else if (!Trunk.IsValid() && !bTumbling && !IsRolling() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding() && GetCharacterMovement()->IsMovingOnGround())
+	{
+		bSneaking = true;
+		bSprinting = false;
+	}
+}
+
+float AHasanCharacter::FindWalkSpeed() const
+{
+	if (Melee->IsFacing())
+	{
+		return Melee->GetSpeedLimit();
+	}
+	const bool bLimping = Health->GetPart() < BadlyHurt;
+	if (Weapons->IsFacingAim())
+	{
+		return bLimping || bSneaking ? 0.7f * AimWalkSpeed : AimWalkSpeed;
+	}
+	if (bSneaking)
+	{
+		return SneakSpeed;
+	}
+	if (bLimping)
+	{
+		return bSprinting ? LimpRunSpeed : LimpSpeed;
+	}
+	return !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
+}
+
 void AHasanCharacter::StartJump()
 {
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
+		return;
+	}
+	if (bSneaking && !Weapons->IsAiming())
+	{
+		bSneaking = false; // first up, then jump
 		return;
 	}
 	if (!bTumbling && !IsRolling() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
@@ -717,6 +786,10 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	bSneaking = bSneaking && !bTumbling && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding();
+	Body->SetSneaking(bSneaking && !IsRolling());
+	Body->SetLimping(DownTime < 0.f && Health->GetPart() < BadlyHurt ? 1.f : 0.f);
+
 	UpdateSteps();
 	UpdateTrunk(DeltaSeconds);
 	UpdateHealth(DeltaSeconds);
@@ -929,7 +1002,7 @@ void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 	const bool bFacing = Weapons->IsFacingAim() || Melee->IsFacing();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = Melee->IsFacing() ? Melee->GetSpeedLimit() : bFacing ? AimWalkSpeed : !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
+	MoveComp->MaxWalkSpeed = FindWalkSpeed();
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;
@@ -978,7 +1051,7 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 	CameraLow = FMath::FInterpConstantTo(CameraLow, bLow ? 1.f : 0.f, DeltaSeconds, bLow ? 4.5f : 3.f);
 	const float Low = FMath::SmoothStep(0.f, 1.f, CameraLow);
 	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(CameraArm, AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
-	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom), LowRise, Low));
+	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom) - 24.f * Body->GetSneak(), LowRise, Low));
 	FollowCamera->SetFieldOfView(FMath::Lerp(FMath::Lerp(CameraView, ZoomView, CameraZoom), CameraView, Low));
 
 	if (!CameraHop.IsNearlyZero())
@@ -1093,6 +1166,7 @@ void AHasanCharacter::StartSprint()
 		SwapInTrunk();
 		return;
 	}
+	bSneaking = false;
 	bSprinting = true; // UpdateFacing sets the speed
 }
 

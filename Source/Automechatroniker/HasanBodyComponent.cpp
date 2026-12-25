@@ -237,7 +237,29 @@ namespace
 	}
 }
 
-FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength)
+FHasanPose FHasanPose::Sneaking(float Time)
+{
+	FHasanPose Pose;
+	const float Breath = FMath::Sin(Time * 1.7f);
+	Pose[EHasanBone::Pelvis] = Turn(12.f) * Lean(22.f);
+	Pose[EHasanBone::Chest] = Turn(-6.f) * Lean(16.f + 1.5f * Breath);
+	Pose[EHasanBone::Head] = Turn(26.f * FMath::Pow(FMath::Sin(Time * 0.6f), 3.f) - 6.f) * Lean(-30.f - 1.f * Breath);
+	// Left foot in front, the right one on its toes behind him
+	Pose[EHasanBone::ThighL] = Lean(-22.f) * Turn(-20.f) * Swing(74.f);
+	Pose[EHasanBone::ShinL] = Swing(-84.f);
+	Pose[EHasanBone::FootL] = Swing(10.f);
+	Pose[EHasanBone::ThighR] = Lean(-22.f) * Turn(4.f) * Swing(22.f);
+	Pose[EHasanBone::ShinR] = Swing(-92.f);
+	Pose[EHasanBone::FootR] = Swing(42.f);
+	for (const float Side : { -1.f, 1.f })
+	{
+		Pose[Side < 0.f ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(10.f, Side) * Swing(24.f);
+		Pose[Side < 0.f ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Turn(-Side * 14.f) * Swing(58.f);
+	}
+	return Pose;
+}
+
+FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength, float Sneak)
 {
 	FHasanPose Pose;
 
@@ -249,7 +271,7 @@ FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength)
 	// Walking he is highest over the standing leg, running lowest: there the knee works like a spring
 	const float HipZ = FMath::Lerp(
 		85.1f - 2.f * FMath::Clamp((CycleLength - 110.f) / 45.f, 0.f, 1.f) + 1.5f * Swing01 * FMath::Cos(2.f * (StepPhase - UE_TWO_PI * 0.31f)) + 1.8f * (1.f - Swing01),
-		80.5f - 3.6f * FMath::Cos(2.f * (StepPhase - UE_TWO_PI * 0.13f)), RunAlpha);
+		80.5f - 3.6f * FMath::Cos(2.f * (StepPhase - UE_TWO_PI * 0.13f)), RunAlpha) - 23.f * Sneak;
 	Pose.HipDrop = HipHeight - HipZ;
 	Pose.HipDropWeight = 1.f;
 
@@ -258,7 +280,7 @@ FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength)
 	const float HipTurn = FMath::Lerp(6.f, 8.f, RunAlpha) * Forward * Swing01;
 	const float ShoulderTurn = FMath::Lerp(6.f, 13.f, RunAlpha) * Forward * Swing01;
 	const float PelvisLean = FMath::Lerp(1.5f, 6.f, RunAlpha);
-	const float TrunkLean = FMath::Lerp(2.f, 9.f, RunAlpha) + FMath::Lerp(0.6f, 2.f, RunAlpha) * FMath::Cos(2.f * StepPhase - UE_PI * 0.4f);
+	const float TrunkLean = 27.f * Sneak + FMath::Lerp(2.f, 9.f, RunAlpha) + FMath::Lerp(0.6f, 2.f, RunAlpha) * FMath::Cos(2.f * StepPhase - UE_PI * 0.4f);
 	Pose[EHasanBone::Pelvis] = Turn(HipTurn) * Tip(HipDip) * Lean(PelvisLean);
 	Pose[EHasanBone::Chest] = Tip(-1.4f * HipDip) * Turn(-HipTurn - ShoulderTurn) * Lean(TrunkLean);
 	// The eyes stay level and look where he goes
@@ -282,7 +304,7 @@ FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength)
 		const float Back = FMath::Cos(UE_TWO_PI * (T - 0.04f));
 		const float BackLate = FMath::Cos(UE_TWO_PI * (T - 0.10f));
 		const float Arm = FMath::Lerp(1.f - 17.f * Back, -10.f - 36.f * Back, RunAlpha) * Swing01;
-		const float Elbow = FMath::Lerp(18.f - 9.f * BackLate, 84.f - 16.f * BackLate, RunAlpha);
+		const float Elbow = 38.f * Sneak + FMath::Lerp(18.f - 9.f * BackLate, 84.f - 16.f * BackLate, RunAlpha);
 		Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Spread(FMath::Lerp(1.f, 9.f, RunAlpha), Side)
 			* Turn(-Side * FMath::Max(0.f, Arm) * 0.6f) * Swing(Arm);
 		Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Turn(-Side * FMath::Lerp(6.f, 16.f, RunAlpha)) * Swing(Elbow);
@@ -513,6 +535,8 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	}
 
 	Acting->Update(DeltaTime);
+	SneakAlpha = FMath::FInterpTo(SneakAlpha, bSneaking ? 1.f : 0.f, DeltaTime, 8.f);
+	LimpAlpha = FMath::FInterpTo(LimpAlpha, WantedLimp, DeltaTime, 2.5f);
 	StrafeAlpha = FMath::FInterpTo(StrafeAlpha, bStrafing ? 1.f : 0.f, DeltaTime, 9.f);
 	bPaintNeeded |= Wounds.Update(DeltaTime);
 	PaintPause -= DeltaTime;
@@ -655,7 +679,27 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 
 	FHasanPose Pose = MakeIdlePose(DeltaTime);
 	Pose.Blend(FHasanPose::OutOfBreath(IdleTime), BreathAlpha);
-	Pose.Blend(FHasanPose::Walk(StepPhase, RunAlpha, CycleLength), MoveAlpha);
+	const float Low = SneakAlpha * (1.f - AirAlpha);
+	if (Low > 0.01f)
+	{
+		Pose.Blend(FHasanPose::Sneaking(IdleTime), Low);
+	}
+	Pose.Blend(FHasanPose::Walk(StepPhase, RunAlpha, CycleLength, Low), MoveAlpha);
+	if (LimpAlpha > 0.01f && !bScripted)
+	{
+		// Whenever the bad right leg has to carry him he gives way to that side and drags himself over it
+		const float OnBadLeg = MoveAlpha * FMath::Max(0.f, -FMath::Cos(StepPhase - UE_TWO_PI * 0.28f));
+		const float Pant = FMath::Sin(IdleTime * 4.4f);
+		Pose.HipDrop += 4.f * LimpAlpha * OnBadLeg;
+		Pose[EHasanBone::Pelvis] = Tip(7.f * OnBadLeg * LimpAlpha) * Pose[EHasanBone::Pelvis];
+		Pose[EHasanBone::Chest] = Tip((-4.f - 9.f * OnBadLeg) * LimpAlpha) * Lean((11.f + 7.f * OnBadLeg + 2.5f * Pant) * LimpAlpha) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Tip(4.f * LimpAlpha) * Lean((4.f - 2.f * Pant) * LimpAlpha) * Pose[EHasanBone::Head];
+		Pose[EHasanBone::ThighR] = Turn(12.f * LimpAlpha) * Pose[EHasanBone::ThighR];
+		// The left hand holds his side, unless it carries a gun
+		const float Holds = LimpAlpha * (1.f - LeftCarry) * (1.f - RunAlpha) * (1.f - GunRaised);
+		Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Turn(38.f) * Swing(-2.f), Holds);
+		Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(76.f), Holds);
+	}
 	if (!bScripted)
 	{
 		// Leaning starts at the ankles: the legs take a part, the belly the rest, and the arms go out for balance
@@ -679,7 +723,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::ThighL] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighL];
 		Pose[EHasanBone::ThighR] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighR];
 		// Ready to shoot, he stands like somebody who means it: one foot forward, knees soft, weight on the front foot
-		const float Stand = SmoothRamp(GunRaised) * (1.f - MoveAlpha);
+		const float Stand = SmoothRamp(GunRaised) * (1.f - MoveAlpha) * (1.f - SneakAlpha);
 		if (Stand > 0.f)
 		{
 			const bool bLeftFront = !GunHold.bOneHand;
@@ -745,6 +789,15 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			FQuat& Forearm = Pose[Side < 0.f ? EHasanBone::ForearmL : EHasanBone::ForearmR];
 			UpperArm = FQuat::Slerp(UpperArm, Spread(9.f, Side) * Swing(26.f), Lap);
 			Forearm = FQuat::Slerp(Forearm, Turn(-Side * 14.f) * Swing(44.f), Lap);
+		}
+		// Shooting out of the window: chest and eyes turn to the target, the left hand stays on the wheel
+		if (GunRaised > 0.f && Gun.IsValid())
+		{
+			const FVector ToTarget = GetComponentTransform().InverseTransformPosition(GunAimAt);
+			const float Way = FMath::Clamp(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToTarget.Y, ToTarget.X))), -110.f, 130.f);
+			const float Up = SmoothRamp(GunRaised);
+			Pose[EHasanBone::Chest] = Turn(Way * 0.42f * Up) * Pose[EHasanBone::Chest];
+			Pose[EHasanBone::Head] = Turn(Way * 0.4f * Up) * Lean(-0.6f * AimPitch * Up) * Pose[EHasanBone::Head];
 		}
 		// Mind the head: hips first, the shoulders stay outside, then he ducks and follows
 		if (Duck > 0.f)
@@ -861,7 +914,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	// The body moves over the leg that carries him
 	const float Onto = -FMath::Cos(StepPhase - UE_TWO_PI * FMath::Lerp(0.28f, 0.13f, RunAlpha)) * FMath::Lerp(2.4f, 1.4f, RunAlpha) * MoveAlpha;
 	const float OnFeet = (1.f - AirAlpha) * (1.f - FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
-	ApplyPose(Pose, OnFeet, FVector(0.f, Onto, 0.f) * OnFeet);
+	ApplyPose(Pose, OnFeet, FVector(Acting->GetLunge(), Onto, 0.f) * OnFeet);
 }
 
 void UHasanBodyComponent::SetHandTarget(const USceneComponent* Thing, const FVector& PlaceOnIt)

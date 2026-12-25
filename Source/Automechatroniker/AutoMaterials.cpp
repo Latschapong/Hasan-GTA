@@ -16,10 +16,12 @@
 #include "Materials/MaterialExpressionAdd.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionDepthFade.h"
 #include "Materials/MaterialExpressionFresnel.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionSaturate.h"
+#include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionSubtract.h"
 #include "Materials/MaterialExpressionTextureSampleParameter2D.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
@@ -369,9 +371,17 @@ UMaterialInterface* AutoMaterials::SoftPuff()
 		Opacity->A.Connect(1, Picture);
 		Opacity->B.Connect(4, Color);
 
+		// Fire and smoke fade out where they touch the ground, instead of ending in a straight line
+		UMaterialExpressionScalarParameter* Soft = AddNode<UMaterialExpressionScalarParameter>(Material);
+		Soft->ParameterName = TEXT("Soft");
+		Soft->DefaultValue = 28.f;
+		UMaterialExpressionDepthFade* Fade = AddNode<UMaterialExpressionDepthFade>(Material);
+		Fade->InOpacity.Connect(0, Opacity);
+		Fade->FadeDistance.Connect(0, Soft);
+
 		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
 		Inputs->EmissiveColor.Connect(0, Color);
-		Inputs->Opacity.Connect(0, Opacity);
+		Inputs->Opacity.Connect(0, Fade);
 		FinishMaterial(Material);
 		Parent.Reset(Material);
 	}
@@ -413,7 +423,7 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 
 		// The cloth still shows a little through the blood
 		UMaterialExpressionConstant3Vector* Red = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Red->Constant = FLinearColor(0.21f, 0.005f, 0.004f);
+		Red->Constant = FLinearColor(0.34f, 0.007f, 0.005f);
 		UMaterialExpressionConstant3Vector* Tint = AddNode<UMaterialExpressionConstant3Vector>(Material);
 		Tint->Constant = FLinearColor(0.35f, 0.02f, 0.015f);
 		UMaterialExpressionMultiply* Through = AddNode<UMaterialExpressionMultiply>(Material);
@@ -493,15 +503,15 @@ UMaterialInterface* AutoMaterials::Blood()
 		Mask->ConstB = 0.52f;
 
 		UMaterialExpressionConstant3Vector* Thin = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Thin->Constant = FLinearColor(0.27f, 0.005f, 0.004f);
+		Thin->Constant = FLinearColor(0.46f, 0.009f, 0.006f);
 		UMaterialExpressionConstant3Vector* Thick = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Thick->Constant = FLinearColor(0.11f, 0.002f, 0.002f);
+		Thick->Constant = FLinearColor(0.23f, 0.004f, 0.003f);
 		UMaterialExpressionLinearInterpolate* Red = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Red->A.Connect(0, Thin);
 		Red->B.Connect(0, Thick);
 		Red->Alpha.Connect(2, Picture);
 		UMaterialExpressionConstant3Vector* Dry = AddNode<UMaterialExpressionConstant3Vector>(Material);
-		Dry->Constant = FLinearColor(0.05f, 0.007f, 0.004f);
+		Dry->Constant = FLinearColor(0.085f, 0.009f, 0.005f);
 		UMaterialExpressionLinearInterpolate* Age = AddNode<UMaterialExpressionLinearInterpolate>(Material);
 		Age->A.Connect(0, Dry);
 		Age->B.Connect(0, Red);

@@ -26,6 +26,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Sprint (hold) | Left Shift | A / Cross |
 | Jump | Space | X / Square |
 | Roll where the stick points (while aiming) | Space | X / Square |
+| Crouch and hide, up again | C | Left stick pressed |
 | Get into car | F | Y / Triangle |
 | Camera distance | V | View / Share |
 
@@ -46,6 +47,7 @@ Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbang
 | In the trunk: choose, move it, close | W S, Space, E | Left stick, A, B |
 | Set off the sticky bombs (on foot or in the car) | G | D-pad down |
 
+Crouching he aims better, is a smaller target, and nobody notices him from behind or from far away.
 Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
 one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
 
@@ -64,7 +66,7 @@ There are people on the pavements. Everybody has a temper: some run, some stand 
 | Pick up a bottle, brick or cone, then throw it | F, left mouse button | Y, RT |
 
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
-back by itself. When it is empty he wakes up at the garage, and so does his car.
+back by itself. Below a quarter he limps and holds his side. When it is empty he wakes up at the garage, and so does his car.
 
 Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
 The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
@@ -83,6 +85,7 @@ too much blows up and burns out, and so does one that is shot too often (`AExplo
 | Handbrake | Space | RB / R1 |
 | Look around | Mouse | Right stick |
 | Camera distance | V | View / Share |
+| Aim out of the window (pistol or SMG) / shoot | Right / left mouse button | LB does both |
 | Horn (people jump aside) | H | Left stick pressed |
 | Lights: off, dipped, full | L | Right stick pressed |
 | Seatbelt (his own car only) | B | B / Circle |

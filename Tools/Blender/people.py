@@ -402,7 +402,9 @@ class Person:
 
     # ------------------------------------------------------------ paint
     def colour(self, key):
-        return rgb(self.colours[key])
+        colour = rgb(self.colours[key])
+        # In the bright sun of the game skin as light as on a photo turns chalky
+        return colour * V(0.86, 0.79, 0.745) if key == "skin" else colour * 0.8 if key == "eyes" else colour
 
     def paint_head(self, p, n):
         c = self.c
@@ -438,7 +440,7 @@ class Person:
         open_ = lids(q)
         ball = ramp(e, EYE_R + 0.13, EYE_R + 0.05) * (q[..., 0] > 0.3) * ramp(open_, 0.05, -0.03)
         away = np.degrees(np.arccos(np.clip(unit @ V(0.998, -0.03, 0.0), -1, 1)))
-        eye = np.broadcast_to(rgb("#cdc6bd"), p.shape)
+        eye = np.broadcast_to(rgb("#b3aaa0"), p.shape)
         eye = lay(eye, rgb("#b07f74"), 0.45 * ramp(np.abs(q[..., 1]), 0.75, 1.25))
         eye = lay(eye, self.colour("eyes") * 0.45, ramp(away, 26, 23.5))
         eye = lay(eye, self.colour("eyes"), ramp(away, 23, 16) * (0.8 + 0.2 * np.sin(np.arctan2(unit[..., 2], unit[..., 1]) * 14)))

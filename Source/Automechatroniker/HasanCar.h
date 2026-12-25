@@ -114,6 +114,10 @@ public:
 
 	// ---- Trunk ----
 	/** Hasan's own car: his weapons are in its trunk. */
+	/** Turns the camera around the car (degrees from its nose), as if the player did it */
+	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
+	/** Somebody sits at the wheel and is ready to go */
+	bool IsDriven() const { return CanDrive(); }
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
@@ -243,6 +247,17 @@ public:
 	/** G: sets off the sticky bombs, also from the driver's seat */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
+
+	/** Points a pistol or a small machine gun out of the window */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CarAimAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CarFireAction;
+
+	/** One button for both, for the controller */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CarShootAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> HornAction;
@@ -409,6 +424,13 @@ private:
 	void LastStation();
 	void NextSong();
 	void SetOffBombs();
+	void AimOn() { SetGun(true, bCarFire); }
+	void AimOff() { SetGun(false, bCarFire); }
+	void FireOn() { SetGun(bCarAim, true); }
+	void FireOff() { SetGun(bCarAim, false); }
+	void ShootOn() { SetGun(true, true); }
+	void ShootOff() { SetGun(false, false); }
+	void SetGun(bool bAim, bool bFire);
 	void HornOn();
 	void HornOff();
 	void NextLights();
@@ -476,6 +498,8 @@ private:
 	/** He has started it once: the wires stay together */
 	bool bHotwired = false;
 	bool bBelt = false;
+	bool bCarAim = false;
+	bool bCarFire = false;
 	int32 HotwireStep = 0;
 	/** Set while physics still knows the speed before the crash, done at the end of the frame */
 	FVector ThrownOut = FVector::ZeroVector;

@@ -349,7 +349,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 			UCharacterMovementComponent* MoveComp = Hasan->GetCharacterMovement();
 			if (Somebody && MoveComp->IsMovingOnGround())
 			{
-				const double Wanted = Somebody->IsUpright() ? 84.0 : 62.0;
+				const double Wanted = Move == EPersonMove::BellyPush ? 70.0 : Somebody->IsUpright() ? 84.0 : 62.0;
 				MoveComp->Velocity = To.GetSafeNormal2D() * FMath::Clamp((To.Size2D() - Wanted) * 9.0, 0.0, 520.0);
 			}
 			if (Part >= FPersonActing::GetHitPart(Move))
@@ -660,6 +660,7 @@ void UHasanMeleeComponent::UpdateHostage(float DeltaTime)
 void UHasanMeleeComponent::ThrowThing()
 {
 	bThrowing = true;
+	Hasan->Weapons->EndNotice();
 	Hasan->Body->Acting->Start(EPersonMove::Throw, 0.6f);
 	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Swing, Hasan->GetActorLocation(), 0.5f);
 }

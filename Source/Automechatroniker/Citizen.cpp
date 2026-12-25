@@ -606,7 +606,9 @@ void ACitizen::SeeHasan(float DeltaSeconds)
 	const FVector ToHim = People->GetHasanPlace() - GetActorLocation();
 	const double Far = ToHim.Size2D();
 	const double Ahead = FVector::DotProduct(ToHim.GetSafeNormal2D(), GetActorForwardVector());
-	if (Far > 2200.0 || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
+	// Whoever sneaks is not heard from behind, and not seen from far away
+	const bool bHidden = Hasan->IsSneaking() && (Ahead < 0.1 || Far > 900.0);
+	if (Far > 2200.0 || bHidden || People->IsHasanDriving() || Hasan->GetDownTime() >= 0.f)
 	{
 		FollowTime = FMath::Max(0.f, FollowTime - Step);
 		return;
@@ -1235,7 +1237,7 @@ void ACitizen::FireGun(const FVector& Target)
 		const FVector ToHim = Hasan->GetActorLocation() - Muzzle;
 		const double Along = FVector::DotProduct(ToHim, Shot);
 		const FVector Miss = Muzzle + Shot * Along - Hasan->GetActorLocation();
-		if (Along > 0.0 && Along < (End - Muzzle).Size() + 40.0 && Miss.Size2D() < 26.0 && FMath::Abs(Miss.Z) < 85.0)
+		if (Along > 0.0 && Along < (End - Muzzle).Size() + 40.0 && Miss.Size2D() < 26.0 && Miss.Z > -85.0 && Miss.Z < 85.0 - 45.0 * Hasan->Body->GetSneak())
 		{
 			End = Muzzle + Shot * (Along - 14.0);
 			Blow.Point = End;

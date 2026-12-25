@@ -7,6 +7,7 @@
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanEars.h"
 #include "HasanWeapons.h"
 #include "LoosePart.h"
 #include "StreetPeople.h"
@@ -223,6 +224,10 @@ void AExplosive::Dazzle()
 	{
 		Effects->AddFlashbang(Here);
 	}
+	for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
+	{
+		It->Ears->Stun(static_cast<float>(FMath::Clamp(1.3 - (It->GetActorLocation() - Here).Size() / 1000.0, 0.0, 1.0)));
+	}
 	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Flashbang, Here);
 
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
@@ -311,6 +316,7 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		const double Push = PushOf(It->GetActorLocation(), Away);
 		It->TakeBlast(Away, static_cast<float>(Push));
 		It->ShakeCamera(static_cast<float>(FMath::Clamp(1.2 - (It->GetActorLocation() - Location).Size() / 3500.0, 0.0, 1.0)) * Power);
+		It->Ears->Stun(Power * static_cast<float>(FMath::Clamp(1.25 - (It->GetActorLocation() - Location).Size() / 1100.0, 0.0, 1.0)));
 	}
 	AStreetPeople::ReportBlast(World, Location, Power, BlastRadius);
 	// Other bombs nearby go off too, a moment later

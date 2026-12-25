@@ -251,6 +251,10 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	}
 	else
 	{
+		if (Hasan.Weapons->IsShootingFromCar())
+		{
+			DrawGun(*Hasan.Weapons);
+		}
 		DrawRadio(Hasan);
 	}
 	DrawNotes(Hasan);
@@ -280,7 +284,7 @@ void FHasanHud::DrawTalk(const AHasanCharacter& Hasan)
 		}
 		const float Shown = FMath::Clamp(Somebody->GetLineTime() * 3.f, 0.f, 1.f) * static_cast<float>(FMath::Clamp((2600.0 - Far) / 600.0, 0.0, 1.0));
 		const float Size = static_cast<float>(FMath::Clamp(31.0 - Far / 190.0, 19.0, 29.0));
-		Write(Somebody->GetLine(), FLinearColor(1.f, 1.f, 1.f, Shown), static_cast<float>(Screen.X) / Unit, static_cast<float>(Screen.Y) / Unit - Size, Size, EAlign::Middle);
+		Write(Somebody->GetLine(), FLinearColor(1.f, 1.f, 1.f, Shown), static_cast<float>(Screen.X) / Unit, FMath::Clamp(static_cast<float>(Screen.Y) / Unit - Size, 12.f, High - 60.f), Size, EAlign::Middle);
 	}
 }
 

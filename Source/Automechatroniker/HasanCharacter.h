@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
+class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
@@ -49,7 +50,12 @@ public:
 	/** How many cars he has started without a key */
 	int32 GetCarsStarted() const { return CarsStarted; }
 	void NoteCarStarted() { ++CarsStarted; }
-	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
+	/** Shakes the picture and the controller */
+	void ShakeCamera(float Strength);
+	/** Bent knees, quiet steps, small target */
+	bool IsSneaking() const { return bSneaking; }
+	/** The controller trembles. Strength 0..1 */
+	static void Rumble(const UWorld* World, float Strength, float Seconds);
 
 	/** The car whose trunk he is looking into, or null. */
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
@@ -96,6 +102,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
+
+	/** Ringing after explosions */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanEarsComponent> Ears;
 
 	/** The car radio. It stays with him from car to car. */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -163,6 +173,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> TrunkAction;
 
+	/** C or left stick pressed: crouches and hides, and up again */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> SneakAction;
+
 	/** G: sets off the sticky bombs */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -173,6 +187,16 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
 	float SprintSpeed = 610.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float SneakSpeed = 120.f;
+
+	/** Less than a quarter of his health left: he limps, and running is hardly more than walking (cm/s) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float LimpSpeed = 125.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hasan")
+	float LimpRunSpeed = 215.f;
 
 	/** Sprint button held, but out of breath (cm/s) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hasan")
@@ -222,6 +246,8 @@ private:
 	void OpenWheel();
 	void CloseWheel();
 	void SetSlowMotion(bool bSlow);
+	void SwitchSneaking();
+	float FindWalkSpeed() const;
 
 	void UseTrunk();
 	void CloseTrunk();
@@ -261,6 +287,7 @@ private:
 	float DownTime = -1.f;
 	float WakingUp = 0.f;
 
+	bool bSneaking = false;
 	bool bSprinting = false;
 	bool bTumbling = false;
 	float TumbleTime = 0.f;

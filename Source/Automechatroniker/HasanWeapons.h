@@ -6,6 +6,8 @@
 #include "Components/ActorComponent.h"
 #include "HasanWeapons.generated.h"
 
+class AController;
+class AHasanCar;
 class AHasanCharacter;
 class UAudioComponent;
 class UGunStrapComponent;
@@ -68,6 +70,8 @@ public:
 	// ---- What the player wants ----
 	void SetAiming(bool bNewAiming) { bAimWanted = bNewAiming; }
 	void SetTrigger(bool bPressed);
+	/** Out of the window of the car he drives: only what fits into one hand. bShoot: fires as long as it is held. */
+	void SetCarAim(bool bAim, bool bShoot);
 	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher, 9 pipe wrench, 10 wheel brace */
 	void Select(int32 NewSlot);
 	void SelectNext(int32 Step);
@@ -81,6 +85,8 @@ public:
 	bool HasGun() const { return Slot > 0 && !bHidden; }
 	bool IsReloading() const { return bReloading; }
 	bool IsAiming() const { return bAimWanted && bFacing; }
+	/** He drives and has a gun in his hand */
+	bool IsShootingFromCar() const { return bFacing && Ride.IsValid(); }
 	bool IsThrowing() const { return ThrowTime >= 0.f; }
 	/** Does he look where the camera looks, or where he walks? */
 	bool IsFacingAim() const { return bFacing; }
@@ -128,6 +134,7 @@ public:
 
 	/** A short line on the screen. */
 	void Say(const TCHAR* Text) { Notice = Text; NoticeTime = 3.f; }
+	void EndNotice() { NoticeTime = 0.f; }
 	const FString& GetNotice() const { return Notice; }
 	float GetNoticeTime() const { return NoticeTime; }
 	int32 GetMagazine() const;
@@ -158,6 +165,12 @@ protected:
 
 private:
 	void ShowGun(int32 NewSlot);
+	/** Pistols and small machine guns */
+	static bool FitsIntoCar(int32 OfSlot);
+	AController* FindPlayer() const;
+	/** The bullet has to get out first */
+	void OpenWindow(const FVector& Way);
+
 	/** The long guns that he does not use: one on his back, never two, and the other one in his left hand */
 	void UpdateSpareGuns(float DeltaTime);
 	void UpdateHands(float DeltaTime, bool bHandsFree);
@@ -222,6 +235,8 @@ private:
 	int32 LastLongGun = 0;
 	int32 LastUsed = 1;
 
+	/** The car he drives, or null */
+	TWeakObjectPtr<AHasanCar> Ride;
 	bool bWheelOpen = false;
 	bool bWheelPointed = false;
 	int32 WheelSlot = 0;
