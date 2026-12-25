@@ -13,6 +13,7 @@
 #include "Police.h"
 #include "StreetPeople.h"
 #include "UsePlace.h"
+#include "Villa.h"
 
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -240,8 +241,8 @@ void AStreetLife::UpdateChat(float DeltaSeconds)
 		if (AMissions* Story = AMissions::Find(GetWorld()))
 		{
 			Story->Decide(TEXT("EmptyHouse"), 1);
+			Hasan.Weapons->Say(AVilla::TakeTip(*Story) ? TEXT("Overheard: a house is empty this week. It is on the map") : TEXT("Overheard: a house is empty this week"));
 		}
-		Hasan.Weapons->Say(TEXT("Overheard: a house is empty this week"));
 	}
 	bTipTopic = false;
 	Topic = (Topic + FMath::RandRange(1, static_cast<int32>(UE_ARRAY_COUNT(StreetTopics)) - 1)) % static_cast<int32>(UE_ARRAY_COUNT(StreetTopics));

@@ -13,6 +13,7 @@
 #include "MissionNightShift.h"
 #include "Police.h"
 #include "UsePlace.h"
+#include "Villa.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -278,6 +279,7 @@ void AMissions::HearBang(const FVector& Place)
 	{
 		All[Current]->HearBang(Place);
 	}
+	AVilla::HearBang(GetWorld(), Place);
 }
 
 bool AMissions::MaySkipPart() const
@@ -414,6 +416,14 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	if (Deals && Driven && Deals->WantsCar(*Driven, Drop))
 	{
 		OutMarkers.Add({ Drop, TEXT("Edi buys cars"), true });
+	}
+	for (TActorIterator<AVilla> It(GetWorld()); It; ++It)
+	{
+		// Only what he has heard of. The others he has to find
+		if (It->IsEmpty() && It->IsWorthIt())
+		{
+			OutMarkers.Add({ It->GetActorLocation(), TEXT("Nobody at home"), true });
+		}
 	}
 	bool bJobs = false;
 	for (const TSharedRef<FMission>& Each : All)

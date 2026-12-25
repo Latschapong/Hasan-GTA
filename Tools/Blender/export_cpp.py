@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|gunparts|hasan|headwear|helicopter|laedeli|people|places|props|radar|towing|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|gunparts|hasan|headwear|helicopter|laedeli|people|places|props|radar|towing|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -26,6 +26,7 @@ import props
 import radar
 import stylists
 import towing
+import villa
 import weapons
 import world
 import yard
@@ -145,7 +146,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "gunparts", "hasan", "headwear", "helicopter", "laedeli", "people", "places", "props", "radar", "stylists", "towing", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"car", "gunparts", "hasan", "headwear", "helicopter", "laedeli", "people", "places", "props", "radar", "stylists", "towing", "villa", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -193,11 +194,27 @@ def main():
     if "weapons" in parts:
         for gun in weapons.build():
             export(gun, 100)
+    if "villa" in parts:
+        export_villa()
     if "world" in parts:
         export_world()
     if "yard" in parts:
         for part in yard.build_all():
             export(part, 10)
+
+
+def export_villa():
+    house, *others = villa.build_all()
+    extra = []
+    for name, furniture, what in (("Walls", False, "Walls, windows and the roof"), ("Furniture", True, "What one can bump into")):
+        extra += [f"// {what}: centre, size, yaw, pitch", f"static const FAutoBox {name}[] = {{"]
+        for x0, x1, y0, y1, z0, z1, movable in house.solid:
+            if movable == furniture:
+                extra += [f"\t{{ {{{f3(((x0 + x1) / 2, -(y0 + y1) / 2, (z0 + z1) / 2))}}}, {{{f3((x1 - x0, y1 - y0, z1 - z0))}}}, 0.f, 0.f }},"]
+        extra += ["};"]
+    export(house, 10, extra=extra)
+    for part in others:
+        export(part, 100 if part.name.startswith("Lock") else 10)
 
 
 def export_world():

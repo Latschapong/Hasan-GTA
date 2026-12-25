@@ -625,6 +625,24 @@ void ACitizen::Confront(float DeltaSeconds)
 	}
 }
 
+void ACitizen::Attack(AActor* Whom)
+{
+	if (!Whom || !IsUpright() || Body->IsLimp())
+	{
+		return;
+	}
+	Enemy = Whom;
+	Danger = Whom->GetActorLocation();
+	if (GunSlot > 0)
+	{
+		PullOutGun();
+	}
+	else
+	{
+		Enter(ECitizenState::Fight);
+	}
+}
+
 bool ACitizen::StartCall(const FVector& About)
 {
 	if (!IsUpright() || Body->IsLimp() || bGunOut || State > ECitizenState::Cower || State == ECitizenState::HandsUp || State == ECitizenState::Call || IsOfficer())
@@ -1236,7 +1254,7 @@ void ACitizen::Fight(float DeltaSeconds)
 	const FVector Ahead = ToHim.GetSafeNormal2D();
 	if (Far > Wanted + 35.0)
 	{
-		WantedWay = Ahead;
+		WantedWay = FindWayTo(Him);
 		WantedSpeed = Far > 500.0 ? 420.f : 210.f;
 	}
 	else if (Far < Wanted - 35.0)
@@ -1381,6 +1399,12 @@ void ACitizen::PullOutGun()
 	GunMesh->SetVisibility(true);
 }
 
+FVector ACitizen::FindWayTo(const FVector& Him) const
+{
+	const FVector Here = GetActorLocation();
+	return ((Guide && !CanSee(Him) ? Guide(Here, Him) : Him) - Here).GetSafeNormal2D();
+}
+
 void ACitizen::Shoot(float DeltaSeconds)
 {
 	AActor* Target = Enemy.Get();
@@ -1407,7 +1431,7 @@ void ACitizen::Shoot(float DeltaSeconds)
 	}
 	const bool bSees = CanSee(Him);
 	SinceSeen = bSees ? 0.f : SinceSeen + DeltaSeconds;
-	if (SinceSeen > 7.f || Far > 5000.0)
+	if (SinceSeen > (Guide ? 25.f : 7.f) || Far > 5000.0)
 	{
 		FleeFrom(Him, 10.f);
 		return;
@@ -1420,7 +1444,7 @@ void ACitizen::Shoot(float DeltaSeconds)
 	const FVector Ahead = ToHim.GetSafeNormal2D();
 	if (!bSees || Far > 1900.0)
 	{
-		WantedWay = Ahead;
+		WantedWay = FindWayTo(Him);
 		WantedSpeed = 210.f;
 	}
 	else if (Far < 550.0)

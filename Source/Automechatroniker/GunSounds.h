@@ -58,6 +58,9 @@ enum class EGunSound : uint8
 	Ricochet,
 	/** A phone in a pocket */
 	Buzz,
+	/** A rubber duck under a shoe, and somebody who is asleep */
+	Squeak,
+	Snore,
 	Num
 };
 

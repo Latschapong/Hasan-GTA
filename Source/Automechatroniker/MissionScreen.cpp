@@ -219,7 +219,9 @@ void FMissionScreen::DrawNoise(const AMissions& Missions)
 		const FLinearColor Color = At < 0.55f ? Good : At < 0.8f ? MissionGold : MissionRed;
 		Box(Fainter(Color, bOn ? 1.f : 0.16f), Left + Index * BarWide, Top, BarWide - 3.f, 24.f);
 	}
-	Write(Loud < 0.55f ? TEXT("Frau Hufschmid is asleep") : Loud < 0.8f ? TEXT("Frau Hufschmid turns over") : TEXT("Frau Hufschmid is looking for her glasses"), Loud < 0.8f ? MissionWhite : MissionRed, Middle, Top + 36.f, 21.f);
+	static const TCHAR* const Hers[] = { TEXT("Frau Hufschmid is asleep"), TEXT("Frau Hufschmid turns over"), TEXT("Frau Hufschmid is looking for her glasses") };
+	const TCHAR* const* Words = Missions.GetNoiseWords() ? Missions.GetNoiseWords() : Hers;
+	Write(Words[Loud < 0.55f ? 0 : Loud < 0.8f ? 1 : 2], Loud < 0.8f ? MissionWhite : MissionRed, Middle, Top + 36.f, 21.f);
 }
 
 void FMissionScreen::DrawTalk(const AMissions& Missions)

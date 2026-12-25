@@ -100,6 +100,10 @@ public:
 	void HearHorn(const FVector& Place, const FVector& CarWay);
 	/** Gets away from Hasan and calls the police. False if they cannot do that now. */
 	bool StartCall(const FVector& About);
+	/** Goes for him, with a gun if there is one */
+	void Attack(AActor* Whom);
+	/** Knows this house: where to go next to get from one place to another. Without one they walk straight ahead */
+	void SetGuide(TFunction<FVector(const FVector& From, const FVector& To)>&& NewGuide) { Guide = MoveTemp(NewGuide); }
 	bool IsCalling() const { return State == ECitizenState::Call; }
 	/** 0..1, stays at 0 until the number is dialled */
 	float GetCallPart() const;
@@ -214,6 +218,8 @@ protected:
 	/** 0..1: how far they could walk this way */
 	double GetFreePart(const FVector& Way, double Distance) const;
 	bool CanSee(const FVector& Place) const;
+	/** The way to him, through doors if they know them */
+	FVector FindWayTo(const FVector& Him) const;
 	double GetWalkingPace() const;
 	AHasanCharacter* GetHasan() const;
 
@@ -306,6 +312,7 @@ protected:
 	FVector LastSmear = FVector::ZeroVector;
 	FVector LastWound = FVector::ZeroVector;
 
+	TFunction<FVector(const FVector& From, const FVector& To)> Guide;
 	bool bOccupied = false;
 	FVector OccupiedWith = FVector::ZeroVector;
 	int32 Purse = 0;

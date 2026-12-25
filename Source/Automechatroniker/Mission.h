@@ -138,7 +138,9 @@ public:
 	void SetGoal(const FString& Text);
 	void SetGoal(const FString& Text, const FVector& Place);
 	/** 0..1, or below 0: not shown */
-	void SetNoise(float NewNoise) { Noise = NewNoise; }
+	void SetNoise(float NewNoise, const TCHAR* const* Words = nullptr) { Noise = NewNoise; NoiseWords = Words; }
+	/** Three texts, from fast asleep to nearly awake, or null: Frau Hufschmid */
+	const TCHAR* const* GetNoiseWords() const { return NoiseWords; }
 	/** Seconds that are left, or below 0 */
 	void SetClock(float Seconds) { Clock = Seconds; }
 	/** What the player has decided, for later missions */
@@ -217,6 +219,7 @@ private:
 	FVector GoalPlace = FVector::ZeroVector;
 	float GoalNew = 0.f;
 	float Noise = -1.f;
+	const TCHAR* const* NoiseWords = nullptr;
 	float Clock = -1.f;
 
 	FMissionScene Scene;

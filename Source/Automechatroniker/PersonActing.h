@@ -52,7 +52,9 @@ enum class EPersonAct : uint8
 	/** On one knee, both hands at something low in front: turns a bolt */
 	Wrench,
 	/** Standing, bent over something at the height of the belly: an engine */
-	BendOver
+	BendOver,
+	/** Something large in front of the belly, both hands below it */
+	Haul
 };
 
 /** A short movement on top of that. */

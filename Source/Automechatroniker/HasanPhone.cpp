@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "HasanPhone.h"
+#include "Haul.h"
 #include "EdiDeals.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
@@ -416,7 +417,7 @@ bool UHasanPhoneComponent::CanHold() const
 {
 	const AHasanCharacter* Hasan = GetHasan();
 	return Hasan->GetController() && Hasan->GetDownTime() < 0.f && Hasan->GetWakingUp() <= 0.f && !Hasan->GetOpenTrunk() && !Hasan->IsRolling() && !Hasan->IsClimbing() && !Hasan->HasSurrendered()
-		&& !Hasan->Balance->IsBusy() && !Hasan->Body->IsBusyWithCar() && !Hasan->Weapons->IsWheelOpen() && !Hasan->Melee->IsCarrying() && !Hasan->Melee->IsHolding() && !Hasan->Cover->IsOn()
+		&& !Hasan->Balance->IsBusy() && !Hasan->Body->IsBusyWithCar() && !Hasan->Weapons->IsWheelOpen() && !Hasan->Melee->IsCarrying() && !Hasan->Haul->IsCarrying() && !Hasan->Melee->IsHolding() && !Hasan->Cover->IsOn()
 		&& Hasan->GetCharacterMovement()->IsMovingOnGround();
 }
 
