@@ -278,6 +278,52 @@ FHasanPose FHasanPose::Sneaking(float Time)
 	return Pose;
 }
 
+FHasanPose FHasanPose::Cover(float Time, float Low, bool bArmed)
+{
+	const float Breath = FMath::Sin(Time * 2.3f);
+	// Looks to one side, then to the other
+	const float Look = FMath::Clamp(2.2f * FMath::Sin(Time * 0.9f), -1.f, 1.f);
+	FHasanPose Standing;
+	Standing[EHasanBone::Pelvis] = Lean(-7.f);
+	Standing[EHasanBone::Chest] = Lean(3.f + 1.5f * Breath);
+	Standing[EHasanBone::Head] = Turn(58.f * Look) * Lean(4.f);
+	FHasanPose Sitting;
+	Sitting[EHasanBone::Pelvis] = Lean(-6.f);
+	Sitting[EHasanBone::Chest] = Lean(17.f + 1.5f * Breath);
+	Sitting[EHasanBone::Head] = Turn(52.f * Look) * Lean(6.f);
+	for (const float Side : { -1.f, 1.f })
+	{
+		const bool bLeft = Side < 0.f;
+		const EHasanBone Thigh = bLeft ? EHasanBone::ThighL : EHasanBone::ThighR;
+		const EHasanBone Shin = bLeft ? EHasanBone::ShinL : EHasanBone::ShinR;
+		const EHasanBone Foot = bLeft ? EHasanBone::FootL : EHasanBone::FootR;
+		const EHasanBone Upper = bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR;
+		const EHasanBone Fore = bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR;
+		Standing[Thigh] = Turn(Side * 9.f) * Swing(bLeft ? 24.f : 17.f);
+		Standing[Shin] = Swing(bLeft ? -22.f : -10.f);
+		Standing[Foot] = Swing(bLeft ? 5.f : 0.f);
+		// One foot flat, the other one on its toes under him
+		Sitting[Thigh] = Turn(Side * 14.f) * Swing(bLeft ? 118.f : 104.f);
+		Sitting[Shin] = Swing(bLeft ? -138.f : -146.f);
+		Sitting[Foot] = Swing(bLeft ? 26.f : 48.f);
+		// Flat hands on the wall behind him, or the elbows on his knees
+		Standing[Upper] = Spread(15.f, Side) * Swing(-13.f);
+		Standing[Fore] = Swing(12.f);
+		Sitting[Upper] = Spread(13.f, Side) * Swing(34.f);
+		Sitting[Fore] = Turn(-Side * 16.f) * Swing(52.f);
+	}
+	if (bArmed)
+	{
+		for (FHasanPose* Pose : { &Standing, &Sitting })
+		{
+			(*Pose)[EHasanBone::UpperArmR] = Spread(9.f, 1.f) * Swing(26.f);
+			(*Pose)[EHasanBone::ForearmR] = Turn(-8.f) * Swing(122.f);
+		}
+	}
+	Standing.Blend(Sitting, Low);
+	return Standing;
+}
+
 FHasanPose FHasanPose::Walk(float StepPhase, float RunAlpha, float CycleLength, float Sneak)
 {
 	FHasanPose Pose;
@@ -757,6 +803,20 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose.Blend(FHasanPose::Sneaking(IdleTime), Low);
 	}
 	Pose.Blend(FHasanPose::Walk(StepPhase, RunAlpha, CycleLength, Low), MoveAlpha);
+	if (CoverAlpha > 0.f)
+	{
+		Pose.Blend(FHasanPose::Cover(IdleTime, CoverLow, Gun.IsValid() && !GunHold.bLong), SmoothRamp(CoverAlpha));
+	}
+	if (BlindAlpha * CoverLow > 0.f)
+	{
+		// Shooting over it without looking: down on his heels, the head below the edge
+		const float Ducks = SmoothRamp(BlindAlpha) * CoverLow;
+		FHasanPose Ducked = FHasanPose::Cover(IdleTime, 1.f, false);
+		Ducked[EHasanBone::Pelvis] = Lean(10.f);
+		Ducked[EHasanBone::Chest] = Lean(20.f);
+		Ducked[EHasanBone::Head] = Turn(24.f) * Lean(26.f);
+		Pose.Blend(Ducked, Ducks);
+	}
 	if (LimpAlpha > 0.01f && !bScripted)
 	{
 		// Whenever the bad right leg has to carry him he gives way to that side and drags himself over it
@@ -794,8 +854,9 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::Pelvis] = Turn(InHips) * Pose[EHasanBone::Pelvis];
 		Pose[EHasanBone::ThighL] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighL];
 		Pose[EHasanBone::ThighR] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighR];
+		const float Looks = GunRaised * (1.f - BlindAlpha);
 		// Ready to shoot, he stands like somebody who means it: one foot forward, knees soft, weight on the front foot
-		const float Stand = SmoothRamp(GunRaised) * (1.f - MoveAlpha) * (1.f - SneakAlpha);
+		const float Stand = SmoothRamp(Looks) * (1.f - MoveAlpha) * (1.f - SneakAlpha);
 		if (Stand > 0.f)
 		{
 			const bool bLeftFront = !GunHold.bOneHand;
@@ -819,12 +880,12 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			: GunHold.bOneHand ? -42.f : 6.f;
 		const FQuat AimChest = Turn(Side - InPelvis) * Lean((GunHold.bLong ? 9.f : 3.f) - 0.35f * AimPitch);
 		const FQuat AimHead = Tip(GunHold.bShoulder ? -4.f : GunHold.bLong ? 17.f : GunHold.bThrown ? 0.f : 5.f) * Turn(-Side) * Lean((GunHold.bLong && !GunHold.bShoulder ? 17.f : 3.f) - 0.6f * AimPitch);
-		Pose[EHasanBone::Chest] = FQuat::Slerp(Pose[EHasanBone::Chest], AimChest, GunRaised);
-		Pose[EHasanBone::Head] = FQuat::Slerp(Pose[EHasanBone::Head], AimHead, GunRaised);
+		Pose[EHasanBone::Chest] = FQuat::Slerp(Pose[EHasanBone::Chest], AimChest, Looks);
+		Pose[EHasanBone::Head] = FQuat::Slerp(Pose[EHasanBone::Head], AimHead, Looks);
 		if (GunHold.bOneHand || GunHold.bThrown)
 		{
-			Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Spread(9.f, -1.f) * Swing(-10.f), GunRaised * (1.f - MoveAlpha));
-			Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(28.f), GunRaised * (1.f - MoveAlpha));
+			Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Spread(9.f, -1.f) * Swing(-10.f), Looks * (1.f - MoveAlpha));
+			Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(28.f), Looks * (1.f - MoveAlpha));
 		}
 	}
 	else if (FMath::Abs(LegYaw) > 0.5f)
@@ -1005,7 +1066,9 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose.Blend(Now, Amount);
 		OnFeet = FMath::Lerp(OnFeet, ClimbPose.Floor, Amount);
 	}
-	ApplyPose(Pose, OnFeet, FVector(Acting->GetLunge(), Onto, 0.f) * OnFeet);
+	// Against the wall behind him
+	const double Back = -29.0 * SmoothRamp(CoverAlpha);
+	ApplyPose(Pose, OnFeet, FVector(Acting->GetLunge() + Back, Onto, 0.f) * OnFeet);
 }
 
 void UHasanBodyComponent::SetHandTarget(const USceneComponent* Thing, const FVector& PlaceOnIt)
@@ -1358,7 +1421,16 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 		const FQuat Straight = FRotationMatrix::MakeFromXZ(Pivot + Way - AimPlace, FVector(0.0, 0.0, 1.0)).ToQuat();
 		const FQuat AimTurn = GunHold.bOneHand ? Straight * Tip(-18.f) : Straight; // top of the gun to the left
 		const float Up = SmoothRamp(GunRaised);
-		if (GunHold.bThrown)
+		if (BlindAlpha > 0.f && !GunHold.bThrown)
+		{
+			// Only the arms: the eyes stay behind the wall
+			const FVector There = GetComponentTransform().InverseTransformPosition(BlindPlace);
+			const FQuat Along = FRotationMatrix::MakeFromXZ(GetComponentTransform().InverseTransformPosition(GunAimAt) - There, FVector(0.0, 0.0, 1.0)).ToQuat();
+			const float Part = SmoothRamp(BlindAlpha);
+			Place = FMath::Lerp(Place, FMath::Lerp(AimPlace, There, static_cast<double>(Part)), static_cast<double>(Up));
+			Turned = FQuat::Slerp(Turned, FQuat::Slerp(AimTurn, Along, Part), Up);
+		}
+		else if (GunHold.bThrown)
 		{
 			// Beside the head, far back, over the shoulder to the front, and down
 			const FVector Places[] = { FVector(6.0, 27.0, 14.0), FVector(-20.0, 30.0, 12.0), FVector(44.0, 8.0, 18.0), FVector(26.0, -8.0, -28.0) };

@@ -8,6 +8,7 @@
 #include "Explosive.h"
 #include "HasanCar.h"
 #include "HasanClimb.h"
+#include "HasanCover.h"
 #include "CarRadio.h"
 #include "HasanEars.h"
 #include "HasanHealth.h"
@@ -134,6 +135,7 @@ AHasanCharacter::AHasanCharacter()
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
+	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
@@ -189,6 +191,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
 	MakeAction(SneakAction, TEXT("IA_Sneak_Code"), EInputActionValueType::Boolean);
 	MakeAction(SurrenderAction, TEXT("IA_Surrender_Code"), EInputActionValueType::Boolean);
+	MakeAction(CoverAction, TEXT("IA_Cover_Code"), EInputActionValueType::Boolean);
 	MakeAction(InstinctAction, TEXT("IA_Instinct_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
@@ -261,6 +264,8 @@ void AHasanCharacter::EnsureDefaultInput()
 
 	// Hands up: H. On the controller it is D-pad down, as long as there are no bombs to set off
 	Context->MapKey(SurrenderAction, EKeys::H);
+	Context->MapKey(CoverAction, EKeys::Q);
+	Context->MapKey(CoverAction, EKeys::Gamepad_RightShoulder);
 	Context->MapKey(InstinctAction, EKeys::X);
 	Context->MapKey(InstinctAction, EKeys::Gamepad_RightThumbstick);
 
@@ -393,6 +398,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(SneakAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSneaking);
 	}
+	if (CoverAction)
+	{
+		Input->BindAction(CoverAction, ETriggerEvent::Started, this, &AHasanCharacter::UseCover);
+	}
 	if (InstinctAction)
 	{
 		Input->BindAction(InstinctAction, ETriggerEvent::Started, this, &AHasanCharacter::UseInstinct);
@@ -452,9 +461,15 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 	const FVector Forward = FRotationMatrix(YawOnly).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawOnly).GetUnitAxis(EAxis::Y);
 
+	const FVector Stick = (Forward * Axis.Y + Right * Axis.X).GetClampedToMaxSize(1.0);
 	if (Balance->IsReeling())
 	{
-		Balance->SetStick((Forward * Axis.Y + Right * Axis.X).GetClampedToMaxSize(1.0));
+		Balance->SetStick(Stick);
+		return;
+	}
+	if (Cover->IsOn())
+	{
+		Cover->SetStick(Stick);
 		return;
 	}
 	AddMovementInput(Forward, Axis.Y);
@@ -553,6 +568,14 @@ void AHasanCharacter::StartJump()
 	if (Melee->IsCarrying())
 	{
 		return; // too heavy
+	}
+	if (Cover->IsOn())
+	{
+		// Over it, if it is not too high
+		const FVector Over = Cover->GetWay();
+		Cover->Leave();
+		Climb->TryStart(Over, 105.f, false);
+		return;
 	}
 	if (bSneaking && !Weapons->IsAiming())
 	{
@@ -878,6 +901,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	UpdateRoll(DeltaSeconds);
 	Climb->Update(DeltaSeconds);
 	Balance->Update(DeltaSeconds);
+	Cover->Update(DeltaSeconds);
 	if (Controller && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
 	{
 		// In the air he grabs an edge by himself, if the stick points there
@@ -899,7 +923,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	}
 
 	bSneaking = bSneaking && !IsHelpless() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding();
-	Body->SetSneaking(bSneaking && !IsRolling());
+	Body->SetSneaking((bSneaking || Cover->IsLow()) && !IsRolling());
 	Body->SetLimping(DownTime < 0.f && Health->GetPart() < BadlyHurt ? 1.f : 0.f);
 
 	UpdatePace();
@@ -952,6 +976,20 @@ void AHasanCharacter::UpdatePace()
 		WorldPace = Wanted;
 		UGameplayStatics::SetGlobalTimeDilation(this, Wanted);
 	}
+}
+
+void AHasanCharacter::UseCover()
+{
+	if (Cover->IsOn())
+	{
+		Cover->Leave();
+		return;
+	}
+	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Weapons->IsWheelOpen())
+	{
+		return;
+	}
+	Cover->Switch(FindWay());
 }
 
 void AHasanCharacter::UseInstinct()
@@ -1061,6 +1099,7 @@ void AHasanCharacter::UseTrunk()
 	{
 		return;
 	}
+	Cover->Leave();
 	Trunk = Car;
 	TrunkTime = 0.f;
 	TrunkStepPause = 0.3f;
@@ -1151,7 +1190,7 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Trunk.IsValid())
+	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
 	{
 		return;
 	}
@@ -1309,6 +1348,7 @@ void AHasanCharacter::SwitchSurrender()
 		StopFiring();
 		StopSprint();
 		bSneaking = false;
+		Cover->Leave();
 		bSurrendered = true;
 	}
 }
@@ -1368,6 +1408,7 @@ void AHasanCharacter::StartSprint()
 		SwapInTrunk();
 		return;
 	}
+	Cover->Leave();
 	bSneaking = false;
 	bSprinting = true; // UpdateFacing sets the speed
 }

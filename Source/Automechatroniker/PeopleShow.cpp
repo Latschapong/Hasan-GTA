@@ -10,6 +10,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanClimb.h"
+#include "HasanCover.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
@@ -143,6 +144,7 @@ void APeopleShow::Scene(const TCHAR* Name, const FVector& Eye, const FVector& Lo
 		Hasan->Weapons->Select(0);
 		Hasan->Health->Heal();
 		Hasan->Balance->Stop();
+		Hasan->Cover->Leave();
 		Hasan->GetCharacterMovement()->StopMovementImmediately();
 		Hasan->SetActorLocationAndRotation(Home.GetLocation(), Home.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
 		APlayerController* Player = GetWorld()->GetFirstPlayerController();
@@ -323,7 +325,7 @@ void APeopleShow::Plan()
 	Then(1.5f, [this]() { Note(TEXT("after")); });
 
 	Scene(TEXT("shotgun"), FVector(150.0, -380.0, 60.0), FVector(230.0, 0.0, -15.0));
-	Then(0.1f, [this]() { Hasan->Weapons->Select(3); });
+	Then(0.1f, [this]() { Hasan->Weapons->MoveTo(3, EWeaponPlace::OnHasan); Hasan->Weapons->Select(3); });
 	Then(1.f, [this]() { Somebody(330.0, 0.0, 180.f, Casual, 0); Somebody(420.0, 70.0, 180.f, Grandma, 1); });
 	Then(0.1f, [this]() { Hasan->Weapons->SetAiming(true); });
 	Then(0.7f, [this]() { Hasan->Weapons->SetTrigger(true); });
@@ -348,15 +350,39 @@ void APeopleShow::Plan()
 	// ---- Pushed from the side ----
 	const FVector InFront(430.0, 130.0, 30.0);
 	Scene(TEXT("stagger"), InFront, FVector(0.0, 90.0, -15.0));
-	Then(0.6f, [this]() { Hasan->Balance->Push(Hasan->GetActorRightVector() * 270.0); });
+	Then(0.6f, [this]() { Hasan->Balance->Push(Hasan->GetActorRightVector() * 235.0); });
 	Picture(0.24f, TEXT("stagger-1"));
 	Picture(0.35f, TEXT("stagger-2"));
 	Then(1.5f, [this]() { Note(Hasan->Balance->IsBusy() ? TEXT("he is still NOT on his feet") : TEXT("on his feet")); });
-	Scene(TEXT("fall"), InFront, FVector(0.0, 120.0, -40.0));
+	Scene(TEXT("fall"), FVector(620.0, 420.0, 60.0), FVector(0.0, 330.0, -50.0));
 	Then(0.6f, [this]() { Hasan->Balance->Push(Hasan->GetActorRightVector() * 520.0); });
 	Picture(0.5f, TEXT("fall-1"));
 	Picture(0.9f, TEXT("fall-2"));
 	Then(3.2f, [this]() { Note(Hasan->Balance->IsBusy() ? TEXT("he is still NOT on his feet") : TEXT("on his feet")); });
+
+	// ---- Behind walls: sits there, shoots over it without looking, looks over it; and around the corner of a high one ----
+	const FVector BehindHim(-330.0, -230.0, 60.0);
+	Scene(TEXT("cover"), BehindHim, FVector(40.0, 0.0, -40.0));
+	Then(0.1f, [this]() { PutBlock(140.0, FVector(20.0, 170.0, 49.0)); Hasan->Weapons->Select(1); });
+	Then(0.4f, [this]() { Note(Hasan->Cover->Switch(Hasan->GetActorForwardVector()) ? TEXT("behind it") : TEXT("does NOT hide")); });
+	Picture(1.3f, TEXT("cover-low"));
+	Then(0.2f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Then(0.1f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Picture(0.4f, TEXT("cover-blind"));
+	Then(1.2f, [this]() { Hasan->Weapons->SetAiming(true); });
+	Picture(0.7f, TEXT("cover-peek"));
+	Then(0.2f, [this]() { Hasan->Weapons->SetAiming(false); });
+	Then(0.6f, [this]() { Note(Hasan->Cover->IsLow() ? TEXT("down again") : TEXT("NOT down again")); Hasan->Cover->Leave(); });
+	Scene(TEXT("corner"), FVector(-280.0, 330.0, 60.0), FVector(40.0, 60.0, -10.0));
+	Then(0.1f, [this]() { PutBlock(140.0, FVector(20.0, 30.0, 130.0)); Hasan->Weapons->Select(1); });
+	Then(0.4f, [this]() { Note(Hasan->Cover->Switch(Hasan->GetActorForwardVector()) ? TEXT("behind it") : TEXT("does NOT hide")); });
+	Picture(1.3f, TEXT("cover-high"));
+	Then(0.2f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Then(0.1f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Picture(0.4f, TEXT("cover-corner-blind"));
+	Then(1.2f, [this]() { Hasan->Weapons->SetAiming(true); });
+	Picture(0.7f, TEXT("cover-corner-peek"));
+	Then(0.3f, [this]() { Hasan->Cover->Leave(); });
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

@@ -13,6 +13,7 @@ class AHasanCar;
 class UHasanBalanceComponent;
 class UHasanBodyComponent;
 class UHasanClimbComponent;
+class UHasanCoverComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanInstinctComponent;
@@ -132,6 +133,10 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanBalanceComponent> Balance;
 
+	/** Behind walls and cars: leans there, looks out, shoots without looking */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanCoverComponent> Cover;
+
 	/** Walls, fences, cars: up and over */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanClimbComponent> Climb;
@@ -209,6 +214,10 @@ public:
 	/** C or left stick pressed: crouches and hides, and up again */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SneakAction;
+
+	/** Q or RB: behind the next wall or car, and out again */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> CoverAction;
 
 	/** H: hands up, and down again */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
@@ -292,6 +301,7 @@ private:
 	void SetSlowMotion(bool bSlow);
 	/** How fast the world goes: the wheel, a knockout or his instinct slow it down */
 	void UpdatePace();
+	void UseCover();
 	void SwitchSneaking();
 	void UpdateSurrender();
 	float FindWalkSpeed() const;
