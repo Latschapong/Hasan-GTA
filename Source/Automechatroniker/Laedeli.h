@@ -3,15 +3,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
 #include "ListMenu.h"
+#include "ShopHouse.h"
 #include "Laedeli.generated.h"
 
 class ACameraActor;
 class AHasanCharacter;
-class AMate;
-class AMissions;
-class UBoxComponent;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 
@@ -21,21 +18,15 @@ class UProceduralMeshComponent;
  * In the back room is a safe: turn the dial and listen, or blow it open, and part of the money burns.
  */
 UCLASS()
-class AUTOMECHATRONIKER_API ALaedeli : public AActor
+class AUTOMECHATRONIKER_API ALaedeli : public AShopHouse
 {
 	GENERATED_BODY()
 
 public:
 	ALaedeli();
 
-	virtual void Tick(float DeltaSeconds) override;
-
 	/** Needs a flat place of 11 x 12 m. Yaw: where the door looks */
 	static ALaedeli* Put(UWorld* World, const FVector& Ground, float Yaw);
-
-	/** Places in the shop: X out through the door, Y to the right, 0 = the middle on the ground */
-	FVector ToWorld(const FVector& Local) const { return GetActorTransform().TransformPosition(Local); }
-	FVector ToLocal(const FVector& Spot) const { return GetActorTransform().InverseTransformPosition(Spot); }
 
 	/** Something explodes. Blows the safe open if it is near enough */
 	void TakeBlast(const FVector& Location, float Power);
@@ -59,6 +50,9 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void Live(AHasanCharacter& Hasan, float DeltaSeconds) override;
+	virtual bool IsDoorFree(const AHasanCharacter& Hasan) const override;
+	virtual void Greet() override;
 
 private:
 	/** What the shopkeeper does if somebody points a gun at them */
@@ -70,21 +64,15 @@ private:
 		Shotgun
 	};
 
-	void AddWall(const FVector& Middle, const FVector& Half);
 	/** Everything is new: another shopkeeper, a full till, a closed safe */
 	void Reopen();
-	void UpdateClerk(const AHasanCharacter& Hasan, float DeltaSeconds);
-	void UpdateDoor(const AHasanCharacter& Hasan, float DeltaSeconds);
+	void UpdateStaff(const AHasanCharacter& Hasan, float DeltaSeconds);
 	void UpdateRobbery(AHasanCharacter& Hasan, float DeltaSeconds);
 	void UpdateAlarm(const AHasanCharacter& Hasan, float DeltaSeconds);
 	void SetRobbery(ERobbery NewRobbery);
-	/** Is his gun on the shopkeeper right now? */
-	bool IsAimedAt(const AHasanCharacter& Hasan) const;
-	bool HasClerk() const;
 	/** Scares them so much for a while (seconds) that everything goes faster */
 	void Hurry(float Seconds, float Fear);
 	void PressButton(const TCHAR* Text);
-	void SayOne(TArrayView<const TCHAR* const> Lines);
 	/** From the shopkeeper's side of the counter, or from the back room */
 	bool IsBehindCounter(const FVector& Local) const;
 
@@ -107,12 +95,6 @@ private:
 	int32 GetDialNumber() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
-	TObjectPtr<UProceduralMeshComponent> Place;
-
-	UPROPERTY(VisibleAnywhere, Category = "Look")
-	TObjectPtr<UProceduralMeshComponent> Door;
-
-	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> SafeDoor;
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
@@ -126,22 +108,11 @@ private:
 	TObjectPtr<UProceduralMeshComponent> BagOnCounter;
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
-	TObjectPtr<UPointLightComponent> Lamp;
-
-	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UPointLightComponent> OfficeLamp;
-
-	UPROPERTY(VisibleAnywhere, Category = "Look")
-	TObjectPtr<UPointLightComponent> SignLamp;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UBoxComponent> DoorWall;
 
 	UPROPERTY(Transient)
 	TObjectPtr<ACameraActor> Camera;
 
-	TWeakObjectPtr<AMissions> Missions;
-	TWeakObjectPtr<AMate> Clerk;
 	ERobbery Robbery = ERobbery::None;
 	float RobberyTime = 0.f;
 	ECourage Courage = ECourage::None;
@@ -155,8 +126,6 @@ private:
 	int32 LastAmmo = 0;
 	int32 LastSlot = 0;
 	float ClerkHealth = 100.f;
-	float LinePause = 0.f;
-	int32 Topic = 0;
 	/** Seconds that Hasan has been where he does not belong */
 	float TrespassTime = 0.f;
 	int32 TillFrancs = 0;
@@ -167,9 +136,6 @@ private:
 	float RingPause = 0.f;
 	/** Seconds until it opens again */
 	float ClosedTime = 0.f;
-	bool bGreeted = false;
-	/** 0 closed, 1 open */
-	float DoorOpen = 0.f;
 
 	// ---- Buying ----
 	FListMenu Menu;

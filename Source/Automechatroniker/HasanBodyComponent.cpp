@@ -601,24 +601,92 @@ void UHasanBodyComponent::BeginPlay()
 		}
 	}
 	PrepareHands();
+	HeadPositions = RestSections[0].Positions;
 
-	Dress(Outfit);
+	for (TObjectPtr<UProceduralMeshComponent>* Extra : { &Hat, &Glasses })
+	{
+		*Extra = NewObject<UProceduralMeshComponent>(GetOwner());
+		(*Extra)->SetupAttachment(this);
+		(*Extra)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		(*Extra)->RegisterComponent();
+	}
+	Dress(Wears, 0.f);
 }
 
-int32 UHasanBodyComponent::GetNumOutfits()
+void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength)
 {
-	return static_cast<int32>(UE_ARRAY_COUNT(AutoData_Hasan::Looks));
-}
-
-void UHasanBodyComponent::Dress(int32 NewOutfit)
-{
-	Outfit = FMath::Clamp(NewOutfit, 0, GetNumOutfits() - 1);
+	Wears = NewLook;
+	if (HeadPositions.Num() == 0)
+	{
+		return; // not built yet, BeginPlay does it
+	}
+	// ---- Colours: every part of the body has its own picture. The skin and his glasses are the same on all of them ----
+	constexpr int32 NumLooks = static_cast<int32>(UE_ARRAY_COUNT(AutoData_Hasan::Looks));
+	const auto GetFile = [](int32 Index)
+	{
+		return AutoData_Hasan::Looks[FMath::Clamp(Index, 0, NumLooks - 1)];
+	};
+	// head, hair, hoodie, jeans, shoe, hand, glasses
+	const TArray<const TCHAR*> Files = { GetFile(Wears.Get(EWear::Beard)), GetFile(Wears.Get(EWear::Dye)), GetFile(Wears.Get(EWear::Top)), GetFile(Wears.Get(EWear::Trousers)), GetFile(Wears.Get(EWear::Shoes)), GetFile(0), GetFile(0) };
 	// The same picture as on the model, but blood can be painted on it
-	if (UMaterialInterface* Material = AutoMaterials::Person(this, AutoData_Hasan::Looks[Outfit]))
+	if (UMaterialInterface* Material = AutoMaterials::PersonMix(this, TEXT("T_HasanParts.png"), Files))
 	{
 		SetMaterial(0, Material);
 	}
 	PaintBlood();
+
+	// ---- Hair: between where it was modelled and the skin below it. Whatever has to disappear goes into the head ----
+	TArray<FVector>& Rest = RestSections[0].Positions;
+	const FVector HeadMiddle(-1.5, 0.0, 166.0);
+	const int32 Cut = Wears.Get(EWear::Cut);
+	const bool bHat = Wears.Get(EWear::Hat) > 0;
+	const int32 FirstHair = AutoData_Hasan::PartStarts[1];
+	for (int32 Index = FirstHair; Index < AutoData_Hasan::PartStarts[2]; ++Index)
+	{
+		const FVector& Long = HeadPositions[Index];
+		const int32* Below = &AutoData_Hasan::Scalp[(Index - FirstHair) * 3];
+		const FVector Skin(0.01 * Below[0], 0.01 * Below[1], 0.01 * Below[2]);
+		// Undercut: long on top, nearly nothing at the sides. Short: the same everywhere, and none in the neck
+		const float Top = SmoothRamp(static_cast<float>((Long.Z - 169.5) / 3.5));
+		const float Neck = SmoothRamp(static_cast<float>((160.0 - Long.Z) / 4.0));
+		float Part = Cut == 1 ? FMath::Lerp(0.14f, 0.9f, Top) : Cut == 2 ? 0.3f : 1.f;
+		float Hidden = Cut == 0 ? 0.f : Cut == 3 ? 1.f : Neck;
+		if (bHat)
+		{
+			const float Under = SmoothRamp(static_cast<float>((Long.Z - 167.5 - 0.12 * Long.X) / 2.5));
+			Part = FMath::Lerp(Part, FMath::Min(Part, 0.1f), Under);
+		}
+		Rest[Index] = FMath::Lerp(Skin + (Long - Skin) * Part, HeadMiddle + (Skin - HeadMiddle) * 0.55, static_cast<double>(Hidden));
+	}
+
+	// ---- Beard: chin and cheeks grow, the mouth stays free ----
+	for (int32 Index = 0; Index < FirstHair; ++Index)
+	{
+		const FVector& Shaved = HeadPositions[Index];
+		const double Side = FMath::Abs(Shaved.Y);
+		const float Low = SmoothRamp(static_cast<float>((160.6 + 0.3 * FMath::Max(0.0, Side - 3.0) - Shaved.Z) / 2.6)) * SmoothRamp(static_cast<float>((Shaved.Z - 151.0) / 2.5));
+		const float Front = SmoothRamp(static_cast<float>((Shaved.X - 0.2) / 3.0));
+		const float Mouth = Side < 3.0 && Shaved.Z > 157.0 && Shaved.X > 6.0 ? 0.f : 1.f;
+		const float Chin = 1.f - SmoothRamp(static_cast<float>((Side - 1.6) / 3.4)); // hangs down there, and stays close to the cheeks
+		const float Grows = Low * Front * Mouth * BeardLength;
+		Rest[Index] = Shaved + RestSections[0].Normals[Index] * (FMath::Lerp(0.14, 0.42, static_cast<double>(Chin)) * Grows) - FVector(-0.25 * Chin * Grows, 0.0, FMath::Lerp(0.15, 1.0, static_cast<double>(Chin)) * Grows * SmoothRamp(static_cast<float>((158.0 - Shaved.Z) / 3.0)));
+	}
+
+	// ---- Glasses and hats ----
+	for (int32 Index = AutoData_Hasan::PartStarts[6]; Index < AutoData_Hasan::PartStarts[7]; ++Index)
+	{
+		Rest[Index] = Wears.Get(EWear::Glasses) == 0 ? HeadPositions[Index] : HeadMiddle;
+	}
+	const auto Put = [](UProceduralMeshComponent* Target, const FAutoModel* Model)
+	{
+		Target->ClearAllMeshSections();
+		if (Model)
+		{
+			AutoModels::Build(Target, *Model);
+		}
+	};
+	Put(Hat, HasanStyle::GetHat(Wears.Get(EWear::Hat)));
+	Put(Glasses, HasanStyle::GetGlasses(Wears.Get(EWear::Glasses)));
 }
 
 FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
@@ -1726,6 +1794,10 @@ void UHasanBodyComponent::BendSkin(const FQuat* BoneRotation, const FVector* Bon
 		LastPosition[Bone] = BonePosition[Bone];
 	}
 	const int32 ChestBone = static_cast<int32>(EHasanBone::Chest);
+	const int32 HeadBone = static_cast<int32>(EHasanBone::Head);
+	const FTransform HeadMove(BoneRotation[HeadBone], BonePosition[HeadBone] - BoneRotation[HeadBone].RotateVector(FVector(AutoData_Hasan::Joints[HeadBone])));
+	Hat->SetRelativeTransform(HeadMove);
+	Glasses->SetRelativeTransform(HeadMove);
 	ChestMove = FTransform(BoneRotation[ChestBone], BonePosition[ChestBone] - BoneRotation[ChestBone].RotateVector(FVector(AutoData_Hasan::Joints[ChestBone])));
 
 	// ---- Arms: a hand that turns takes the sleeve along little by little, not all of it in the elbow ----

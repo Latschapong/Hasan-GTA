@@ -13,6 +13,7 @@
 #include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
+#include "HasanStyle.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "LootBag.h"
@@ -142,6 +143,7 @@ AHasanCharacter::AHasanCharacter()
 	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
+	Style = CreateDefaultSubobject<UHasanStyleComponent>(TEXT("Style"));
 	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
 	Bag = CreateDefaultSubobject<ULootBagComponent>(TEXT("Bag"));
 	Bag->SetupAttachment(Body);

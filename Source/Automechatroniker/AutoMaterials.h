@@ -42,6 +42,12 @@ namespace AutoMaterials
 	UMaterialInterface* Person(UObject* Owner, const TCHAR* FileName);
 
 	/**
+	 * The same for somebody who can change single clothes: every part of the body comes from its own picture.
+	 * PartsFile: says for every pixel which part it belongs to (30 x its number). Only for one person at a time.
+	 */
+	UMaterialInterface* PersonMix(UObject* Owner, const TCHAR* PartsFile, const TArray<const TCHAR*>& Files);
+
+	/**
 	 * Blood on the ground and on walls, cut out of T_Blood.jpg. Vertex colours: red = how far the spot has grown (0..1),
 	 * green = how fresh it is (1 = wet), blue = flesh instead of blood. Null if missing.
 	 */

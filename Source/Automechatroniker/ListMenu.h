@@ -15,6 +15,8 @@ enum class EListKey : uint8
 	None,
 	Up,
 	Down,
+	Left,
+	Right,
 	Ok,
 	Back
 };
@@ -47,6 +49,8 @@ public:
 	int32 Row = 0;
 	/** What the chosen one is good for */
 	FString Text;
+	/** Somebody who stands beside it says something. In a box of its own below the list */
+	FString Said;
 	FString Keys;
 	/** False: only the black picture before and after it */
 	bool bList = true;

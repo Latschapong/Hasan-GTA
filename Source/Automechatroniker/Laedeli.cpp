@@ -3,7 +3,6 @@
 #include "Laedeli.h"
 #include "AutoModel.h"
 #include "CrashEffects.h"
-#include "GameClock.h"
 #include "GunSounds.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
@@ -29,21 +28,13 @@
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/Laedeli.inl"
-#include "ModelData/LaedeliDoor.inl"
 #include "ModelData/SafeDial.inl"
 #include "ModelData/SafeDoor.inl"
 
 namespace
 {
 	// ---- The same numbers as in Tools/Blender/laedeli.py, with Y to the right ----
-	constexpr double ShopBack = -400.0;
-	constexpr double ShopFront = 290.0;
-	constexpr double ShopHalfY = 440.0;
 	constexpr double ShopDivide = -170.0;
-	constexpr double ShopHigh = 290.0;
-	const FVector ShopDoorClosed(281.0, 220.0, 2.0);
-	/** Behind the big window */
-	constexpr double ShopDoorWay = -132.0;
 	const FVector ShopClerk(95.0, -310.0, 0.0);
 	const FVector ShopTill(40.0, -230.0, 118.0);
 	const FVector ShopBag(75.0, -222.0, 109.0);
@@ -53,8 +44,6 @@ namespace
 	/** Measured from the hinge */
 	const FVector SafeDialPlace(6.2, 30.0, 2.0);
 
-	constexpr double ClerkComes = 6500.0;
-	constexpr double ClerkGoes = 8500.0;
 	/** Until the shop opens again after a robbery (s) */
 	constexpr float ShopClosedTime = 900.f;
 	/** Without any hurry the bag is full after so many seconds */
@@ -126,51 +115,32 @@ namespace
 
 ALaedeli::ALaedeli()
 {
-	PrimaryActorTick.bCanEverTick = true;
-
-	Place = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Place"));
-	RootComponent = Place;
-	Door = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Door"));
 	SafeDoor = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SafeDoor"));
 	Dial = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Dial"));
 	Notes = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Notes"));
 	BagOnCounter = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BagOnCounter"));
-	for (UProceduralMeshComponent* Mesh : { Door.Get(), SafeDoor.Get(), Notes.Get(), BagOnCounter.Get() })
+	for (UProceduralMeshComponent* Mesh : { SafeDoor.Get(), Notes.Get(), BagOnCounter.Get() })
 	{
 		Mesh->SetupAttachment(RootComponent);
 	}
 	Dial->SetupAttachment(SafeDoor);
-	for (UProceduralMeshComponent* Mesh : { Place.Get(), Door.Get(), SafeDoor.Get(), Dial.Get(), Notes.Get(), BagOnCounter.Get() })
+	for (UProceduralMeshComponent* Mesh : { SafeDoor.Get(), Dial.Get(), Notes.Get(), BagOnCounter.Get() })
 	{
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
-	Door->SetRelativeLocation(ShopDoorClosed);
 	SafeDoor->SetRelativeLocation(SafeHinge);
 	Dial->SetRelativeLocation(SafeDialPlace);
 	Notes->SetRelativeLocation(SafeMiddle + FVector(4.0, 0.0, 9.0));
 	BagOnCounter->SetRelativeLocationAndRotation(ShopBag, FRotator(0.0, 78.0, 0.0));
 	BagOnCounter->SetVisibility(false);
 
-	Lamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lamp"));
-	Lamp->SetRelativeLocation(FVector(60.0, -40.0, 262.0));
-	Lamp->SetLightColor(FLinearColor(1.f, 0.96f, 0.88f));
-	Lamp->SetAttenuationRadius(1000.f);
-	Lamp->SetIntensity(9000.f);
 	OfficeLamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("OfficeLamp"));
 	OfficeLamp->SetRelativeLocation(FVector(-285.0, -200.0, 255.0));
 	OfficeLamp->SetLightColor(FLinearColor(1.f, 0.9f, 0.72f));
 	OfficeLamp->SetAttenuationRadius(650.f);
 	OfficeLamp->SetIntensity(3500.f);
-	SignLamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("SignLamp"));
-	SignLamp->SetRelativeLocation(FVector(430.0, 0.0, 330.0));
-	SignLamp->SetLightColor(FLinearColor(0.75f, 1.f, 0.8f));
-	SignLamp->SetAttenuationRadius(1200.f);
-	SignLamp->SetIntensity(0.f);
-	for (UPointLightComponent* Each : { Lamp.Get(), OfficeLamp.Get(), SignLamp.Get() })
-	{
-		Each->SetupAttachment(RootComponent);
-		Each->SetCastShadows(false);
-	}
+	OfficeLamp->SetupAttachment(RootComponent);
+	OfficeLamp->SetCastShadows(false);
 }
 
 ALaedeli* ALaedeli::Put(UWorld* World, const FVector& Ground, float Yaw)
@@ -184,59 +154,29 @@ ALaedeli* ALaedeli::Put(UWorld* World, const FVector& Ground, float Yaw)
 	return World->SpawnActor<ALaedeli>(ALaedeli::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
 }
 
-void ALaedeli::AddWall(const FVector& Middle, const FVector& Half)
-{
-	UBoxComponent* Wall = NewObject<UBoxComponent>(this);
-	Wall->SetupAttachment(RootComponent);
-	Wall->SetRelativeLocation(Middle);
-	Wall->InitBoxExtent(Half);
-	Wall->SetCollisionProfileName(TEXT("BlockAll"));
-	Wall->SetGenerateOverlapEvents(false);
-	Wall->RegisterComponent();
-}
-
 void ALaedeli::BeginPlay()
 {
 	Super::BeginPlay();
 	AutoModels::Build(Place, AutoData_Laedeli::Model);
-	AutoModels::Build(Door, AutoData_LaedeliDoor::Model);
 	AutoModels::Build(SafeDoor, AutoData_SafeDoor::Model);
 	AutoModels::Build(Dial, AutoData_SafeDial::Model);
 	ULootBagComponent::BuildBag(BagOnCounter);
 	AutoModels::BuildBox(Notes, FVector(14.0, 20.0, 7.0), FLinearColor(0.16f, 0.36f, 0.2f));
 
-	// ---- Walls. The front has a door and a window, and nobody climbs through the window ----
-	constexpr double HalfHigh = 0.5 * (ShopHigh + 34.0);
-	AddWall(FVector(ShopBack - 8.0, 0.0, HalfHigh), FVector(8.0, ShopHalfY + 16.0, HalfHigh));
-	for (const double Side : { -1.0, 1.0 })
-	{
-		AddWall(FVector(0.5 * (ShopBack + ShopFront), Side * (ShopHalfY + 8.0), HalfHigh), FVector(0.5 * (ShopFront - ShopBack) + 16.0, 8.0, HalfHigh));
-	}
-	AddWall(FVector(ShopFront + 8.0, 0.5 * (290.0 + ShopHalfY), HalfHigh), FVector(8.0, 0.5 * (ShopHalfY - 290.0), HalfHigh));
-	AddWall(FVector(ShopFront + 8.0, 0.5 * (150.0 - ShopHalfY), HalfHigh), FVector(8.0, 0.5 * (150.0 + ShopHalfY), HalfHigh));
-	AddWall(FVector(ShopFront + 8.0, 220.0, 272.0), FVector(8.0, 70.0, 50.0));
-	AddWall(FVector(0.5 * (ShopBack + ShopFront), 0.0, ShopHigh + 26.0), FVector(390.0, 475.0, 26.0));
-	AddWall(FVector(ShopDivide - 7.0, 0.5 * (ShopHalfY - 310.0), HalfHigh), FVector(7.0, 0.5 * (ShopHalfY + 310.0), HalfHigh));
+	constexpr double HalfHigh = 0.5 * (High + 34.0);
+	AddWall(FVector(ShopDivide - 7.0, 0.5 * (HalfY - 310.0), HalfHigh), FVector(7.0, 0.5 * (HalfY + 310.0), HalfHigh));
 	AddWall(FVector(ShopDivide - 7.0, -420.0, HalfHigh), FVector(7.0, 20.0, HalfHigh));
 	AddWall(FVector(ShopDivide - 7.0, -355.0, 250.0), FVector(7.0, 45.0, 38.0));
 	// ---- Furniture ----
 	AddWall(FVector(115.0, -230.0, 49.0), FVector(176.0, 33.0, 49.0));
 	AddWall(FVector(0.0, 60.0, 71.0), FVector(112.0, 33.0, 71.0));
-	AddWall(FVector(30.0, ShopHalfY - 17.0, 95.0), FVector(167.0, 17.0, 95.0));
-	AddWall(FVector(100.0, -ShopHalfY + 14.0, 110.0), FVector(165.0, 14.0, 110.0));
+	AddWall(FVector(30.0, HalfY - 17.0, 95.0), FVector(167.0, 17.0, 95.0));
+	AddWall(FVector(100.0, -HalfY + 14.0, 110.0), FVector(165.0, 14.0, 110.0));
 	AddWall(FVector(ShopDivide + 33.0, 202.0, 105.0), FVector(33.0, 192.0, 105.0));
-	AddWall(FVector(-300.0, ShopHalfY - 38.0, 50.0), FVector(75.0, 35.0, 50.0));
+	AddWall(FVector(-300.0, HalfY - 38.0, 50.0), FVector(75.0, 35.0, 50.0));
 	AddWall(FVector(-368.0, 160.0, 45.0), FVector(28.0, 60.0, 45.0));
 	AddWall(FVector(-364.0, -65.0, 42.0), FVector(28.0, 52.0, 42.0));
 	AddWall(FVector(SafeMiddle.X, SafeMiddle.Y, 50.0), FVector(37.0, 38.0, 50.0));
-
-	DoorWall = NewObject<UBoxComponent>(this);
-	DoorWall->SetupAttachment(RootComponent);
-	DoorWall->SetRelativeLocation(FVector(ShopDoorClosed.X, ShopDoorClosed.Y, 111.0));
-	DoorWall->InitBoxExtent(FVector(4.0, 75.0, 111.0));
-	DoorWall->SetCollisionProfileName(TEXT("BlockAll"));
-	DoorWall->SetGenerateOverlapEvents(false);
-	DoorWall->RegisterComponent();
 
 	const TWeakObjectPtr<ALaedeli> Self(this);
 	FUsePlace Counter;
@@ -281,40 +221,9 @@ void ALaedeli::Reopen()
 // The shopkeeper
 // ---------------------------------------------------------------------------------------------
 
-bool ALaedeli::HasClerk() const
-{
-	return Clerk.IsValid() && Clerk->IsUpright();
-}
-
-void ALaedeli::SayOne(TArrayView<const TCHAR* const> Lines)
-{
-	if (HasClerk())
-	{
-		Clerk->Say(Lines[Topic++ % Lines.Num()], 3.4f);
-		LinePause = 5.f;
-	}
-}
-
 bool ALaedeli::IsBehindCounter(const FVector& Local) const
 {
-	return Local.X > ShopBack && Local.X < ShopFront && Local.Y > -ShopHalfY && Local.Y < ShopHalfY && Local.Z > 0.0 && Local.Z < ShopHigh && (Local.X < ShopDivide || (Local.Y < -262.0 && Local.X > -60.0));
-}
-
-bool ALaedeli::IsAimedAt(const AHasanCharacter& Hasan) const
-{
-	if (!HasClerk() || !Hasan.GetController() || !Hasan.Weapons->HasFirearm() || !(Hasan.Weapons->IsAiming() || Hasan.Weapons->GetRaised() > 0.6f))
-	{
-		return false;
-	}
-	if ((Clerk->GetActorLocation() - Hasan.GetActorLocation()).Size() > 1100.0 || ToLocal(Hasan.GetActorLocation()).X > ShopFront + 120.0)
-	{
-		return false;
-	}
-	// How far the line through the middle of the picture passes them
-	const FVector Way = Hasan.GetControlRotation().Vector();
-	const FVector ToClerk = Clerk->GetActorLocation() + FVector(0.0, 0.0, 15.0) - Hasan.FollowCamera->GetComponentLocation();
-	const FVector Miss = ToClerk - Way * FVector::DotProduct(ToClerk, Way);
-	return FVector::DotProduct(ToClerk, Way) > 0.0 && Miss.Size2D() < 55.0 && FMath::Abs(Miss.Z) < 95.0;
+	return Local.X > Back && Local.X < Front && Local.Y > -HalfY && Local.Y < HalfY && Local.Z > 0.0 && Local.Z < High && (Local.X < ShopDivide || (Local.Y < -262.0 && Local.X > -60.0));
 }
 
 void ALaedeli::Hurry(float Seconds, float Fear)
@@ -344,20 +253,10 @@ void ALaedeli::SetRobbery(ERobbery NewRobbery)
 	RobberyTime = 0.f;
 }
 
-void ALaedeli::UpdateClerk(const AHasanCharacter& Hasan, float DeltaSeconds)
+void ALaedeli::UpdateStaff(const AHasanCharacter& Hasan, float DeltaSeconds)
 {
-	const double Far = (Hasan.GetActorLocation() - GetActorLocation()).Size2D();
-	if (AMate* Mate = Clerk.Get())
-	{
-		if (Far > ClerkGoes)
-		{
-			Mate->Destroy();
-			Clerk = nullptr;
-			bGreeted = false;
-		}
-		return;
-	}
-	if (Robbery != ERobbery::None && Far > ClerkGoes)
+	const bool bNobody = !Clerk.IsValid();
+	if (bNobody && Robbery != ERobbery::None && (Hasan.GetActorLocation() - GetActorLocation()).Size2D() > 8500.0)
 	{
 		ClosedTime -= DeltaSeconds;
 		if (ClosedTime <= 0.f)
@@ -365,16 +264,12 @@ void ALaedeli::UpdateClerk(const AHasanCharacter& Hasan, float DeltaSeconds)
 			Reopen();
 		}
 	}
-	if (Robbery == ERobbery::None && Far < ClerkComes)
+	static const int32 Kinds[] = { PersonModels::Senior, PersonModels::Casual, PersonModels::Heavy, PersonModels::Office };
+	if (UpdateClerk(Hasan, Kinds, ShopClerk, 90.f, /*GunSlot*/ 3, Robbery == ERobbery::None))
 	{
-		static const int32 Kinds[] = { PersonModels::Senior, PersonModels::Casual, PersonModels::Heavy, PersonModels::Office };
-		Clerk = AMate::Make(GetWorld(), Kinds[FMath::RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(Kinds)) - 1)], ToWorld(ShopClerk), static_cast<float>(GetActorRotation().Yaw) + 90.f, /*GunSlot*/ 3);
-		if (Clerk.IsValid())
-		{
-			const FVector Till = ToWorld(FVector(ShopClerk.X, 0.0, 120.0));
-			Clerk->Stay(&Till);
-			ClerkHealth = Clerk->GetHealth();
-		}
+		const FVector Till = ToWorld(FVector(ShopClerk.X, 0.0, 120.0));
+		Clerk->Stay(&Till);
+		ClerkHealth = Clerk->GetHealth();
 	}
 }
 
@@ -382,51 +277,53 @@ void ALaedeli::UpdateClerk(const AHasanCharacter& Hasan, float DeltaSeconds)
 // Every picture
 // ---------------------------------------------------------------------------------------------
 
-void ALaedeli::Tick(float DeltaSeconds)
+bool ALaedeli::IsDoorFree(const AHasanCharacter& Hasan) const
 {
-	Super::Tick(DeltaSeconds);
-	if (!Missions.IsValid())
+	// After a robbery it only opens from inside
+	return Robbery != ERobbery::Over || ToLocal(Hasan.GetActorLocation()).X < Front || Clerk.IsValid();
+}
+
+void ALaedeli::Greet()
+{
+	if (Robbery == ERobbery::None)
 	{
-		Missions = AMissions::Find(GetWorld());
+		SayOne(ClerkHelloLines);
 	}
-	AHasanCharacter* Hasan = Missions.IsValid() ? Missions->GetHasan() : nullptr;
-	if (!Hasan)
-	{
-		return;
-	}
-	SignLamp->SetIntensity(GameClock::IsNight(GetWorld()) ? 9000.f : 0.f);
-	UpdateClerk(*Hasan, DeltaSeconds);
-	UpdateDoor(*Hasan, DeltaSeconds);
-	UpdateRobbery(*Hasan, DeltaSeconds);
-	UpdateAlarm(*Hasan, DeltaSeconds);
+}
+
+void ALaedeli::Live(AHasanCharacter& Hasan, float DeltaSeconds)
+{
+	UpdateStaff(Hasan, DeltaSeconds);
+	UpdateRobbery(Hasan, DeltaSeconds);
+	UpdateAlarm(Hasan, DeltaSeconds);
 	if (bListOpen)
 	{
-		const APlayerController* Player = Cast<APlayerController>(Hasan->GetController());
+		const APlayerController* Player = Cast<APlayerController>(Hasan.GetController());
 		const EListKey Key = Player ? FListMenu::ReadKey(*Player) : EListKey::Back;
 		const APolice* Police = APolice::Find(GetWorld());
-		if (Key == EListKey::Back || Hasan->GetDownTime() >= 0.f || !HasClerk() || Robbery != ERobbery::None || (Police && Police->IsSeen()))
+		if (Key == EListKey::Back || Hasan.GetDownTime() >= 0.f || !HasClerk() || Robbery != ERobbery::None || (Police && Police->IsSeen()))
 		{
 			bListOpen = false;
 			FListMenu::Show(nullptr, nullptr);
-			if (Hasan->GetDownTime() < 0.f)
+			if (Hasan.GetDownTime() < 0.f)
 			{
-				Hasan->Freeze(false);
+				Hasan.Freeze(false);
 			}
 		}
 		else if (Key == EListKey::Ok)
 		{
-			Buy(*Hasan);
+			Buy(Hasan);
 		}
-		else if (Key != EListKey::None)
+		else if (Key == EListKey::Up || Key == EListKey::Down)
 		{
 			Menu.Step(Key == EListKey::Up ? -1 : 1);
-			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, Hasan->GetActorLocation(), 0.25f);
-			DescribeList(*Hasan);
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, Hasan.GetActorLocation(), 0.25f);
+			DescribeList(Hasan);
 		}
 	}
 	if (bDialing)
 	{
-		UpdateDial(*Hasan, DeltaSeconds);
+		UpdateDial(Hasan, DeltaSeconds);
 	}
 	if (bSafeOpen && SafeSwing < 1.f)
 	{
@@ -439,34 +336,9 @@ void ALaedeli::Tick(float DeltaSeconds)
 	}
 }
 
-void ALaedeli::UpdateDoor(const AHasanCharacter& Hasan, float DeltaSeconds)
-{
-	const FVector Local = ToLocal(Hasan.GetActorLocation());
-	const bool bNear = FMath::Abs(Local.X - ShopDoorClosed.X) < 210.0 && FMath::Abs(Local.Y - ShopDoorClosed.Y) < 170.0 && Local.Z > 0.0 && Local.Z < 250.0;
-	// After a robbery it only opens from inside
-	const bool bOpen = bNear && (Robbery != ERobbery::Over || Local.X < ShopFront || Clerk.IsValid());
-	if (bOpen && DoorOpen <= 0.f)
-	{
-		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, ToWorld(ShopDoorClosed), 0.35f);
-	}
-	const float Before = DoorOpen;
-	DoorOpen = FMath::FInterpConstantTo(DoorOpen, bOpen ? 1.f : 0.f, DeltaSeconds, bOpen ? 2.6f : 1.5f);
-	if (DoorOpen != Before)
-	{
-		Door->SetRelativeLocation(ShopDoorClosed + FVector(0.0, ShopDoorWay * FMath::SmoothStep(0.f, 1.f, DoorOpen), 0.0));
-		DoorWall->SetCollisionEnabled(DoorOpen > 0.25f ? ECollisionEnabled::NoCollision : ECollisionEnabled::QueryAndPhysics);
-	}
-	if (!bGreeted && Robbery == ERobbery::None && HasClerk() && Local.X < 250.0 && Local.X > ShopDivide && FMath::Abs(Local.Y) < ShopHalfY && Local.Z > 0.0 && Local.Z < ShopHigh)
-	{
-		bGreeted = true;
-		SayOne(ClerkHelloLines);
-	}
-}
-
 void ALaedeli::UpdateRobbery(AHasanCharacter& Hasan, float DeltaSeconds)
 {
 	RobberyTime += DeltaSeconds;
-	LinePause = FMath::Max(0.f, LinePause - DeltaSeconds);
 	HurryTime = FMath::Max(0.f, HurryTime - DeltaSeconds);
 	const bool bAimed = IsAimedAt(Hasan);
 	SinceAimed = bAimed ? 0.f : SinceAimed + DeltaSeconds;
@@ -478,7 +350,7 @@ void ALaedeli::UpdateRobbery(AHasanCharacter& Hasan, float DeltaSeconds)
 	LastSlot = Held;
 	LastAmmo = Ammo;
 	const FVector Local = ToLocal(Hasan.GetActorLocation());
-	const bool bInside = Local.X > ShopBack && Local.X < ShopFront + 40.0 && FMath::Abs(Local.Y) < ShopHalfY + 10.0 && Local.Z > 0.0 && Local.Z < ShopHigh;
+	const bool bInside = Local.X > Back && Local.X < Front + 40.0 && FMath::Abs(Local.Y) < HalfY + 10.0 && Local.Z > 0.0 && Local.Z < High;
 	const bool bHurt = Clerk.IsValid() && Clerk->GetHealth() < ClerkHealth - 0.5f;
 	ClerkHealth = Clerk.IsValid() ? Clerk->GetHealth() : ClerkHealth;
 
@@ -665,7 +537,7 @@ void ALaedeli::UpdateAlarm(const AHasanCharacter& Hasan, float DeltaSeconds)
 FString ALaedeli::FindHint(const AHasanCharacter& Hasan) const
 {
 	const FVector Local = ToLocal(Hasan.GetActorLocation());
-	if (Local.Z < 0.0 || Local.Z > ShopHigh || Hasan.GetDownTime() >= 0.f)
+	if (Local.Z < 0.0 || Local.Z > High || Hasan.GetDownTime() >= 0.f)
 	{
 		return FString();
 	}
@@ -682,7 +554,7 @@ FString ALaedeli::FindHint(const AHasanCharacter& Hasan) const
 	}
 	if (Robbery == ERobbery::Fills || Robbery == ERobbery::HandsUp)
 	{
-		return Local.X < ShopFront + 40.0 && Local.X > ShopBack && FMath::Abs(Local.Y) < ShopHalfY ? FString(TEXT("Keep the gun on them.   E / D-pad right: shout")) : FString();
+		return Local.X < Front + 40.0 && Local.X > Back && FMath::Abs(Local.Y) < HalfY ? FString(TEXT("Keep the gun on them.   E / D-pad right: shout")) : FString();
 	}
 	const bool bAtTill = ToCustomer < 125.0 || (IsBehindCounter(Local) && FVector2D::Distance(FVector2D(Local), FVector2D(ShopTill)) < 140.0);
 	if (!bAtTill)

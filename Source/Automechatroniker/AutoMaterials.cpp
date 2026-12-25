@@ -246,6 +246,89 @@ namespace
 #endif
 		return Parent.Get();
 	}
+
+	/** The pixels of a file in Art/Textures. 0 = there is none */
+	int32 ReadPixels(const TCHAR* FileName, TArray<FColor>& OutPixels)
+	{
+		const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Art"), TEXT("Textures"), FileName);
+		FImage Image;
+		if (!FImageUtils::LoadImage(*Path, Image))
+		{
+			UE_LOG(LogAuto, Warning, TEXT("Texture not found: %s"), *Path);
+			return 0;
+		}
+		Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+		if (Image.SizeX != Image.SizeY || !FMath::IsPowerOfTwo(Image.SizeX))
+		{
+			UE_LOG(LogAuto, Warning, TEXT("Texture must be square with a size like 1024 or 2048: %s"), *Path);
+			return 0;
+		}
+		const TArrayView64<FColor> View = Image.AsBGRA8();
+		OutPixels.Reset();
+		OutPixels.Append(View.GetData(), static_cast<int32>(View.Num()));
+		return Image.SizeX;
+	}
+
+	/** What the person of PersonMix wears right now */
+	struct FMixedPicture
+	{
+		TArray<uint8> Parts;
+		TArray<FColor> Pixels;
+		TArray<FString> Files;
+		int32 Size = 0;
+		TStrongObjectPtr<UTexture2D> Texture;
+
+		void Update(const TCHAR* PartsFile, const TArray<const TCHAR*>& NewFiles)
+		{
+			TArray<FColor> Read;
+			if (Size == 0)
+			{
+				Size = ReadPixels(PartsFile, Read);
+				Parts.SetNumUninitialized(Read.Num());
+				for (int32 Index = 0; Index < Read.Num(); ++Index)
+				{
+					Parts[Index] = static_cast<uint8>((Read[Index].G + 15) / 30);
+				}
+				Pixels.Init(FColor(128, 128, 128, 255), Read.Num());
+			}
+			Files.SetNum(NewFiles.Num());
+			bool bChanged = false;
+			for (int32 First = 0; First < NewFiles.Num(); ++First)
+			{
+				if (Files[First] == NewFiles[First])
+				{
+					continue;
+				}
+				// Every other part from the same picture comes along, so that it is only read once
+				const FString File = NewFiles[First];
+				uint32 Wanted = 0;
+				for (int32 Part = First; Part < NewFiles.Num(); ++Part)
+				{
+					if (File == NewFiles[Part])
+					{
+						Wanted |= 1u << Part;
+						Files[Part] = File;
+					}
+				}
+				if (ReadPixels(*File, Read) != Size)
+				{
+					continue;
+				}
+				for (int32 Index = 0; Index < Read.Num(); ++Index)
+				{
+					if (Wanted >> Parts[Index] & 1u)
+					{
+						Pixels[Index] = Read[Index];
+					}
+				}
+				bChanged = true;
+			}
+			if (bChanged && Size > 0)
+			{
+				Texture.Reset(MakeTexture(Pixels, Size, true));
+			}
+		}
+	};
 }
 
 UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
@@ -256,24 +339,13 @@ UTexture2D* AutoMaterials::LoadTexture(const TCHAR* FileName)
 		return Known->Get();
 	}
 
-	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Art"), TEXT("Textures"), FileName);
-	FImage Image;
-	if (!FImageUtils::LoadImage(*Path, Image))
-	{
-		UE_LOG(LogAuto, Warning, TEXT("Texture not found: %s"), *Path);
-		return nullptr;
-	}
-	Image.ChangeFormat(ERawImageFormat::BGRA8, EGammaSpace::sRGB);
-	if (Image.SizeX != Image.SizeY || !FMath::IsPowerOfTwo(Image.SizeX))
-	{
-		UE_LOG(LogAuto, Warning, TEXT("Texture must be square with a size like 1024 or 2048: %s"), *Path);
-		return nullptr;
-	}
-
-	const TArrayView64<FColor> View = Image.AsBGRA8();
 	TArray<FColor> Pixels;
-	Pixels.Append(View.GetData(), static_cast<int32>(View.Num()));
-	UTexture2D* Texture = MakeTexture(MoveTemp(Pixels), Image.SizeX, true);
+	const int32 Size = ReadPixels(FileName, Pixels);
+	if (Size == 0)
+	{
+		return nullptr;
+	}
+	UTexture2D* Texture = MakeTexture(MoveTemp(Pixels), Size, true);
 	Loaded.Add(FileName, TStrongObjectPtr<UTexture2D>(Texture));
 	return Texture;
 }
@@ -470,6 +542,18 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 	}
 	UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Parent.Get(), Owner);
 	Look->SetTextureParameterValue(TEXT("Picture"), Texture);
+	return Look;
+}
+
+UMaterialInterface* AutoMaterials::PersonMix(UObject* Owner, const TCHAR* PartsFile, const TArray<const TCHAR*>& Files)
+{
+	static FMixedPicture Mix;
+	Mix.Update(PartsFile, Files);
+	UMaterialInstanceDynamic* Look = Files.Num() > 0 ? Cast<UMaterialInstanceDynamic>(Person(Owner, Files[0])) : nullptr;
+	if (Look && Mix.Texture.IsValid())
+	{
+		Look->SetTextureParameterValue(TEXT("Picture"), Mix.Texture.Get());
+	}
 	return Look;
 }
 
