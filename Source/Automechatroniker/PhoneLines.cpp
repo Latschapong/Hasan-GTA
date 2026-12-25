@@ -44,6 +44,7 @@ namespace
 		{ EContact::Mama, EDeed::Knockout, TEXT("The hospital called. I said I have no son with this name. Then I cried. Then I baked. Come and get it."), 71 },
 		{ EContact::Mama, EDeed::Yard, TEXT("The police has your car? Good. Now you walk. Walking is healthy. Ajde, bring milk."), 16 },
 		{ EContact::Mama, EDeed::Fine, TEXT("There is a letter from the police here. I opened it with steam. You drive too fast and you look too thin in the picture."), 55 },
+		{ EContact::Mama, EDeed::Drunk, TEXT("Somebody saw our car dance. Cars do not dance, zemi. Give the key to a sober person. Not to Kevin.") },
 		{ EContact::Mama, EDeed::Escape, TEXT("Eleven police cars, says the television. For ONE boy. When you were in school, not one teacher ran after you like this."), 62 },
 		{ EContact::Mama, EDeed::Stream, TEXT("Luka shows me you on the tablet. You run. Why do you run without a scarf?"), 21 },
 
@@ -56,6 +57,7 @@ namespace
 		{ EContact::Papa, EDeed::Fine, TEXT("Somebody with my surname owes money to the canton. It is not me. I have asked.") },
 		{ EContact::Papa, EDeed::Yard, TEXT("CHF 380 for parking?! In Winterthur you get a room with breakfast for that.") },
 		{ EContact::Papa, EDeed::Arrest, TEXT("I told the whole company my son is an expert for cars. Then they showed the video.") },
+		{ EContact::Papa, EDeed::Drunk, TEXT("Beer, okay. Car, okay. Together: my slipper.") },
 		{ EContact::Papa, EDeed::Escape, TEXT("Not bad. You have that from me.") },
 
 		// ---- Kevin ----
@@ -74,6 +76,7 @@ namespace
 		{ EContact::Kevin, EDeed::OfficerKilled, TEXT("Okay Brüetsch. Okay. Okay okay okay. I'll bring beer and a shovel. Or only beer.") },
 		{ EContact::Kevin, EDeed::Arrest, TEXT("Tell them NOTHING!! I once told them everything and it took nine hours. They had to change the pen.") },
 		{ EContact::Kevin, EDeed::Knockout, TEXT("You looked so peaceful. I put a blanket on you and drew something on your face") },
+		{ EContact::Kevin, EDeed::Drunk, TEXT("You DRINK without me?? And DRIVE without me?? One of the two I would have forgiven") },
 		{ EContact::Kevin, EDeed::Escape, TEXT("GOAT!!! Sorry. Not the one on the roof. You. YOU are the goat") },
 		{ EContact::Kevin, EDeed::Stream, TEXT("YOU'RE LIVE!!! Wave!! No, not with that!!") },
 
@@ -172,6 +175,8 @@ namespace
 		{ EDeed::Arrest, TEXT("The police man said please when he put the handcuffs on. I cried a little.") },
 		{ EDeed::Knockout, TEXT("He lies there. Does he sleep? Somebody from the canton should have a look at that.") },
 		{ EDeed::Escape, TEXT("All police cars of the canton and one boy in a hoodie. My parking fine was solved faster.") },
+		{ EDeed::Drunk, TEXT("A red car writes its name on the road in %s. With both lanes.") },
+		{ EDeed::Drunk, TEXT("I waved at a car. It waved back. With the whole car.") },
 		{ EDeed::Escape, TEXT("He is gone. We all stood here and nobody has seen anything. I have 400 pictures.") },
 	};
 
@@ -213,6 +218,8 @@ namespace
 		{ EDeed::Arrest, TEXT("finally. I had popcorn") },
 		{ EDeed::Arrest, TEXT("he will be out before my package arrives") },
 		{ EDeed::Knockout, TEXT("put him into the recovery position! no, the OTHER way") },
+		{ EDeed::Drunk, TEXT("he only wants to use the whole street, he pays taxes for it") },
+		{ EDeed::Drunk, TEXT("take the tram, idiot. it is also late but it is straight") },
 		{ EDeed::Escape, TEXT("give this boy a job at the railway, he is on time") },
 	};
 

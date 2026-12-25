@@ -30,6 +30,8 @@ struct FMeal
 	float Size = 0.f;
 	/** He sees everything clearly now */
 	bool bHot = false;
+	/** Bottles of beer in it */
+	float Beers = 0.f;
 };
 
 /**

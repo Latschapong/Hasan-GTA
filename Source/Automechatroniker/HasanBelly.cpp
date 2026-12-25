@@ -7,10 +7,12 @@
 #include "GunSounds.h"
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
+#include "HasanDrunk.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
 #include "HasanMelee.h"
 #include "HasanPhone.h"
+#include "HasanSkills.h"
 #include "HasanStyle.h"
 #include "HasanWeapons.h"
 #include "Haul.h"
@@ -138,11 +140,15 @@ void UHasanBellyComponent::Bite()
 	--BitesLeft;
 	Hasan->Health->Feed(Meal.Health / All);
 	AddFood(Meal.Fat / All, Meal.Size / All);
-	if (Meal.Food == EFood::Drink)
+	if (Meal.Beers > 0.f)
+	{
+		Hasan->Drunk->Drink(Meal.Beers / All);
+	}
+	else if (Meal.Food == EFood::Drink)
 	{
 		Hasan->Health->UseStamina(-100.f / All);
 	}
-	else
+	if (Meal.Food != EFood::Drink)
 	{
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Bite, Hasan->Body->GetRightPalm(), 0.6f);
 	}
@@ -153,6 +159,14 @@ void UHasanBellyComponent::Bite()
 		return;
 	}
 	Food->SetVisibility(false);
+	if (Meal.Food != EFood::Drink)
+	{
+		Hasan->Skills->Count(ECount::Kebabs);
+	}
+	else if (Meal.Beers > 0.f)
+	{
+		Hasan->Skills->Count(ECount::Beers);
+	}
 	if (Meal.bHot)
 	{
 		Hasan->Instinct->Fill();

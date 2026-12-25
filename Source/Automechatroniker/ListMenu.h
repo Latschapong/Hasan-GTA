@@ -39,6 +39,17 @@ struct FListRow
 	EListLook Look = EListLook::Normal;
 };
 
+/** One beat that comes towards the line: press when it is there */
+struct FListBeat
+{
+	/** Seconds until then, below 0 = over */
+	float In = 0.f;
+	/** -1 left, 0 the button, 1 right */
+	int32 Lane = 0;
+	/** 0 = still to come, 1 = hit, 2 = missed */
+	int32 State = 0;
+};
+
 /** A list on the left of the picture where he chooses something: guns, gipfeli, trousers. Whoever has one fills it, shows it, and reads the keys. */
 class FListMenu
 {
@@ -57,6 +68,14 @@ public:
 	bool bList = true;
 	/** Nothing else is on the screen, only what somebody says */
 	bool bAlone = false;
+	/** Something to press in rhythm, at the bottom of the picture */
+	bool bBeats = false;
+	TArray<FListBeat> Beats;
+	/** 0..1: how much strength he has left for it */
+	float Power = 1.f;
+	/** 1 = has just hit one, -1 = has just missed one, fading to 0 */
+	float Flash = 0.f;
+
 	/** 0..1: how black everything is */
 	float Dark = 0.f;
 

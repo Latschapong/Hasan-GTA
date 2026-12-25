@@ -24,6 +24,8 @@ class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
 class UHasanBellyComponent;
+class UHasanDrunkComponent;
+class UHasanSkillsComponent;
 class UHaulComponent;
 class UTsueriLiveComponent;
 class UHasanMeleeComponent;
@@ -78,6 +80,8 @@ public:
 	static void Rumble(const UWorld* World, float Strength, float Seconds);
 
 	/** The car whose trunk he is looking into, or null. */
+	/** The car he sits in, or null */
+	AHasanCar* GetCar() const;
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
 	/** The weapon that is marked in the menu of the trunk (slot), or the row of the vest */
 	int32 GetTrunkSlot() const { return TrunkSlot; }
@@ -168,6 +172,13 @@ public:
 	/** What he eats, and what stays of it */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UHasanBellyComponent> Belly;
+
+	/** What he has learned, and what the phone counts */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHasanSkillsComponent> Skills;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHasanDrunkComponent> Drunk;
 
 	/** What he carries in front of himself, and what is in his cars */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")

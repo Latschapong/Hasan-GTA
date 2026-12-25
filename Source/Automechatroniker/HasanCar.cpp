@@ -29,6 +29,8 @@
 #include "Police.h"
 #include "StreetPeople.h"
 #include "AutoPlayerSettings.h"
+#include "HasanDrunk.h"
+#include "HasanSkills.h"
 
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
@@ -774,13 +776,15 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 	// ---- What the pedals ask for (acceleration in cm/s^2) ----
 	const float GearFactor = UpdateGears(DeltaSeconds, ForwardSpeed, ThrottleNow);
+	const bool bHisHands = Driver && !bRidesAlong;
+	const float Braking = BrakeDeceleration * (bHisHands ? Driver->Skills->GetBraking() : 1.f);
 	float DriveAccel = 0.f;  // pushes the rear wheels (rear-wheel drive)
 	float BrakeAccel = 0.f;  // slows all four wheels
 	if (ThrottleNow > 0.01f)
 	{
 		if (ForwardSpeed < -50.f)
 		{
-			BrakeAccel = BrakeDeceleration * ThrottleNow; // rolling backwards: gas brakes first
+			BrakeAccel = Braking * ThrottleNow; // rolling backwards: gas brakes first
 		}
 		else
 		{
@@ -791,7 +795,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	{
 		if (ForwardSpeed > 50.f)
 		{
-			BrakeAccel = FMath::Max(BrakeAccel, BrakeDeceleration * BrakeNow);
+			BrakeAccel = FMath::Max(BrakeAccel, Braking * BrakeNow);
 		}
 		else
 		{
@@ -817,7 +821,8 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float FlatPull = (Wheels[1].Flat - Wheels[0].Flat) * 1.1f + (Wheels[3].Flat - Wheels[2].Flat) * 0.35f;
 	const float FlatShake = FMath::Max(Wheels[0].Flat, Wheels[1].Flat) * 0.7f * FMath::Sin(Wheels[0].Turned);
 	const float Rolling = FMath::Clamp(ForwardSpeed / 800.f, -1.f, 1.f);
-	const float SteerDeg = SteerInput * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio) + (FlatPull + FlatShake) * FMath::Abs(Rolling);
+	const float SteerNow = bHisHands ? FMath::Clamp(SteerInput + Driver->Drunk->GetSteerError() * FMath::Clamp(FMath::Abs(Rolling), 0.f, 1.f), -1.f, 1.f) : SteerInput;
+	const float SteerDeg = SteerNow * MaxSteerAngle * FMath::Lerp(1.f, SteerAtTopSpeed, SteerRatio) + (FlatPull + FlatShake) * FMath::Abs(Rolling);
 
 	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(HasanCarWheel), /*bTraceComplex*/ false, this);
 	if (Driver)
@@ -1857,6 +1862,13 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 	{
 		bHasHasanPivot = false;
 	}
+	if (Driver && (Driver->Drunk->GetLevel() > 0.01f || ChaseCamera->GetRelativeRotation().Roll != 0.0))
+	{
+		const bool bSways = Driver->Drunk->GetLevel() > 0.01f;
+		ChaseCamera->SetRelativeRotation(bSways ? Driver->Drunk->GetSway(0.75f) : FRotator::ZeroRotator);
+		ChaseCamera->PostProcessSettings.bOverride_SceneFringeIntensity = bSways || Blown > 0.f;
+		ChaseCamera->PostProcessSettings.SceneFringeIntensity = FMath::Max(4.f * Blown, Driver->Drunk->GetFringe());
+	}
 	ChaseArm->SetRelativeLocation(Pivot);
 	ChaseArm->SetRelativeRotation(FRotator(Pitch, CameraYaw + CurveLook, 0.f));
 	ChaseArm->TargetArmLength = Length;
@@ -2148,6 +2160,7 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 		// The engine is running: no need to look for the wires
 		SetTrafficDriver(false);
 		bHotwired = true;
+		UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
 		bStolen = true;
 		if (OnTrafficDriverOut)
 		{
@@ -2566,6 +2579,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		if (Progress >= 1.f)
 		{
 			bHotwired = true;
+			UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
 			bStolen = true;
 			Driver->NoteCarStarted();
 			Electrics->StopAlarm();
@@ -2783,6 +2797,7 @@ void AHasanCar::BreakOpen(float DeltaSeconds)
 			// It believes him, all of it
 			bQuietly = true;
 			bHotwired = true;
+			UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
 			bStolen = true;
 			Driver->NoteCarStarted();
 		}

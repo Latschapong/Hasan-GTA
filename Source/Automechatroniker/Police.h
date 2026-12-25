@@ -28,6 +28,8 @@ enum class ECrime : uint8
 	Kill,
 	OfficerHurt,
 	OfficerKilled,
+	/** Drives after far too many beers */
+	Drunk,
 	Num
 };
 

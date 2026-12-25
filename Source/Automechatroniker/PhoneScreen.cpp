@@ -3,8 +3,11 @@
 #include "PhoneScreen.h"
 #include "AutoMaterials.h"
 #include "AutoPlayerSettings.h"
+#include "HasanBelly.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanDrunk.h"
+#include "HasanSkills.h"
 #include "HasanWallet.h"
 #include "TsueriLive.h"
 
@@ -354,7 +357,7 @@ void FPhoneScreen::DrawFooter(const TCHAR* Text)
 void FPhoneScreen::DrawAppIcon(EPhoneApp App, float X, float Y)
 {
 	constexpr float Size = 52.f;
-	const FLinearColor Colors[] = { PhoneRow, FLinearColor(0.02f, 0.35f, 0.1f), PhoneRow, PhoneRed, PhoneRed, FLinearColor(0.32f, 0.42f, 0.2f), PhoneBlue, FLinearColor(0.16f, 0.16f, 0.19f), FLinearColor(0.09f, 0.1f, 0.12f), FLinearColor(0.42f, 0.13f, 0.01f) };
+	const FLinearColor Colors[] = { PhoneRow, FLinearColor(0.02f, 0.35f, 0.1f), PhoneRow, PhoneRed, PhoneRed, FLinearColor(0.32f, 0.42f, 0.2f), PhoneBlue, FLinearColor(0.16f, 0.16f, 0.19f), FLinearColor(0.09f, 0.1f, 0.12f), FLinearColor(0.42f, 0.13f, 0.01f), FLinearColor(0.01f, 0.3f, 0.3f) };
 	Box(Colors[static_cast<int32>(App)], X, Y, Size, Size);
 	switch (App)
 	{
@@ -388,6 +391,15 @@ void FPhoneScreen::DrawAppIcon(EPhoneApp App, float X, float Y)
 			Box(PhoneGrey, X + 9.f, Y + 14.f + 11.f * Slider, 34.f, 3.f);
 			Picture(Dot, X + Knob, Y + 10.5f + 11.f * Slider, 10.f, 10.f, PhoneWhite);
 		}
+		break;
+
+	case EPhoneApp::Fit:
+		// Dumbbell
+		Box(PhoneWhite, X + 14.f, Y + 24.f, 24.f, 5.f);
+		Box(PhoneWhite, X + 10.f, Y + 14.f, 7.f, 25.f);
+		Box(PhoneWhite, X + 35.f, Y + 14.f, 7.f, 25.f);
+		Box(PhoneWhite, X + 5.f, Y + 19.f, 4.f, 15.f);
+		Box(PhoneWhite, X + 43.f, Y + 19.f, 4.f, 15.f);
 		break;
 
 	case EPhoneApp::CarCheck:
@@ -526,6 +538,9 @@ void FPhoneScreen::DrawPhone(const AHasanCharacter& Hasan)
 	case EPhoneApp::CarCheck:
 		DrawCarCheck(Phone);
 		break;
+	case EPhoneApp::Fit:
+		DrawFit(Hasan);
+		break;
 	}
 	// Time, and the battery of somebody who never charges it
 	Write(UHasanPhoneComponent::GetHourText(Hud->GetWorld()), PhoneWhite, Left + 26.f, Top + 9.f, 19.f);
@@ -541,17 +556,17 @@ void FPhoneScreen::DrawHome(const AHasanCharacter& Hasan)
 	Write(UHasanPhoneComponent::GetHourText(Hud->GetWorld()), PhoneWhite, Middle, Top + 58.f, 74.f, EAlign::Middle);
 	Write(UHasanPhoneComponent::FindPlaceName(Hud->GetWorld(), Hasan.GetActorLocation()), FLinearColor(0.7f, 0.72f, 0.75f, 1.f), Middle, Top + 144.f, 22.f, EAlign::Middle);
 
-	const TCHAR* const Names[] = { TEXT(""), TEXT("Messages"), TEXT(""), TEXT("Tsüri Live"), TEXT(""), TEXT("Map"), TEXT("SchickGäld"), TEXT("Save the game"), TEXT("Settings"), TEXT("OccasionCheck") };
-	constexpr float RowHigh = 67.f;
+	const TCHAR* const Names[] = { TEXT(""), TEXT("Messages"), TEXT(""), TEXT("Tsüri Live"), TEXT(""), TEXT("Map"), TEXT("SchickGäld"), TEXT("Save the game"), TEXT("Settings"), TEXT("OccasionCheck"), TEXT("HasanFit") };
+	constexpr float RowHigh = 58.f;
 	for (int32 Index = 0; Index < UHasanPhoneComponent::NumHomeRows; ++Index)
 	{
 		const EPhoneApp App = UHasanPhoneComponent::GetHomeApp(Index);
 		const float Y = Top + 208.f + RowHigh * Index;
 		const bool bChosen = Index == Phone.GetRow();
-		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 7.f);
-		DrawAppIcon(App, Left + 18.f, Y + 4.f);
-		Write(Names[static_cast<int32>(App)], bChosen ? PhoneDark : PhoneWhite, Left + 88.f, Y + 16.f, 26.f);
-		DrawBadge(App == EPhoneApp::Messages ? Phone.CountUnread() : App == EPhoneApp::Live ? Hasan.Live->GetNumNew() : 0, Left + GlassWide - 40.f, Y + 30.f);
+		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 4.f);
+		DrawAppIcon(App, Left + 18.f, Y + 1.f);
+		Write(Names[static_cast<int32>(App)], bChosen ? PhoneDark : PhoneWhite, Left + 88.f, Y + 12.f, 26.f);
+		DrawBadge(App == EPhoneApp::Messages ? Phone.CountUnread() : App == EPhoneApp::Live ? Hasan.Live->GetNumNew() : 0, Left + GlassWide - 40.f, Y + 26.f);
 	}
 	DrawFooter(TEXT("A / click: open     B / right click: away"));
 }
@@ -830,6 +845,75 @@ void FPhoneScreen::DrawSettings(const UHasanPhoneComponent& Phone)
 		}
 	}
 	DrawFooter(TEXT("A / click: change     B / right click: back"));
+}
+
+void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
+{
+	const UHasanSkillsComponent& Skills = *Hasan.Skills;
+	const bool bNumbers = Hasan.Phone->GetRow() == 1;
+	DrawHeader(TEXT("HasanFit"), FLinearColor(0.005f, 0.12f, 0.12f, 1.f));
+	const float X = Left + PhoneMargin;
+	float Y = Top + HeaderHigh + 16.f;
+	if (!bNumbers)
+	{
+		const auto DrawBar = [&](const TCHAR* Name, float Part, const FLinearColor& Color)
+		{
+			Write(Name, PhoneWhite, X, Y, 22.f);
+			Write(FString::Printf(TEXT("%d"), FMath::RoundToInt32(100.f * Part)), PhoneGrey, X + PhoneInside, Y, 22.f, EAlign::Right);
+			Box(PhoneRow, X, Y + 29.f, PhoneInside, 14.f);
+			Box(Color, X, Y + 29.f, FMath::Max(4.f, PhoneInside * Part), 14.f);
+			Y += 62.f;
+		};
+		for (int32 Index = 0; Index < UHasanSkillsComponent::NumSkills; ++Index)
+		{
+			const ESkill Skill = static_cast<ESkill>(Index);
+			DrawBar(UHasanSkillsComponent::GetName(Skill), Skills.Get(Skill), FLinearColor(0.02f, 0.55f, 0.5f, 1.f));
+		}
+		DrawBar(TEXT("Belly"), Hasan.Belly->GetBelly(), PhoneGold);
+		const float Beers = Hasan.Drunk->GetBeers();
+		const float Fat = Hasan.Belly->GetBelly();
+		const TCHAR* const Advice = Beers > 1.5f ? TEXT("Heart rate: techno. Please sit down. Not in a car.")
+			: Fat > 0.6f ? TEXT("Tip of the day: the kebab stand is also closed sometimes. Use that time.")
+			: Skills.Get(ESkill::Stamina) > 0.6f ? TEXT("You ran more than 80 % of all apprentices. Mostly away from something.")
+			: TEXT("Tip of the day: running away from the police counts as cardio.");
+		for (const FString& Line : Wrap(Advice, PhoneInside, 19.f))
+		{
+			Write(Line, PhoneGrey, X, Y + 4.f, 19.f);
+			Y += 23.f;
+		}
+		DrawFooter(TEXT("Up / down: the numbers     B / right click: back"));
+		return;
+	}
+
+	const auto Get = [&Skills](ECount What) { return Skills.GetCount(What); };
+	const auto ToKm = [](double Metres) { return FString::Printf(TEXT("%.1f km"), Metres / 1000.0); };
+	const auto ToNumber = [](double Number) { return ToSwissNumber(FMath::RoundToInt32(Number)); };
+	const TPair<const TCHAR*, FString> Rows[] = {
+		{ TEXT("Driven"), ToKm(Get(ECount::MetresDriven)) },
+		{ TEXT("Fastest"), FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Get(ECount::TopSpeed))) },
+		{ TEXT("On foot"), ToKm(Get(ECount::MetresWalked)) },
+		{ TEXT("Pedalled"), ToKm(Get(ECount::MetresPedalled)) },
+		{ TEXT("Swum"), ToKm(Get(ECount::MetresSwum)) },
+		{ TEXT("Cars \"borrowed\""), ToNumber(Get(ECount::CarsStolen)) },
+		{ TEXT("Windows broken"), ToNumber(Get(ECount::Windows)) },
+		{ TEXT("Bins knocked over"), ToNumber(Get(ECount::Bins)) },
+		{ TEXT("Bullets, hits"), ToNumber(Get(ECount::Bullets)) + TEXT(", ") + ToNumber(Get(ECount::Hits)) },
+		{ TEXT("People who won't get up"), ToNumber(Get(ECount::KnockedDown)) },
+		{ TEXT("Kebabs and other meals"), ToNumber(Get(ECount::Kebabs)) },
+		{ TEXT("Beers"), ToNumber(Get(ECount::Beers)) },
+		{ TEXT("Fell on his face"), ToNumber(Get(ECount::Falls)) },
+		{ TEXT("Knocked out"), ToNumber(Get(ECount::Knockouts)) },
+		{ TEXT("Arrested"), ToNumber(Get(ECount::Arrests)) },
+		{ TEXT("Got away"), ToNumber(Get(ECount::Escapes)) },
+		{ TEXT("Money made"), UHasanWalletComponent::ToText(FMath::RoundToInt32(Get(ECount::CashEarned))) },
+		{ TEXT("Fines not paid"), UHasanWalletComponent::ToText(Hasan.Wallet->GetUnpaid()) } };
+	for (const TPair<const TCHAR*, FString>& Row : Rows)
+	{
+		Write(Row.Key, PhoneGrey, X, Y, 20.f);
+		Write(Row.Value, PhoneWhite, X + PhoneInside, Y, 20.f, EAlign::Right);
+		Y += 31.f;
+	}
+	DrawFooter(TEXT("Up / down: the bars     B / right click: back"));
 }
 
 void FPhoneScreen::DrawFact(const TCHAR* Name, const FString& Value, const FLinearColor& Color, float Y)

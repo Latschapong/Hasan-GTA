@@ -256,12 +256,14 @@ public:
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
 	/** What he wears, and what the barber has left. BeardLength: how far it stands off (cm) */
-	/** Belly: 0 = as he was modelled, 1 = the largest one */
-	void Dress(const FHasanLook& NewLook, float BeardLength, float Belly);
+	/** Belly: 0 = as he was modelled, 1 = the largest one. Muscle: the same for arms and shoulders */
+	void Dress(const FHasanLook& NewLook, float BeardLength, float Belly, float Muscle = 0.f);
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
 	void SetBalance(const FBalancePose& NewBalance) { Balance = NewBalance; }
+	/** After some beers: 0..1, and the clock it sways to */
+	void SetSway(float Amount, float Seconds) { SwayAmount = Amount; SwayTime = Seconds; }
 	/** 0..1: leans with his back against a wall. Low: 1 = sits down behind it */
 	void SetCover(float Amount, float Low) { CoverAlpha = Amount; CoverLow = Low; }
 	/** 0..1: he does not look, only the gun is held over a wall or around a corner, at this place in the world. */
@@ -388,6 +390,10 @@ private:
 	TUniquePtr<class FPersonRagdoll> Ragdoll;
 	bool bLimp = false;
 	FBalancePose Balance;
+	float SwayAmount = 0.f;
+	float SwayTime = 0.f;
+	/** 0..1: he carries it in front of him when he walks */
+	float BellySize = 0.f;
 	float CoverAlpha = 0.f;
 	float CoverLow = 0.f;
 	float BlindAlpha = 0.f;

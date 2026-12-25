@@ -6,6 +6,7 @@
 #include "BulletMarks.h"
 #include "CrashEffects.h"
 #include "HasanCar.h"
+#include "HasanSkills.h"
 #include "LoosePart.h"
 #include "PaintMarks.h"
 #include "StreetFire.h"
@@ -917,6 +918,7 @@ void UCarDamageComponent::BreakWindow(FCarWindow& Window)
 {
 	Window.bGone = true;
 	GetMesh(Window.Part)->SetMeshSectionVisible(Window.Section, false);
+	UHasanSkillsComponent::CountFor(GetWorld(), ECount::Windows);
 
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{

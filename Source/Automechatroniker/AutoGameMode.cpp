@@ -9,6 +9,7 @@
 #include "CashMachine.h"
 #include "DemoStreet.h"
 #include "Flat.h"
+#include "Gym.h"
 #include "CarNitrous.h"
 #include "HasanCar.h"
 #include "Rides.h"
@@ -277,6 +278,7 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
+	AGym::Put(World, Ground + StreetYaw.RotateVector(FVector(6700.0, 7050.0, 0.0)), static_cast<float>(StreetYaw.Yaw - 90.0));
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
 	ABank::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 2300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	APetrolStation::Put(World, Ground + StreetYaw.RotateVector(FVector(8780.0, -1800.0, 0.0)), static_cast<float>(StreetYaw.Yaw));

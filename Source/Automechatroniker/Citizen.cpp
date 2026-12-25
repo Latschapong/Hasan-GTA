@@ -15,6 +15,7 @@
 #include "HasanCover.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
+#include "HasanSkills.h"
 #include "HasanWeapons.h"
 #include "LoosePart.h"
 #include "PersonModels.h"
@@ -2065,6 +2066,7 @@ void ACitizen::Die(AActor* By)
 	if (People.IsValid() && By && By == GetHasan())
 	{
 		People->ReportCrime(IsOfficer() ? ECrime::OfficerKilled : ECrime::Kill, GetMiddle(), this);
+		GetHasan()->Skills->Count(ECount::KnockedDown);
 	}
 }
 

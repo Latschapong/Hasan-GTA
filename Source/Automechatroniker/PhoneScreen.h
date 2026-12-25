@@ -42,6 +42,7 @@ private:
 	void DrawSave(const UHasanPhoneComponent& Phone);
 	void DrawSettings(const UHasanPhoneComponent& Phone);
 	void DrawCarCheck(const UHasanPhoneComponent& Phone);
+	void DrawFit(const AHasanCharacter& Hasan);
 	/** One line of a table */
 	void DrawFact(const TCHAR* Name, const FString& Value, const FLinearColor& Color, float Y);
 	void DrawHeader(const FString& Title, const FLinearColor& Color);

@@ -9,6 +9,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
+#include "HasanSkills.h"
 #include "HasanWeapons.h"
 #include "Officer.h"
 #include "Helicopter.h"
@@ -64,7 +65,8 @@ namespace
 		{ 34.f, 7000.0, true, 1.f },     // Blast
 		{ 30.f, 3500.0, true, 0.f },     // Kill
 		{ 24.f, 4000.0, true, 0.6f },    // OfficerHurt
-		{ 60.f, 4000.0, true, 0.f }      // OfficerKilled
+		{ 60.f, 4000.0, true, 0.f },     // OfficerKilled
+		{ 9.f, 3000.0, true, 8.f }       // Drunk
 	};
 
 	constexpr double CarEyes = 7500.0;
@@ -241,7 +243,7 @@ void APolice::NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victi
 	}
 	CrimeTimes[Index] = Now;
 	static_assert(static_cast<int32>(EDeed::OfficerKilled) == static_cast<int32>(ECrime::OfficerKilled) + 1);
-	UHasanPhoneComponent::Report(GetWorld(), static_cast<EDeed>(Index + 1), Place);
+	UHasanPhoneComponent::Report(GetWorld(), Kind == ECrime::Drunk ? EDeed::Drunk : static_cast<EDeed>(Index + 1), Place);
 	const float Points = Crimes[Index].Points;
 
 	// ---- Right in front of the police ----
@@ -606,6 +608,7 @@ void APolice::UpdateSearch(float DeltaSeconds)
 		if (MostStars >= 3)
 		{
 			UHasanPhoneComponent::Report(GetWorld(), EDeed::Escape, HisPlace);
+			UHasanSkillsComponent::CountFor(GetWorld(), ECount::Escapes);
 		}
 		EndHunt();
 	}

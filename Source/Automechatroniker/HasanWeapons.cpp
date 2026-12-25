@@ -23,6 +23,7 @@
 #include "HasanCharacter.h"
 #include "HasanCover.h"
 #include "HasanMelee.h"
+#include "HasanSkills.h"
 #include "SprayCloud.h"
 #include "StreetFire.h"
 
@@ -830,7 +831,7 @@ float UHasanWeaponsComponent::GetSpread() const
 	const FGunData& Gun = DataOf(Slot);
 	const float Walking = Hasan ? FMath::Clamp(static_cast<float>(Hasan->GetVelocity().Size2D()) / 170.f, 0.f, 1.5f) : 0.f;
 	const float Sight = bAimWanted && HasPart(Slot, EGunPart::Sight) ? SightSpread : 1.f;
-	return Sight * (Gun.Spread * (bAimWanted ? 1.f : 1.5f) * (1.f - 0.3f * Body->GetSneak()) + Bloom) + (bAimWanted ? 0.f : 0.5f) + 0.5f * Walking;
+	return Sight * Hasan->Skills->GetSpread() * (Gun.Spread * (bAimWanted ? 1.f : 1.5f) * (1.f - 0.3f * Body->GetSneak()) + Bloom) + (bAimWanted ? 0.f : 0.5f) + 0.5f * Walking;
 }
 
 int32 UHasanWeaponsComponent::GetMagazine() const
@@ -1076,7 +1077,7 @@ void UHasanWeaponsComponent::UpdateReload(float DeltaTime)
 	float WantedPose = 0.f;
 	if (bReloading)
 	{
-		ReloadTime += DeltaTime;
+		ReloadTime += DeltaTime / Hasan->Skills->GetReload();
 		const float Part = ReloadTime / Gun.ReloadTime;
 		if (Gun.bShells)
 		{
@@ -1207,6 +1208,7 @@ void UHasanWeaponsComponent::Fire()
 {
 	const FGunData& Gun = DataOf(Slot);
 	--Ammo[Slot];
+	Hasan->Skills->Count(ECount::Bullets);
 
 	FVector Eye;
 	FVector Way;
@@ -1531,6 +1533,11 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Blow.Push = Gun.Pellets > 1 ? 130.f : Gun.Push * 0.09f;
 		Blow.Range = static_cast<float>((Hit.Point - Hasan->GetActorLocation()).Size());
 		Blow.By = Hasan;
+		if (Somebody->IsUpright())
+		{
+			Hasan->Skills->Count(ECount::Hits);
+			Hasan->Skills->Practise(ESkill::Shooting, 0.012f / Gun.Pellets);
+		}
 		return Somebody->TakeHit(Blow);
 	}
 	if (AHasanCar* Car = Cast<AHasanCar>(Hit.Actor))

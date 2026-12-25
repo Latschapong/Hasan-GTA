@@ -18,6 +18,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `street.py` | A bin on wheels, its lid, a full bag, and the sign of a taxi |
 | `bank.py` | The bank: hall and counter, the vault with its round door, and the notes in it |
 | `laedeli.py` | The village shop, its door, the safe with its dial, and the bag for the loot |
+| `gym.py` | The gym with a bench, a treadmill and a mirror over the whole wall, its bar and one plate |
 | `stylists.py` | The clothes shop and the barber. The same walls, window and door as the village shop |
 | `flats.py` | The rooms of the flats that Hasan can buy, and the door outside |
 | `kebab.py` | The kebab stand with its drive-through, the meat on the roof, and what one eats there |

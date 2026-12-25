@@ -28,6 +28,8 @@ enum class EDeed : uint8
 	Escape,
 	/** Somebody shows him live */
 	Stream,
+	/** Drives like a snake, with a smell of beer */
+	Drunk,
 	Num
 };
 

@@ -723,9 +723,10 @@ void UHasanBodyComponent::BeginPlay()
 	Dress(Wears, 0.f, 0.f);
 }
 
-void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength, float Belly)
+void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength, float Belly, float Muscle)
 {
 	Wears = NewLook;
+	BellySize = Belly;
 	if (HeadPositions.Num() == 0)
 	{
 		return; // not built yet, BeginPlay does it
@@ -797,6 +798,20 @@ void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength, fl
 		const double Out = Belly * Torso * Torso * Round * InFront;
 		Rest[Index] = Flat + Way * (13.0 * Out) - FVector(0.0, 0.0, 2.5 * Out);
 		RestSections[0].Normals[Index] = (FlatNormals[Index] + FVector(0.0, 0.0, 1.5 * Away * Dome * Belly * Torso * InFront)).GetSafeNormal();
+	}
+
+	// ---- Muscles: upper arms, shoulders and chest get wider, the sleeves with them ----
+	if (Muscle > 0.01f)
+	{
+		for (int32 Index = AutoData_Hasan::PartStarts[2]; Index < AutoData_Hasan::PartStarts[3]; ++Index)
+		{
+			const FVector& Flat = HeadPositions[Index];
+			const double WeightB = Bones[Index * 3 + 2] / 255.0;
+			const auto IsUpper = [](uint8 Bone) { return Bone == static_cast<uint8>(EHasanBone::UpperArmL) || Bone == static_cast<uint8>(EHasanBone::UpperArmR); };
+			const double Arm = (IsUpper(Bones[Index * 3]) ? 1.0 - WeightB : 0.0) + (IsUpper(Bones[Index * 3 + 1]) ? WeightB : 0.0);
+			const double Chest = (1.0 - Arm) * SmoothRamp(static_cast<float>((Flat.Z - 112.0) / 14.0)) * SmoothRamp(static_cast<float>((146.0 - Flat.Z) / 8.0));
+			Rest[Index] += FlatNormals[Index] * (Muscle * (1.9 * Arm + 1.5 * Chest));
+		}
 	}
 
 	// ---- Glasses and hats ----
@@ -1130,6 +1145,33 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		Pose[EHasanBone::Chest] = Tip(-7.f * Load) * Lean(9.f * Load) * Pose[EHasanBone::Chest];
 		Pose[EHasanBone::Head] = Tip(-13.f * Load) * Lean(-7.f * Load) * Pose[EHasanBone::Head];
 		Pose[EHasanBone::UpperArmL] = Spread(12.f * Load, -1.f) * Pose[EHasanBone::UpperArmL];
+	}
+	const float Carries = SmoothRamp((BellySize - 0.2f) / 0.6f) * (1.f - Seated) * (Balance.Amount > 0.f ? 0.f : 1.f);
+	if (Carries > 0.f)
+	{
+		// The belly goes first: leaning back against it, the arms have to go around it, and he waddles from one leg to the other
+		const float Waddle = MoveAlpha * FMath::Cos(StepPhase - UE_TWO_PI * 0.28f);
+		Pose[EHasanBone::Chest] = Tip(-5.f * Carries * Waddle) * Lean(-6.f * Carries) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Lean(5.f * Carries) * Pose[EHasanBone::Head];
+		for (const float Side : { -1.f, 1.f })
+		{
+			FQuat& UpperArm = Pose[Side < 0.f ? EHasanBone::UpperArmL : EHasanBone::UpperArmR];
+			FQuat& Thigh = Pose[Side < 0.f ? EHasanBone::ThighL : EHasanBone::ThighR];
+			UpperArm = Spread(10.f * Carries, Side) * UpperArm;
+			Thigh = Spread(3.5f * Carries, Side) * Thigh;
+		}
+	}
+	if (SwayAmount > 0.f && Seated <= 0.f)
+	{
+		// The head is always a bit late
+		const float Sway = SwayAmount * (1.f - Balance.Amount);
+		Pose[EHasanBone::Chest] = Tip(11.f * Sway * FMath::Sin(SwayTime * 0.94f)) * Lean(Sway * (7.f + 7.f * FMath::Sin(SwayTime * 0.71f))) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Tip(9.f * Sway * FMath::Sin(SwayTime * 0.94f - 0.9f)) * Lean(Sway * (9.f + 6.f * FMath::Sin(SwayTime * 0.71f - 0.9f))) * Pose[EHasanBone::Head];
+		for (const float Side : { -1.f, 1.f })
+		{
+			FQuat& UpperArm = Pose[Side < 0.f ? EHasanBone::UpperArmL : EHasanBone::UpperArmR];
+			UpperArm = Spread(Sway * (8.f + 6.f * FMath::Sin(SwayTime * 1.3f + Side)), Side) * UpperArm;
+		}
 	}
 	if (Balance.Amount > 0.f)
 	{
@@ -1874,6 +1916,25 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 		const int32 ForeR = static_cast<int32>(EHasanBone::ForearmR);
 		const FVector WristNow = BonePosition[ForeR] + BoneRotation[ForeR].RotateVector(WristJoints[1] - FVector(AutoData_Hasan::Joints[ForeR]));
 		RightPalm = WristNow + (BoneRotation[ForeR] * HandAtRest(1)).RotateVector(FVector(PalmAlong, -PalmDepth - 1.5, 0.0));
+	}
+	if (Acting->GetAct() == EPersonAct::BenchPress)
+	{
+		// Both fists around the same bar, as high as the arms have it, the palms towards his feet
+		FVector Wrists[2];
+		for (int32 Hand = 0; Hand < 2; ++Hand)
+		{
+			const int32 Fore = static_cast<int32>(Hand == 0 ? EHasanBone::ForearmL : EHasanBone::ForearmR);
+			Wrists[Hand] = BonePosition[Fore] + BoneRotation[Fore].RotateVector(WristJoints[Hand] - FVector(AutoData_Hasan::Joints[Fore]));
+		}
+		const FVector Middle = 0.5 * (Wrists[0] + Wrists[1]) + FVector(0.0, 0.0, PalmAlong);
+		for (int32 Hand = 0; Hand < 2; ++Hand)
+		{
+			const double Way = Hand == 1 ? 1.0 : -1.0;
+			const FQuat Turned = FRotationMatrix::MakeFromXZ(FVector(-0.25, 0.0, 1.0), FVector(0.0, -Way, 0.0)).ToQuat();
+			const FVector Grip = Middle + FVector(0.0, 37.0 * Way, 0.0);
+			PlaceHand(BoneRotation, BonePosition, Hand == 1, Grip - Turned.RotateVector(FVector(PalmAlong, -Way * (PalmDepth + 1.0), 0.0)), Turned, 1.f);
+			(Hand == 1 ? RightPalm : LeftPalm) = Grip;
+		}
 	}
 	if (LeftCarry > 0.f)
 	{

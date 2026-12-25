@@ -56,7 +56,9 @@ enum class EPersonAct : uint8
 	/** Something large in front of the belly, both hands below it */
 	Haul,
 	/** Both hands in front of the eyes, bent over, coughing */
-	RubEyes
+	RubEyes,
+	/** On his back on a bench, a bar in both hands: see SetLift */
+	BenchPress
 };
 
 /** A short movement on top of that. */
@@ -112,6 +114,9 @@ struct FPersonActing
 	/** Behind the wheel only his right arm and his head eat. Amount: 0..1 */
 	void EatInSeat(FHasanPose& Pose, float Amount) const;
 
+	/** 0 = the bar is on his chest, 1 = the arms are long */
+	void SetLift(float NewLift) { Lift = NewLift; }
+
 	/** 0..1: how much of the body lies on the ground, so that the feet do not decide the height alone */
 	float GetLying() const;
 
@@ -124,6 +129,7 @@ private:
 	EPersonAct LastAct = EPersonAct::None;
 	float ActTime = 0.f;
 	float ActAlpha = 1.f;
+	float Lift = 1.f;
 	EPersonMove Move = EPersonMove::None;
 	float MoveTime = 0.f;
 	float MoveLength = 1.f;

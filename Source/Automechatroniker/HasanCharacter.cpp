@@ -6,6 +6,8 @@
 #include "Automechatroniker.h"
 #include "HasanBalance.h"
 #include "HasanBelly.h"
+#include "HasanDrunk.h"
+#include "HasanSkills.h"
 #include "HasanBodyComponent.h"
 #include "Explosive.h"
 #include "HasanCar.h"
@@ -155,6 +157,8 @@ AHasanCharacter::AHasanCharacter()
 	Bag = CreateDefaultSubobject<ULootBagComponent>(TEXT("Bag"));
 	Bag->SetupAttachment(Body);
 	Belly = CreateDefaultSubobject<UHasanBellyComponent>(TEXT("Belly"));
+	Skills = CreateDefaultSubobject<UHasanSkillsComponent>(TEXT("Skills"));
+	Drunk = CreateDefaultSubobject<UHasanDrunkComponent>(TEXT("Drunk"));
 	Haul = CreateDefaultSubobject<UHaulComponent>(TEXT("Haul"));
 	Haul->SetupAttachment(Body);
 	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
@@ -520,6 +524,11 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 	if (Cover->IsOn())
 	{
 		Cover->SetStick(Stick);
+		return;
+	}
+	if (Drunk->GetLevel() > 0.f)
+	{
+		AddMovementInput(Drunk->BendWay(Stick), 1.f);
 		return;
 	}
 	AddMovementInput(Forward, Axis.Y);
@@ -1130,12 +1139,17 @@ void AHasanCharacter::UseInstinct()
 	UpdatePace();
 }
 
+AHasanCar* AHasanCharacter::GetCar() const
+{
+	return Cast<AHasanCar>(GetAttachParentActor());
+}
+
 void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
 	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling()
-		&& (Swim->IsSwimming() ? GetVelocity().Size() > WalkSpeed : GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f), Belly->GetEffort());
+		&& (Swim->IsSwimming() ? GetVelocity().Size() > WalkSpeed : GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f), Belly->GetEffort() * Skills->GetEffort());
 	if (!Health->IsDown() && !bArrested)
 	{
 		return;
@@ -1479,6 +1493,16 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 		{
 			CameraHop = FVector::ZeroVector;
 		}
+	}
+
+	// After some beers the whole picture sways, and the colours do not stay together
+	const float Swaying = Drunk->GetLevel();
+	FPostProcessSettings& Picture = FollowCamera->PostProcessSettings;
+	if (Swaying > 0.01f || Picture.bOverride_SceneFringeIntensity)
+	{
+		Picture.bOverride_SceneFringeIntensity = Swaying > 0.01f;
+		Picture.SceneFringeIntensity = Drunk->GetFringe();
+		FollowCamera->SetRelativeRotation(Swaying > 0.01f ? Drunk->GetSway(1.f - 0.6f * CameraZoom) : FRotator::ZeroRotator);
 	}
 
 	// An explosion shakes the picture for a moment
