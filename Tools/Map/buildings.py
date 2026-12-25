@@ -291,6 +291,19 @@ def trees(town, g):
     return np.column_stack([x, y, h, ~fir + 2 * close])
 
 
+def lawns(out, share):
+    """Cells of the ground in towns that are green: paving stones lie only around old houses, blocks with shops, halls and landmarks."""
+    paved = np.full((N, N), np.inf)
+    for styles, reach in (((0,), 9.0), ((1, 4, 5, 6), 6.0)):
+        full = np.zeros((N, N), bool)
+        for x, y, yaw, w, d in out[np.isin(out[:, 9], styles)][:, [0, 1, 3, 4, 5]]:
+            u, v = (q.ravel() for q in np.meshgrid(np.linspace(-w / 2, w / 2, int(w / 2) + 2), np.linspace(-d / 2, d / 2, int(d / 2) + 2)))
+            col, row = x + u * np.cos(yaw) - v * np.sin(yaw), y + u * np.sin(yaw) + v * np.cos(yaw)
+            full[tuple(np.round((q + BORDER) / CELL).astype(int).clip(0, N - 1) for q in (row, col))] = True
+        paved = np.minimum(paved, ndimage.distance_transform_edt(~full) * CELL / reach)
+    return (share < 0.24) | (paved > 1)
+
+
 def build():
     t = dict(np.load(f"{DATA}/terrain.npz"))
     t["water"], t["level"] = np.load(f"{DATA}/water2.npy"), np.load(f"{DATA}/level2.npy")
@@ -305,7 +318,7 @@ def build():
     woods = trees(town, g)
     out = np.array(town.out)
     print(len(out), "buildings by style", np.bincount(out[:, 9].astype(int)), len(woods), "trees", len(places), "landmarks")
-    np.savez(f"{DATA}/buildings.npz", buildings=out, trees=woods, gardens=share < 0.24, landmarks=np.array(places, dtype=object), allow_pickle=True)
+    np.savez(f"{DATA}/buildings.npz", buildings=out, trees=woods, gardens=lawns(out, share), landmarks=np.array(places, dtype=object), allow_pickle=True)
 
 
 if __name__ == "__main__":

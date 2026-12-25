@@ -98,8 +98,8 @@ namespace
 	/** Rock on a steep face: the picture hangs on it like on a wall, from the south or from the east. Put on from above, it would be stretched into stripes. */
 	UMaterialExpression* AddRock(UMaterial* Material, UMaterialExpression* Normal)
 	{
-		constexpr float PictureSize = 1200.f;   // cm
-		UMaterialExpression* Place = Multiply(Material, AddExpression<UMaterialExpressionWorldPosition>(Material), 1.f / PictureSize);
+		constexpr float RockPictureSize = 1200.f;   // cm
+		UMaterialExpression* Place = Multiply(Material, AddExpression<UMaterialExpressionWorldPosition>(Material), 1.f / RockPictureSize);
 		UMaterialExpressionTextureSampleParameter2D* South = AddPicture(Material, TEXT("Rock"), 1.f);
 		South->Coordinates.Connect(0, Parts(Material, Place, true, false, true));
 		UMaterialExpressionTextureSampleParameter2D* East = AddPicture(Material, TEXT("Rock"), 1.f);
