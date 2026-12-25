@@ -20,9 +20,9 @@ public:
 
 	/** The metal here has just been bent: the holes would hang in the air. Point in the space of Target. */
 	static void ClearNear(USceneComponent* Target, const FVector& Point, double Radius);
+	static UBulletMarksComponent* Find(USceneComponent* Target);
 
 private:
-	static UBulletMarksComponent* Find(USceneComponent* Target);
 	void Draw();
 
 	TArray<FVector> Places;

@@ -575,6 +575,14 @@ void AHasanCar::Tick(float DeltaSeconds)
 			WritePlates();
 		}
 	}
+	if (HoldTime > 0.f)
+	{
+		HoldTime -= DeltaSeconds;
+		ThrottleInput = 0.f;
+		BrakeInput = 0.f;
+		SteerInput = 0.f;
+		bHandbrake = HoldTime > 0.f || !CanDrive();
+	}
 	HandleCrashes(DeltaSeconds);
 	Damage->Swing(DeltaSeconds, GetVelocity());
 	UpdateFire(DeltaSeconds);
@@ -1525,7 +1533,7 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 
 void AHasanCar::NextStation()
 {
-	if (Driver)
+	if (Driver && !IsHeld())
 	{
 		Driver->Radio->ChangeStation(1);
 	}
@@ -1533,7 +1541,7 @@ void AHasanCar::NextStation()
 
 void AHasanCar::LastStation()
 {
-	if (Driver)
+	if (Driver && !IsHeld())
 	{
 		Driver->Radio->ChangeStation(-1);
 	}
@@ -1541,7 +1549,7 @@ void AHasanCar::LastStation()
 
 void AHasanCar::NextSong()
 {
-	if (Driver)
+	if (Driver && !IsHeld())
 	{
 		Driver->Radio->SkipSong();
 	}
@@ -1549,8 +1557,8 @@ void AHasanCar::NextSong()
 
 void AHasanCar::SetGun(bool bAim, bool bFire)
 {
-	bCarAim = bAim && CanDrive();
-	bCarFire = bFire && CanDrive();
+	bCarAim = bAim && CanDrive() && !IsHeld();
+	bCarFire = bFire && CanDrive() && !IsHeld();
 	if (Driver)
 	{
 		Driver->Weapons->SetCarAim(bCarAim, bCarFire);
@@ -1569,7 +1577,7 @@ void AHasanCar::HornOff()
 
 void AHasanCar::NextLights()
 {
-	if (CanDrive())
+	if (CanDrive() && !IsHeld())
 	{
 		Electrics->NextHeadlights();
 	}
@@ -1577,7 +1585,7 @@ void AHasanCar::NextLights()
 
 void AHasanCar::UseInstinct()
 {
-	if (CanDrive())
+	if (CanDrive() && !IsHeld())
 	{
 		Driver->UseInstinct();
 	}
@@ -1585,7 +1593,7 @@ void AHasanCar::UseInstinct()
 
 void AHasanCar::SwitchBelt()
 {
-	if (!CanDrive())
+	if (!CanDrive() || IsHeld())
 	{
 		return;
 	}
@@ -2082,7 +2090,7 @@ bool AHasanCar::IsDoorFree(float Side, const AActor* Hasan) const
 
 void AHasanCar::ExitCar()
 {
-	if (!CanDrive() || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!CanDrive() || IsHeld() || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}

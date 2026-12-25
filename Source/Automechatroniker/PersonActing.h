@@ -105,6 +105,11 @@ struct FPersonActing
 	/** 0..1: how far the hands are closed */
 	float GetFists() const;
 
+	/** While he eats: 0 = the hand is down, 1 = at his mouth. NewActTime: see GetActTime */
+	static float GetMouthPart(float NewActTime);
+	/** Behind the wheel only his right arm and his head eat. Amount: 0..1 */
+	void EatInSeat(FHasanPose& Pose, float Amount) const;
+
 	/** 0..1: how much of the body lies on the ground, so that the feet do not decide the height alone */
 	float GetLying() const;
 

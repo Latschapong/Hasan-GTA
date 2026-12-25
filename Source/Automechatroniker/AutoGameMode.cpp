@@ -13,6 +13,7 @@
 #include "HasanWeapons.h"
 #include "ImpoundYard.h"
 #include "JobBoard.h"
+#include "KebabStand.h"
 #include "Laedeli.h"
 #include "Mission.h"
 #include "StreetLife.h"
@@ -269,5 +270,6 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
 	ACashMachine::Put(World, Ground + StreetYaw.RotateVector(FVector(2830.0, 900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+	AKebabStand::Put(World, Ground + StreetYaw.RotateVector(FVector(8850.0, 400.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 }

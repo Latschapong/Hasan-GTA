@@ -602,6 +602,7 @@ void UHasanBodyComponent::BeginPlay()
 	}
 	PrepareHands();
 	HeadPositions = RestSections[0].Positions;
+	FlatNormals = RestSections[0].Normals;
 
 	for (TObjectPtr<UProceduralMeshComponent>* Extra : { &Hat, &Glasses })
 	{
@@ -610,10 +611,10 @@ void UHasanBodyComponent::BeginPlay()
 		(*Extra)->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		(*Extra)->RegisterComponent();
 	}
-	Dress(Wears, 0.f);
+	Dress(Wears, 0.f, 0.f);
 }
 
-void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength)
+void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength, float Belly)
 {
 	Wears = NewLook;
 	if (HeadPositions.Num() == 0)
@@ -670,6 +671,23 @@ void UHasanBodyComponent::Dress(const FHasanLook& NewLook, float BeardLength)
 		const float Chin = 1.f - SmoothRamp(static_cast<float>((Side - 1.6) / 3.4)); // hangs down there, and stays close to the cheeks
 		const float Grows = Low * Front * Mouth * BeardLength;
 		Rest[Index] = Shaved + RestSections[0].Normals[Index] * (FMath::Lerp(0.14, 0.42, static_cast<double>(Chin)) * Grows) - FVector(-0.25 * Chin * Grows, 0.0, FMath::Lerp(0.15, 1.0, static_cast<double>(Chin)) * Grows * SmoothRamp(static_cast<float>((158.0 - Shaved.Z) / 3.0)));
+	}
+
+	// ---- Belly: under the hoodie, round in front and at the sides, and it hangs over the belt a bit ----
+	const uint8* Bones = AutoData_Hasan::Model.Skin;
+	for (int32 Index = AutoData_Hasan::PartStarts[2]; Index < AutoData_Hasan::PartStarts[4]; ++Index)
+	{
+		const FVector& Flat = HeadPositions[Index];
+		const double WeightB = Bones[Index * 3 + 2] / 255.0;
+		const double Torso = (Bones[Index * 3] <= static_cast<uint8>(EHasanBone::Chest) ? 1.0 - WeightB : 0.0) + (Bones[Index * 3 + 1] <= static_cast<uint8>(EHasanBone::Chest) ? WeightB : 0.0);
+		const double Away = (Flat.Z - 106.0) / (Flat.Z > 106.0 ? 38.0 : 25.0);
+		const double Dome = FMath::Max(0.0, 1.0 - Away * Away);
+		const double Round = Dome * Dome;
+		const FVector Way = FVector(Flat.X, 0.6 * Flat.Y, 0.0).GetSafeNormal();
+		const double InFront = FMath::Clamp(0.42 + 0.58 * Way.X, 0.0, 1.0);
+		const double Out = Belly * Torso * Torso * Round * InFront;
+		Rest[Index] = Flat + Way * (13.0 * Out) - FVector(0.0, 0.0, 2.5 * Out);
+		RestSections[0].Normals[Index] = (FlatNormals[Index] + FVector(0.0, 0.0, 1.5 * Away * Dome * Belly * Torso * InFront)).GetSafeNormal();
 	}
 
 	// ---- Glasses and hats ----
@@ -1053,6 +1071,11 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			FQuat& Forearm = Pose[Side < 0.f ? EHasanBone::ForearmL : EHasanBone::ForearmR];
 			UpperArm = FQuat::Slerp(UpperArm, Spread(9.f, Side) * Swing(26.f), Lap);
 			Forearm = FQuat::Slerp(Forearm, Turn(-Side * 14.f) * Swing(44.f), Lap);
+		}
+		SnackAlpha = FMath::FInterpTo(SnackAlpha, Acting->GetAct() == EPersonAct::Eat ? 1.f : 0.f, DeltaTime, 6.f);
+		if (SnackAlpha > 0.01f)
+		{
+			Acting->EatInSeat(Pose, SnackAlpha * FMath::Clamp(Seated * 2.f - 1.f, 0.f, 1.f));
 		}
 		// Shooting out of the window: chest and eyes turn to the target, the left hand stays on the wheel
 		if (GunRaised > 0.f && Gun.IsValid())

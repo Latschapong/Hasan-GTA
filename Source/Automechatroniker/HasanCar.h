@@ -162,6 +162,9 @@ public:
 
 	// ---- Trunk ----
 	/** Hasan's own car: his weapons are in its trunk. */
+	/** For so long (seconds) it stands with the handbrake on and nobody gets out, because he talks to somebody through the window */
+	void Hold(float Seconds) { HoldTime = FMath::Max(HoldTime, Seconds); }
+	bool IsHeld() const { return HoldTime > 0.f; }
 	/** Turns the camera around the car (degrees from its nose), as if the player did it */
 	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
 	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
@@ -590,6 +593,8 @@ private:
 	float AwakeUntil = 0.f;
 	/** Nobody inside, but still rolling after he jumped out. */
 	bool bRollingOn = false;
+	/** See Hold */
+	float HoldTime = 0.f;
 	/** How far each door is open (degrees). */
 	float DoorAngles[2] = { 0.f, 0.f };
 	/** Somebody still gets through: seconds until it falls shut */

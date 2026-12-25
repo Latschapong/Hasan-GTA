@@ -22,6 +22,7 @@ class UHasanStyleComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
+class UHasanBellyComponent;
 class UHaulComponent;
 class UTsueriLiveComponent;
 class UHasanMeleeComponent;
@@ -88,6 +89,8 @@ public:
 
 	/** The quick roll while he aims */
 	bool IsRolling() const { return RollTime >= 0.f; }
+	/** Rolling, falling or fighting for his balance */
+	bool IsHelpless() const;
 
 	/** Hands up: he gives up, and nobody shoots at him any more */
 	bool HasSurrendered() const { return bSurrendered; }
@@ -158,6 +161,10 @@ public:
 	/** What he has stolen and not washed yet */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Life")
 	TObjectPtr<ULootBagComponent> Bag;
+
+	/** What he eats, and what stays of it */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHasanBellyComponent> Belly;
 
 	/** What he carries in front of himself, and what is in his cars */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
@@ -386,8 +393,6 @@ private:
 	void UpdateRoll(float DeltaSeconds);
 	void EndRoll();
 
-	/** Rolling, falling or fighting for his balance */
-	bool IsHelpless() const;
 	void GetIntoCar();
 	/** Turns him to where he aims, and sets how fast he may walk. */
 	void UpdateFacing(float DeltaSeconds);

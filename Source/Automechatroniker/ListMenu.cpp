@@ -2,6 +2,7 @@
 
 #include "ListMenu.h"
 #include "AutoPlayerSettings.h"
+#include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 #include "Police.h"
 
@@ -58,7 +59,8 @@ EListKey FListMenu::ReadKey(const APlayerController& Player)
 
 EListKey FListMenu::ReadKeyOrLeave(const AHasanCharacter& Hasan)
 {
-	const APlayerController* Player = Cast<APlayerController>(Hasan.GetController());
+	// Behind the wheel the player has the car, and not him
+	const APlayerController* Player = Hasan.Body->IsSitting() ? Hasan.GetWorld()->GetFirstPlayerController() : Cast<APlayerController>(Hasan.GetController());
 	const APolice* Police = APolice::Find(Hasan.GetWorld());
 	return Player && Hasan.GetDownTime() < 0.f && !(Police && Police->IsSeen()) ? ReadKey(*Player) : EListKey::Back;
 }
