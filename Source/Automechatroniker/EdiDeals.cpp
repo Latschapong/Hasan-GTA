@@ -3,6 +3,7 @@
 #include "EdiDeals.h"
 #include "AutoSave.h"
 #include "CarWash.h"
+#include "GunCounter.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -242,6 +243,37 @@ void AEdiDeals::BeginPlay()
 		return true;
 	};
 	UsePlaces::Add(Deal);
+
+	// ---- And without a car: what he has below his table ----
+	const auto FindCounter = [Self](const AHasanCharacter& Hasan) -> AGunCounter*
+	{
+		const bool bThere = Self.IsValid() && Self->CanTalk(Hasan) && !Self->FindCar() && (Hasan.GetActorLocation() - Self->Wash->GetTablePlace()).Size2D() < 260.0;
+		AGunCounter* Counter = bThere ? AGunCounter::Find(Self->GetWorld()) : nullptr;
+		return Counter && !Counter->IsOpen() ? Counter : nullptr;
+	};
+	FUsePlace Table;
+	Table.Owner = this;
+	Table.GetHint = [FindCounter](const AHasanCharacter& Hasan)
+	{
+		if (!FindCounter(Hasan))
+		{
+			return FString();
+		}
+		const APolice* Police = APolice::Find(Hasan.GetWorld());
+		return FString(Police && Police->GetStars() > 0 ? TEXT("Edi: \"Not while the police are looking for you\"") : TEXT("E / D-pad right: look below Edi's table"));
+	};
+	Table.Use = [Self, FindCounter](AHasanCharacter& Hasan)
+	{
+		AGunCounter* Counter = FindCounter(Hasan);
+		const APolice* Police = APolice::Find(Hasan.GetWorld());
+		if (!Counter || (Police && Police->GetStars() > 0))
+		{
+			return false;
+		}
+		Counter->Open(Self->Missions.Get(), Self->Missions->GetDecision(TEXT("EdiFriend")));
+		return true;
+	};
+	UsePlaces::Add(Table);
 
 	AutoSaves::AddPart(TEXT("Edi"),
 		[Self](UAutoSaveGame& Game)

@@ -5,6 +5,7 @@
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
 #include "Explosive.h"
+#include "GunCounter.h"
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
 #include "Citizen.h"
@@ -286,6 +287,16 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 		Hud = nullptr;
 		return;
 	}
+	if (const AGunCounter* Counter = AGunCounter::Find(Hud->GetWorld()); Counter && Counter->IsShown())
+	{
+		Counter->Draw(*Hud, Font, FontHeight, Unit, Wide);
+		if (Missions)
+		{
+			MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, false);
+		}
+		Hud = nullptr;
+		return;
+	}
 	DrawInstinct(Hasan);
 	DrawTalk(Hasan);
 	DrawHealth(Hasan);
@@ -319,6 +330,10 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 		MissionScreen.Draw(*Hud, *Missions, Font, FontHeight, Unit, Wide, Hasan.Phone->IsOpen());
 	}
 	DrawKnockout(Hasan);
+	if (const AGunCounter* Counter = AGunCounter::Find(Hud->GetWorld()); Counter && Counter->IsOpen())
+	{
+		Counter->Draw(*Hud, Font, FontHeight, Unit, Wide); // the picture gets black
+	}
 	Hud = nullptr;
 }
 
@@ -564,9 +579,10 @@ void FHasanHud::DrawWheel(const UHasanWeaponsComponent& Weapons)
 	Write(UHasanWeaponsComponent::GetName(Pointed), HudWhite, X, Y - 52.f, 38.f, EAlign::Middle);
 	if (UHasanWeaponsComponent::HasMagazineOf(Pointed))
 	{
-		Write(FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), UHasanWeaponsComponent::GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
+		Write(FString::Printf(TEXT("%d / %d"), Weapons.GetAmmoOf(Pointed), Weapons.GetMagazineOf(Pointed)), HudGold, X, Y - 10.f, 32.f, EAlign::Middle);
 	}
 	const TCHAR* Note = Pointed == 0 ? TEXT("small ones go under the hoodie")
+		: !Weapons.IsOwned(Pointed) ? TEXT("Cousin Edi sells it")
 		: !Weapons.IsCarried(Pointed) ? TEXT("get it from your car")
 		: UHasanWeaponsComponent::IsLong(Pointed) ? TEXT("everybody can see it") : TEXT("fits under the hoodie");
 	Write(Note, FLinearColor(1.f, 1.f, 1.f, 0.7f), X, Y + 32.f, 22.f, EAlign::Middle);

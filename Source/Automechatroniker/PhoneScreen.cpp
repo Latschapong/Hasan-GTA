@@ -803,15 +803,15 @@ void FPhoneScreen::DrawSettings(const UHasanPhoneComponent& Phone)
 {
 	const UAutoPlayerSettings& Settings = *UAutoPlayerSettings::Get();
 	DrawHeader(TEXT("Settings"), FLinearColor(0.05f, 0.05f, 0.06f, 1.f));
-	constexpr float RowHigh = 57.f;
+	constexpr float RowHigh = 51.f;
 	float Y = Top + HeaderHigh + 6.f;
 	for (int32 Index = 0; Index < UAutoPlayerSettings::NumSettings; ++Index, Y += RowHigh)
 	{
 		const ESetting Which = static_cast<ESetting>(Index);
 		const bool bChosen = Index == Phone.GetRow();
 		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 5.f);
-		Write(UAutoPlayerSettings::GetTitle(Which), bChosen ? PhoneDark : PhoneWhite, Left + 22.f, Y + 14.f, 22.f);
-		Write(Settings.GetChoice(Which), bChosen ? PhoneDark : FLinearColor(0.6f, 0.62f, 0.66f, 1.f), Left + GlassWide - 22.f, Y + 15.f, 20.f, EAlign::Right);
+		Write(UAutoPlayerSettings::GetTitle(Which), bChosen ? PhoneDark : PhoneWhite, Left + 22.f, Y + 11.f, 22.f);
+		Write(Settings.GetChoice(Which), bChosen ? PhoneDark : FLinearColor(0.6f, 0.62f, 0.66f, 1.f), Left + GlassWide - 22.f, Y + 12.f, 20.f, EAlign::Right);
 	}
 	Y += 8.f;
 	const TArray<FString> Lines = Wrap(Settings.GetHelp(static_cast<ESetting>(FMath::Min(Phone.GetRow(), UAutoPlayerSettings::NumSettings - 1))), PhoneInside, 19.f);

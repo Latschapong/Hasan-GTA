@@ -3,6 +3,8 @@
 #include "HasanWeapons.h"
 #include "Helicopter.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
+#include "AutoSave.h"
 #include "BulletMarks.h"
 #include "CarDamage.h"
 #include "Citizen.h"
@@ -11,6 +13,7 @@
 #include "SpeedCamera.h"
 #include "DemoStreet.h"
 #include "Explosive.h"
+#include "GunParts.h"
 #include "GunSounds.h"
 #include "GunStrap.h"
 #include "HasanBodyComponent.h"
@@ -23,6 +26,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Controller.h"
@@ -117,6 +121,14 @@ namespace
 	constexpr float ThrowLength = 0.62f;
 	constexpr float ThrowRelease = 0.29f;
 	constexpr double ThrowSpeed = 1750.0;
+	/** Silencer: how loud the shot still is, how far one hears it, and what is left of the bullet */
+	constexpr float SilencedVolume = 0.38f;
+	constexpr float SilencedReach = 0.14f;
+	constexpr float SilencedPower = 0.9f;
+	/** A sight makes the shots of whoever aims more precise */
+	constexpr float SightSpread = 0.6f;
+	constexpr float SightFieldOfView = 47.f;
+	constexpr float ScopeFieldOfView = 21.f;
 
 	const FGunData& DataOf(int32 Slot)
 	{
@@ -146,8 +158,8 @@ UHasanWeaponsComponent::UHasanWeaponsComponent()
 	for (int32 Index = 1; Index < NumSlots; ++Index)
 	{
 		Ammo[Index] = DataOf(Index).Magazine;
-		// Until there is a shop he owns everything. The rocket launcher and the shotgun wait in the trunk
-		Places[Index] = Index == 8 || Index == 3 ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
+		// The pistol of a village policeman, and what every apprentice has. The rest costs money, see AGunCounter
+		Places[Index] = Index == 1 || IsTool(Index) ? EWeaponPlace::OnHasan : EWeaponPlace::None;
 	}
 }
 
@@ -187,6 +199,7 @@ void UHasanWeaponsComponent::BeginPlay()
 	Strap->RegisterComponent();
 	Strap->SetVisibility(false);
 	Strap->Prepare(*Body);
+	KeepInSaves();
 	ShowTrunk();
 }
 
@@ -253,7 +266,7 @@ void UHasanWeaponsComponent::Select(int32 NewSlot)
 	const int32 New = FMath::Clamp(NewSlot, 0, NumSlots - 1);
 	if (!IsCarried(New))
 	{
-		Say(Places[New] == EWeaponPlace::InTrunk ? TEXT("That one is in the trunk of your car") : TEXT("You do not have that one"));
+		Say(Places[New] == EWeaponPlace::InTrunk ? TEXT("That one is in the trunk of your car") : TEXT("Not yours. Cousin Edi in Dietikon sells it"));
 		return;
 	}
 	if (WantedSlot > 0 && New == 0)
@@ -288,9 +301,9 @@ const TCHAR* UHasanWeaponsComponent::GetName(int32 OfSlot)
 	return OfSlot > 0 ? DataOf(OfSlot).Name : TEXT("Empty hands");
 }
 
-int32 UHasanWeaponsComponent::GetMagazineOf(int32 OfSlot)
+int32 UHasanWeaponsComponent::GetMagazineOf(int32 OfSlot) const
 {
-	return DataOf(OfSlot).Magazine;
+	return HasPart(OfSlot, EGunPart::Magazine) ? UGunPartsComponent::GetBigMagazine(OfSlot) : DataOf(OfSlot).Magazine;
 }
 
 bool UHasanWeaponsComponent::HasMagazineOf(int32 OfSlot)
@@ -326,9 +339,165 @@ void UHasanWeaponsComponent::Restore(const TArray<bool>& InTrunk, const TArray<i
 	ShowTrunk();
 }
 
+void UHasanWeaponsComponent::KeepInSaves()
+{
+	const TWeakObjectPtr<UHasanWeaponsComponent> Self(this);
+	AutoSaves::AddPart(TEXT("Guns"),
+		[Self](UAutoSaveGame& Game)
+		{
+			if (!Self.IsValid())
+			{
+				return;
+			}
+			int32 Owned = 0;
+			for (int32 Each = 1; Each < NumSlots; ++Each)
+			{
+				Owned |= Self->IsOwned(Each) ? 1 << Each : 0;
+				if (Self->OwnedParts[Each] != 0)
+				{
+					Game.Numbers.Add(FString::Printf(TEXT("Guns.Parts%d"), Each), Self->OwnedParts[Each]);
+					Game.Numbers.Add(FString::Printf(TEXT("Guns.Fitted%d"), Each), Self->FittedParts[Each]);
+				}
+			}
+			Game.Numbers.Add(TEXT("Guns.Owned"), Owned);
+		},
+		[Self](const UAutoSaveGame& Game)
+		{
+			// Older files do not know this: in those days he had everything
+			if (!Self.IsValid() || !Game.Numbers.Contains(TEXT("Guns.Owned")))
+			{
+				return;
+			}
+			const int32 Owned = FMath::RoundToInt32(Game.Numbers.FindRef(TEXT("Guns.Owned")));
+			constexpr int32 AllParts = (1 << UGunPartsComponent::NumParts) - 1;
+			for (int32 Each = 1; Each < NumSlots; ++Each)
+			{
+				if ((Owned & (1 << Each)) == 0)
+				{
+					Self->Places[Each] = EWeaponPlace::None;
+				}
+				Self->OwnedParts[Each] = AllParts & FMath::RoundToInt32(Game.Numbers.FindRef(FString::Printf(TEXT("Guns.Parts%d"), Each)));
+				Self->FittedParts[Each] = Self->OwnedParts[Each] & FMath::RoundToInt32(Game.Numbers.FindRef(FString::Printf(TEXT("Guns.Fitted%d"), Each)));
+				if (Game.Ammo.IsValidIndex(Each) && HasMagazineOf(Each))
+				{
+					Self->Ammo[Each] = FMath::Clamp(Game.Ammo[Each], 0, Self->GetMagazineOf(Each));
+				}
+			}
+			Self->bOwnsAll = false; // the settings may give him everything again
+			Self->ShowParts();
+		});
+}
+
+// ---------------------------------------------------------------------------------------------
+// What is his
+// ---------------------------------------------------------------------------------------------
+
+void UHasanWeaponsComponent::Give(int32 NewSlot)
+{
+	if (NewSlot <= 0 || NewSlot >= NumSlots || IsOwned(NewSlot))
+	{
+		return;
+	}
+	const bool bTrunk = IsLong(NewSlot) && CountLongGuns() >= MaxLongGuns;
+	Places[NewSlot] = bTrunk ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
+	Ammo[NewSlot] = GetMagazineOf(NewSlot);
+	ShowTrunk();
+}
+
+void UHasanWeaponsComponent::OwnAll()
+{
+	bOwnsAll = true;
+	for (int32 Each = 1; Each < NumSlots; ++Each)
+	{
+		if (!IsOwned(Each))
+		{
+			// The rocket launcher and the shotgun wait in the trunk
+			Places[Each] = Each == 8 || Each == 3 ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
+			Ammo[Each] = GetMagazineOf(Each);
+		}
+		OwnedParts[Each] = UGunPartsComponent::FitsOn(Each) ? (1 << UGunPartsComponent::NumParts) - 1 : 0;
+	}
+	ShowTrunk();
+}
+
+bool UHasanWeaponsComponent::OwnsPart(int32 OfSlot, EGunPart Part) const
+{
+	return OfSlot > 0 && OfSlot < NumSlots && (OwnedParts[OfSlot] & UGunPartsComponent::GetBit(Part)) != 0;
+}
+
+bool UHasanWeaponsComponent::HasPart(int32 OfSlot, EGunPart Part) const
+{
+	return OfSlot > 0 && OfSlot < NumSlots && (FittedParts[OfSlot] & UGunPartsComponent::GetBit(Part)) != 0;
+}
+
+void UHasanWeaponsComponent::GivePart(int32 OfSlot, EGunPart Part)
+{
+	if (UGunPartsComponent::FitsOn(OfSlot))
+	{
+		OwnedParts[OfSlot] |= UGunPartsComponent::GetBit(Part);
+		FitPart(OfSlot, Part, true);
+	}
+}
+
+void UHasanWeaponsComponent::FitPart(int32 OfSlot, EGunPart Part, bool bOn)
+{
+	if (!OwnsPart(OfSlot, Part) || HasPart(OfSlot, Part) == bOn)
+	{
+		return;
+	}
+	FittedParts[OfSlot] ^= UGunPartsComponent::GetBit(Part);
+	if (Part == EGunPart::Magazine)
+	{
+		Ammo[OfSlot] = GetMagazineOf(OfSlot); // he fills it before he puts it in
+	}
+	ShowParts();
+}
+
+void UHasanWeaponsComponent::ShowParts()
+{
+	if (GunMesh && Slot > 0)
+	{
+		// The magazine goes to his belt when he reloads, and so does the big one
+		const int32 Big = FittedParts[Slot] & UGunPartsComponent::GetBit(EGunPart::Magazine);
+		UGunPartsComponent::Show(GunMesh, Slot, FittedParts[Slot] & ~Big);
+		UGunPartsComponent::Show(MagazineMesh, Slot, Big);
+	}
+	for (int32 Index = 0; Index < SpareMeshes.Num(); ++Index)
+	{
+		const int32 SpareSlot = Spares[Index].Slot;
+		UGunPartsComponent::Show(SpareMeshes[Index], SpareSlot, SpareSlot > 0 ? FittedParts[SpareSlot] : 0);
+	}
+	ShowTrunk();
+}
+
+void UHasanWeaponsComponent::UpdateTorch()
+{
+	const bool bShine = HasGun() && Raised > 0.4f && GunMesh->IsVisible() && HasPart(Slot, EGunPart::Torch);
+	if (bShine && !Torch)
+	{
+		Torch = NewObject<USpotLightComponent>(GetOwner());
+		Torch->SetupAttachment(GunMesh);
+		Torch->SetLightColor(FLinearColor(0.93f, 0.97f, 1.f));
+		Torch->SetIntensity(26000.f);
+		Torch->SetAttenuationRadius(3500.f);
+		Torch->SetInnerConeAngle(7.f);
+		Torch->SetOuterConeAngle(19.f);
+		Torch->RegisterComponent();
+	}
+	if (Torch)
+	{
+		// In front of its own glass, or it only shines on itself
+		Torch->SetRelativeLocation(UGunPartsComponent::FindPlace(Slot, EGunPart::Torch) + FVector(9.0, 0.0, 0.0));
+		if (Torch->IsVisible() != bShine)
+		{
+			Torch->SetVisibility(bShine);
+		}
+	}
+}
+
 bool UHasanWeaponsComponent::MoveTo(int32 OfSlot, EWeaponPlace NewPlace)
 {
-	if (OfSlot <= 0 || OfSlot >= NumSlots || Places[OfSlot] == NewPlace)
+	if (!IsOwned(OfSlot) || OfSlot >= NumSlots || Places[OfSlot] == NewPlace)
 	{
 		return false;
 	}
@@ -364,7 +533,7 @@ void UHasanWeaponsComponent::ShowTrunk() const
 	{
 		if (It->IsOwnedByHasan() && !It->IsWrecked())
 		{
-			It->ShowInTrunk(Inside);
+			It->ShowInTrunk(Inside, FittedParts);
 		}
 	}
 }
@@ -420,6 +589,7 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 		const FAutoModel& Model = AutoModels::Weapon(Wanted - 1);
 		SpareMeshes[Free]->ClearAllMeshSections();
 		AutoModels::Build(SpareMeshes[Free], Model);
+		UGunPartsComponent::Show(SpareMeshes[Free], Wanted, FittedParts[Wanted]);
 
 		FBox Bounds(ForceInit);
 		const FAutoModelSection& Last = Model.Sections[Model.NumSections - 1];
@@ -427,7 +597,7 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 		{
 			Bounds += FVector(Model.Positions[3 * Vertex], Model.Positions[3 * Vertex + 1], Model.Positions[3 * Vertex + 2]) * Model.Scale;
 		}
-		Spare.Depth = -Bounds.Min.Y;
+		Spare.Side = -Bounds.Min.Y;
 		const double Height = GunMiddles[Wanted - 1].Z;
 		Spare.StrapTop = FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, 0.74), 0.0, Height + 1.0);
 		Spare.StrapBottom = FVector(FMath::Lerp(Bounds.Min.X, Bounds.Max.X, 0.12), 0.0, Height - 2.0);
@@ -446,12 +616,13 @@ void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
 		const bool bShow = Spare.Slot > 0 && Body->IsVisible() && !Body->IsSitting();
 		if (Mesh->IsVisible() != bShow)
 		{
-			Mesh->SetVisibility(bShow);
+			Mesh->SetVisibility(bShow, /*bPropagateToChildren*/ true);
 		}
 		if (Spare.Slot == 0)
 		{
 			continue;
 		}
+		Spare.Depth = Spare.Slot == 4 && HasPart(4, EGunPart::Magazine) ? FMath::Max(Spare.Side, 4.4) : Spare.Side;
 		Spare.InHand = FMath::FInterpConstantTo(Spare.InHand, Spare.Slot == ForHand ? 1.f : 0.f, DeltaTime, 1.f / 0.35f);
 		Spare.Beside = FMath::FInterpConstantTo(Spare.Beside, bHandBusy ? 1.f : 0.f, DeltaTime, 1.f / 0.25f);
 
@@ -582,7 +753,7 @@ void UHasanWeaponsComponent::CloseWheel(bool bTake)
 
 void UHasanWeaponsComponent::Reload()
 {
-	if (HasGun() && HasMagazine() && !bReloading && Draw <= 0.f && Ammo[Slot] < DataOf(Slot).Magazine)
+	if (HasGun() && HasMagazine() && !bReloading && Draw <= 0.f && Ammo[Slot] < GetMagazine())
 	{
 		bReloading = true;
 		bMagazineSwapped = false;
@@ -626,24 +797,25 @@ float UHasanWeaponsComponent::GetCameraZoom() const
 
 float UHasanWeaponsComponent::GetLookSpeed() const
 {
-	return bFacing && bAimWanted ? 0.55f : 1.f;
+	return !bFacing || !bAimWanted ? 1.f : Slot == 4 && HasPart(Slot, EGunPart::Sight) ? 0.24f : 0.55f;
 }
 
 float UHasanWeaponsComponent::GetAimFieldOfView() const
 {
-	return DataOf(Slot).AimFieldOfView;
+	return !HasPart(Slot, EGunPart::Sight) ? DataOf(Slot).AimFieldOfView : Slot == 4 ? ScopeFieldOfView : FMath::Min(SightFieldOfView, DataOf(Slot).AimFieldOfView);
 }
 
 float UHasanWeaponsComponent::GetSpread() const
 {
 	const FGunData& Gun = DataOf(Slot);
 	const float Walking = Hasan ? FMath::Clamp(static_cast<float>(Hasan->GetVelocity().Size2D()) / 170.f, 0.f, 1.5f) : 0.f;
-	return Gun.Spread * (bAimWanted ? 1.f : 1.5f) * (1.f - 0.3f * Body->GetSneak()) + (bAimWanted ? 0.f : 0.5f) + Bloom + 0.5f * Walking;
+	const float Sight = bAimWanted && HasPart(Slot, EGunPart::Sight) ? SightSpread : 1.f;
+	return Sight * (Gun.Spread * (bAimWanted ? 1.f : 1.5f) * (1.f - 0.3f * Body->GetSneak()) + Bloom) + (bAimWanted ? 0.f : 0.5f) + 0.5f * Walking;
 }
 
 int32 UHasanWeaponsComponent::GetMagazine() const
 {
-	return DataOf(Slot).Magazine;
+	return GetMagazineOf(Slot);
 }
 
 const TCHAR* UHasanWeaponsComponent::GetGunName() const
@@ -665,6 +837,10 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	const float RealTime = DeltaTime / FMath::Max(0.01f, GetOwner()->GetActorTimeDilation());
 	WheelTime += RealTime;
+	if (!bOwnsAll && UAutoPlayerSettings::Get()->HasAllWeapons())
+	{
+		OwnAll();
+	}
 	NoticeTime = FMath::Max(0.f, NoticeTime - RealTime);
 	AwayTime = FMath::Max(0.f, AwayTime - DeltaTime);
 	AHasanCar* const Around = Cast<AHasanCar>(Hasan->GetAttachParentActor());
@@ -673,6 +849,8 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const bool bHandsFree = AwayTime <= 0.f && (Around ? bOutOfWindow : Hasan->GetController() && !Body->IsBusyWithCar() && !Body->IsTumbling());
 	UpdateHands(DeltaTime, bHandsFree);
 	UpdateSpareGuns(DeltaTime);
+
+	UpdateTorch();
 
 	const FGunData& Gun = DataOf(Slot);
 	const bool bReady = HasGun() && bHandsFree && Slot == WantedSlot && !Hasan->IsRolling();
@@ -818,9 +996,7 @@ void UHasanWeaponsComponent::UpdateHands(float DeltaTime, bool bHandsFree)
 	const bool bShow = HasGun() && Body->IsVisible() && !bThrown;
 	if (GunMesh->IsVisible() != bShow)
 	{
-		GunMesh->SetVisibility(bShow);
-		SlideMesh->SetVisibility(bShow);
-		MagazineMesh->SetVisibility(bShow);
+		GunMesh->SetVisibility(bShow, /*bPropagateToChildren*/ true); // the torch decides by itself
 	}
 	Body->SetGunDraw(Slot > 0 ? Draw : 0.f);
 }
@@ -865,6 +1041,7 @@ void UHasanWeaponsComponent::ShowGun(int32 NewSlot)
 	}
 	Body->SetGun(GunMesh, DataOf(Slot).Hold);
 	MagazineMesh->SetVisibility(GunMesh->IsVisible());
+	ShowParts();
 	PrepareVoices();
 	Play(EGunSound::Click);
 }
@@ -884,9 +1061,9 @@ void UHasanWeaponsComponent::UpdateReload(float DeltaTime)
 			if (Part >= 1.f)
 			{
 				ReloadTime -= Gun.ReloadTime;
-				Ammo[Slot] = FMath::Min(Gun.Magazine, Ammo[Slot] + 1);
+				Ammo[Slot] = FMath::Min(GetMagazine(), Ammo[Slot] + 1);
 				Play(EGunSound::Click);
-				bReloading = Ammo[Slot] < Gun.Magazine;
+				bReloading = Ammo[Slot] < GetMagazine();
 			}
 		}
 		else
@@ -896,7 +1073,7 @@ void UHasanWeaponsComponent::UpdateReload(float DeltaTime)
 			if (Part >= 0.72f && !bMagazineSwapped)
 			{
 				bMagazineSwapped = true;
-				Ammo[Slot] = Gun.Magazine;
+				Ammo[Slot] = GetMagazine();
 				Play(EGunSound::Click);
 			}
 			if (Part >= 1.f)
@@ -1008,7 +1185,8 @@ void UHasanWeaponsComponent::Fire()
 	const bool bBlind = Hasan->Cover->IsBlind();
 	const FVector Target = Eye + Way * (bBlind ? FMath::Max(static_cast<double>(Aim.Distance), BlindDistance) : static_cast<double>(Aim.Distance));
 	const FTransform& Place = GunMesh->GetComponentTransform();
-	const FVector Muzzle = Place.TransformPosition(Gun.Muzzle);
+	const bool bSilenced = HasPart(Slot, EGunPart::Silencer);
+	const FVector Muzzle = Place.TransformPosition(Gun.Muzzle + FVector(bSilenced ? UGunPartsComponent::SilencerLength : 0.0, 0.0, 0.0));
 	const FVector Barrel = Place.TransformVectorNoScale(FVector(1.0, 0.0, 0.0));
 
 	// Something right in front of the barrel (or the barrel in a wall): aim along the barrel instead of backwards
@@ -1035,14 +1213,14 @@ void UHasanWeaponsComponent::Fire()
 
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{
-		Effects->AddMuzzleFlash(Muzzle, Barrel, Gun.bShells ? 1.5f : Gun.Hold.bLong ? 1.15f : 0.85f);
+		Effects->AddMuzzleFlash(Muzzle, Barrel, (Gun.bShells ? 1.5f : Gun.Hold.bLong ? 1.15f : 0.85f) * (bSilenced ? 0.3f : 1.f));
 		if (!Gun.bShells && Gun.Kind == EGunKind::Bullets)
 		{
 			Effects->AddCasing(Place.TransformPosition(Gun.Ejection), Place.TransformVectorNoScale(FVector(-0.25, 0.85, 0.55)), Hasan->GetVelocity(), FLinearColor(0.55f, 0.33f, 0.09f), Gun.Hold.bLong ? 1.9f : 1.4f);
 		}
 	}
-	Play(Gun.Sound);
-	AStreetPeople::Report(GetWorld(), EStreetNoise::Shot, Muzzle, Hasan);
+	Play(Gun.Sound, bSilenced ? SilencedVolume : 1.f, bSilenced);
+	AStreetPeople::Report(GetWorld(), EStreetNoise::Shot, Muzzle, Hasan, bSilenced ? SilencedReach : 1.f);
 	if (bHeardGlass || bHeardMetal)
 	{
 		Play(bHeardGlass ? EGunSound::HitGlass : EGunSound::HitMetal);
@@ -1101,7 +1279,7 @@ void UHasanWeaponsComponent::FireRocket(const FVector& Muzzle, const FVector& Wa
 void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Way, float Range, bool bTracer)
 {
 	// The barrel can stick through a wall or a car door. The bullet cannot
-	const FVector Shoulder = Muzzle - Way * 60.0;
+	const FVector Shoulder = Muzzle - Way * (HasPart(Slot, EGunPart::Silencer) ? 60.0 + UGunPartsComponent::SilencerLength : 60.0);
 	FVector From = Shoulder;
 	FVector End = Muzzle + Way * Range;
 	for (int32 Layer = 0; Layer < 3; ++Layer)
@@ -1284,6 +1462,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 {
 	const FGunData& Gun = DataOf(Slot);
 	ACrashEffects* Effects = ACrashEffects::Get(GetWorld());
+	const float Power = Gun.Power * (HasPart(Slot, EGunPart::Silencer) ? SilencedPower : 1.f);
 	const FVector Bounce = (Way - Hit.Normal * (2.0 * FVector::DotProduct(Way, Hit.Normal))).GetSafeNormal();
 
 	if (ACitizen* Somebody = Cast<ACitizen>(Hit.Actor))
@@ -1292,7 +1471,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Blow.Kind = Gun.Pellets > 1 ? EHitKind::Pellet : EHitKind::Bullet;
 		Blow.Point = Hit.Point;
 		Blow.Way = Way;
-		Blow.Damage = Gun.Power * 100.f;
+		Blow.Damage = Power * 100.f;
 		Blow.Push = Gun.Pellets > 1 ? 130.f : Gun.Push * 0.09f;
 		Blow.Range = static_cast<float>((Hit.Point - Hasan->GetActorLocation()).Size());
 		Blow.By = Hasan;
@@ -1300,7 +1479,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	}
 	if (AHasanCar* Car = Cast<AHasanCar>(Hit.Actor))
 	{
-		const ECarSurface Surface = Car->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Section, Hit.Point, Way, Gun.Push, Gun.Power);
+		const ECarSurface Surface = Car->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Section, Hit.Point, Way, Gun.Push, Power);
 		if (Surface == ECarSurface::Glass)
 		{
 			bHeardGlass = true;
@@ -1325,7 +1504,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 
 	if (AHelicopter* Heli = Cast<AHelicopter>(Hit.Actor))
 	{
-		Heli->TakeBullet(Hit.Point, Gun.Power);
+		Heli->TakeBullet(Hit.Point, Power);
 		if (Effects)
 		{
 			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 9, 0.9f);
@@ -1407,11 +1586,11 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	UBulletMarksComponent::AddMark(Wall, Hit.Point, Hit.Normal, Kind == ESurfaceKind::Metal || Kind == ESurfaceKind::Glass, MarkSize * (bPellet ? 0.65f : 1.f));
 	if (ACrate* Crate = Cast<ACrate>(Hit.Actor))
 	{
-		Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Way, Gun.Power);
+		Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Way, Power);
 	}
 	if (ASpeedCamera* Camera = Cast<ASpeedCamera>(Hit.Actor))
 	{
-		Camera->TakeHit(Hit.Point, Gun.Power);
+		Camera->TakeHit(Hit.Point, Power);
 	}
 	return false;
 }
@@ -1455,14 +1634,14 @@ void UHasanWeaponsComponent::PlayAt(UWorld* World, EGunSound Sound, const FVecto
 	}
 }
 
-void UHasanWeaponsComponent::Play(EGunSound Sound, float Volume)
+void UHasanWeaponsComponent::Play(EGunSound Sound, float Volume, bool bMuffled)
 {
 	if (Voices.Num() == 0)
 	{
 		return;
 	}
 	NextVoice = (NextVoice + 1) % Voices.Num();
-	const TArray<uint8>& Bytes = GunSounds::Get(Sound, ++SoundVersion);
+	const TArray<uint8>& Bytes = bMuffled ? GunSounds::GetMuffled(Sound, ++SoundVersion) : GunSounds::Get(Sound, ++SoundVersion);
 	Voices[NextVoice]->SetVolumeMultiplier(Volume);
 	Waves[NextVoice]->ResetAudio();
 	Waves[NextVoice]->QueueAudio(Bytes.GetData(), Bytes.Num());

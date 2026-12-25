@@ -91,6 +91,7 @@ void APeopleShow::Tick(float DeltaSeconds)
 		for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
 		{
 			Hasan = *It;
+			Hasan->Weapons->OwnAll();
 			Home = FTransform(FRotator(0.0, It->GetActorRotation().Yaw, 0.0), It->GetActorLocation());
 		}
 		return;

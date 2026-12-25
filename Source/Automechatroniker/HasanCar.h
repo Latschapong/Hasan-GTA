@@ -188,7 +188,8 @@ public:
 	/** Where he stands to open it (in the world, on the road) */
 	FVector GetTrunkPlace() const;
 	/** Puts these weapons on the floor of the trunk (slots of UHasanWeaponsComponent). */
-	void ShowInTrunk(const TArray<int32>& Slots);
+	/** PartMasks: what is fixed to every gun, by slot (see UGunPartsComponent), or null */
+	void ShowInTrunk(const TArray<int32>& Slots, const int32* PartMasks = nullptr);
 
 	/** An explosion at Location. Dents, broken windows, a push; too much of it and the car blows up itself. */
 	void TakeBlast(const FVector& Location, float Power, double Radius);

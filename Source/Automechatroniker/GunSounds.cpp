@@ -148,6 +148,31 @@ TArray<uint8> GunSounds::ReadRecording(const TCHAR* Name)
 	return Samples;
 }
 
+const TArray<uint8>& GunSounds::GetMuffled(EGunSound Sound, int32 Version)
+{
+	static TArray<uint8> Ready[static_cast<int32>(EGunSound::Num)][NumVersions];
+	TArray<uint8>& Bytes = Ready[static_cast<int32>(Sound)][FMath::Abs(Version) % NumVersions];
+	if (Bytes.Num() == 0)
+	{
+		Bytes = Get(Sound, Version);
+		int16* const Samples = reinterpret_cast<int16*>(Bytes.GetData());
+		const int32 Count = Bytes.Num() / 2;
+		// Two times the same soft filter at about 1100 Hz, and nothing rings on in the street
+		constexpr float Share = 0.145f;
+		float First = 0.f;
+		float Second = 0.f;
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			First += (Samples[Index] - First) * Share;
+			Second += (First - Second) * Share;
+			const float Hiss = 0.1f * (Samples[Index] - First);
+			const float Fade = FMath::Exp(-9.f * Index / SampleRate);
+			Samples[Index] = static_cast<int16>(FMath::Clamp((1.5f * Second + Hiss) * Fade, -32000.f, 32000.f));
+		}
+	}
+	return Bytes;
+}
+
 const TArray<uint8>& GunSounds::Get(EGunSound Sound, int32 Version)
 {
 	static TArray<uint8> Ready[static_cast<int32>(EGunSound::Num)][NumVersions];

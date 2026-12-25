@@ -95,6 +95,8 @@ private:
 	void MoveThroughDoor(float DeltaSeconds);
 	void StepOut();
 	void UpdateThing(float DeltaSeconds);
+	/** Large maps bring the ground a moment later than the people: until then nobody falls */
+	void WaitForGround(float DeltaSeconds);
 
 	EOrder Order = EOrder::Stay;
 	TArray<FVector> Points;
@@ -108,6 +110,9 @@ private:
 	FVector LookPlace = FVector::ZeroVector;
 	bool bQuiet = false;
 	bool bSitsDown = false;
+	/** Seconds that he still waits for it, 0 = he stands on it */
+	float GroundTime = 0.f;
+	bool bHangs = false;
 
 	TWeakObjectPtr<AHasanCar> Ride;
 	/** Seconds since they began to get in or out, negative = does neither */

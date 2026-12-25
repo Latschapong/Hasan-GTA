@@ -629,6 +629,10 @@ FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
 	// After standing around for a while he gets bored: phone, belly, stretching, and again
 	const bool bStanding = MoveAlpha < 0.05f && AirAlpha < 0.05f && BreathAlpha < 0.05f && Seated <= 0.f && Reach <= 0.f && Balance.Amount <= 0.f && RecoverTime >= RecoverLength && !bAttentive;
 	StandingTime = bStanding ? StandingTime + DeltaTime : 0.f;
+	if (LeftCarry > 0.f && BoredTime <= 0.f)
+	{
+		BoredKind = 0; // not with a rifle in that hand
+	}
 	const float ActionLength = 3.6f;
 	const float Pause = 4.5f;
 	if (StandingTime > Pause)

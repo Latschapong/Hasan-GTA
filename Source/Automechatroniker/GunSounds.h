@@ -71,6 +71,8 @@ namespace GunSounds
 
 	/** One sound as 16 bit mono samples. Every sound exists in a few versions, so that a burst does not sound like a machine. */
 	const TArray<uint8>& Get(EGunSound Sound, int32 Version);
+	/** The same shot with a silencer: the bang without its sharp half, and shorter */
+	const TArray<uint8>& GetMuffled(EGunSound Sound, int32 Version);
 
 	/** The samples of a recording in Art/Sounds (WAV, 16 bit, mono, 44.1 kHz), without its header. Empty if there is no such file. */
 	TArray<uint8> ReadRecording(const TCHAR* Name);
