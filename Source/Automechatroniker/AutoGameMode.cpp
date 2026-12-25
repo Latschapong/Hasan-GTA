@@ -9,7 +9,9 @@
 #include "CashMachine.h"
 #include "DemoStreet.h"
 #include "Flat.h"
+#include "CarNitrous.h"
 #include "HasanCar.h"
+#include "Rides.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
 #include "HasanWeapons.h"
@@ -126,6 +128,8 @@ void AAutoGameMode::BringCarHome()
 		return; // near enough, and on its wheels
 	}
 
+	const bool bNitrous = Car && Car->Nitrous->IsFitted();
+
 	// Whatever burnt out there is towed away
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
@@ -163,6 +167,7 @@ void AAutoGameMode::BringCarHome()
 	if (AHasanCar* NewCar = GetWorld()->SpawnActor<AHasanCar>(TestCarClass, Free, Yaw, Params))
 	{
 		NewCar->SetOwnedByHasan(true);
+		NewCar->Nitrous->Fit(bNitrous);
 		UE_LOG(LogAuto, Log, TEXT("Hasan's car %s is at the garage. Walk to it and press F."), *NewCar->GetName());
 	}
 	for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
@@ -268,6 +273,7 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 
 	// Dietikon is not that near, but this street has no other place for Edi
 	const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
+	ARides::Get(World);
 	ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);

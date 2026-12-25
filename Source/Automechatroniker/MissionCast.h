@@ -47,6 +47,8 @@ public:
 	/** Puts them there at once, on their feet */
 	void PutAt(const FVector& Ground, float Yaw);
 	void PutInCar(AHasanCar* Car);
+	/** Sits behind the wheel of this car at once. See FCarPilot for the driving */
+	void TakeWheel(AHasanCar* Car);
 	/** Opens the door and gets out, and then does what the last order says. The car should stand */
 	void GetOut();
 	/** On something soft: Ground is where the feet are, Yaw where they look. Ends with PutAt */

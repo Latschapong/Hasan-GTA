@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CarPilot.h"
 #include "GameFramework/Actor.h"
 #include "Police.generated.h"
 
@@ -60,17 +61,12 @@ struct FPatrol
 	/** How many have gone to work: every second car tries to stop him from the front */
 	int32 Number = 0;
 
-	TArray<FVector> Points;
-	TArray<float> Paces;
-	int32 Next = 0;
+	FCarPilot Pilot;
 	FVector Goal = FVector::ZeroVector;
 	bool bHasGoal = false;
 	float RoutePause = 0.f;
 
 	float Age = 0.f;
-	float StuckTime = 0.f;
-	float ReverseTime = 0.f;
-	float ReverseSteer = 0.f;
 	/** Something is in the way of the direct line: seconds until they try it again */
 	float WallTime = 0.f;
 	float LookPause = 0.f;

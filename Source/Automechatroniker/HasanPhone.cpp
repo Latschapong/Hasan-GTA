@@ -12,6 +12,7 @@
 #include "HasanBalance.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "Rides.h"
 #include "HasanCharacter.h"
 #include "HasanCover.h"
 #include "HasanHealth.h"
@@ -48,6 +49,8 @@ namespace
 	constexpr int32 ClonerPrice = 900;
 	const FPhoneReply ClonerOffer = { EContact::Edi, TEXT("One key cloner. CHF 900."), TEXT("Done. It is in your jacket. No, I will not say since when.") };
 	const FPhoneReply ListAsk = { EContact::Edi, TEXT("What cars do you need?"), nullptr };
+	const FPhoneReply TaxiAsk = { EContact::Taxi, TEXT("One taxi, please. Here."), nullptr };
+	const FPhoneReply KevinAsk = { EContact::Kevin, TEXT("Pick me up. YOU drive."), nullptr };
 	const TCHAR* const ClonerTooPoor = TEXT("Cousin. 900 francs. Not 900 feelings. Come back with money.");
 
 	const double MapWidths[] = { 300.0, 600.0, 1500.0, 7424.0 };
@@ -317,6 +320,18 @@ void UHasanPhoneComponent::AddEdiReplies(EContact Who, TArray<const FPhoneReply*
 	}
 }
 
+void UHasanPhoneComponent::AddRideReplies(EContact Who, TArray<const FPhoneReply*>& Out) const
+{
+	if (Who == EContact::Taxi)
+	{
+		Out.Add(&TaxiAsk);
+	}
+	else if (Who == EContact::Kevin)
+	{
+		Out.Add(&KevinAsk);
+	}
+}
+
 void UHasanPhoneComponent::OfferCloner()
 {
 	if (!bClonerOffered)
@@ -332,6 +347,7 @@ void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& 
 	if (!GetChat(Who).bOpen)
 	{
 		AddEdiReplies(Who, Out);
+		AddRideReplies(Who, Out);
 		return;
 	}
 	for (const FPhoneReply& Reply : PhoneLines::GetReplies())
@@ -342,6 +358,7 @@ void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& 
 		}
 	}
 	AddEdiReplies(Who, Out);
+	AddRideReplies(Who, Out);
 }
 
 void UHasanPhoneComponent::ReplyTo(int32 Index)
@@ -355,7 +372,8 @@ void UHasanPhoneComponent::ReplyTo(int32 Index)
 	FPhoneChat& Chat = Chats[static_cast<int32>(Partner)];
 	const bool bBuys = Replies[Index] == &ClonerOffer;
 	const bool bAsks = Replies[Index] == &ListAsk;
-	Chat.bOpen = Chat.bOpen && (bBuys || bAsks);
+	const bool bRide = Replies[Index] == &TaxiAsk || Replies[Index] == &KevinAsk;
+	Chat.bOpen = Chat.bOpen && (bBuys || bAsks || bRide);
 	Chat.Messages.Add({ Replies[Index]->Text, GetHourText(GetWorld()), true });
 	const TCHAR* Back = Replies[Index]->Back;
 	const AEdiDeals* Deals = bAsks ? AEdiDeals::Find(GetWorld()) : nullptr;
@@ -363,6 +381,11 @@ void UHasanPhoneComponent::ReplyTo(int32 Index)
 	{
 		ListRead = Deals->GetListNumber();
 		Coming.Add({ Partner, INDEX_NONE, Deals->GetList(), FMath::FRandRange(3.f, 6.f) });
+	}
+	if (bRide)
+	{
+		ARides* Rides = ARides::Get(GetWorld());
+		Back = Rides ? Rides->Order(Partner == EContact::Taxi ? ERideKind::Taxi : ERideKind::Kevin) : nullptr;
 	}
 	if (bBuys)
 	{

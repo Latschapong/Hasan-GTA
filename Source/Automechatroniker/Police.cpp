@@ -472,7 +472,7 @@ void APolice::EndHunt()
 	for (FPatrol& Patrol : Patrols)
 	{
 		Patrol.bHasGoal = false;
-		Patrol.Points.Reset();
+		Patrol.Pilot.Points.Reset();
 		Patrol.RoutePause = 0.f;
 	}
 }
@@ -1004,22 +1004,24 @@ bool APolice::PlanRoute(FPatrol& Patrol, const AHasanCar& Car, const FVector& Go
 {
 	Patrol.RoutePause -= DeltaSeconds;
 	const bool bMoved = !Patrol.bHasGoal || (Goal - Patrol.Goal).Size2D() > 1200.0;
-	if (Patrol.RoutePause <= 0.f && (bMoved || Patrol.Points.Num() == 0))
+	if (Patrol.RoutePause <= 0.f && (bMoved || Patrol.Pilot.Points.Num() == 0))
 	{
 		Patrol.RoutePause = 1.6f + 0.2f * (Patrol.Number % 4);
 		TArray<FVector> Points;
 		TArray<float> Paces;
 		if (FindRoute && FindRoute(Car.GetActorLocation(), Car.GetActorForwardVector(), Goal, Points, Paces) && Points.Num() > 1)
 		{
-			Patrol.Points = MoveTemp(Points);
-			Patrol.Paces = MoveTemp(Paces);
-			Patrol.Paces.SetNum(Patrol.Points.Num());
-			Patrol.Next = 0;
+			Patrol.Pilot.SetRoute(MoveTemp(Points), MoveTemp(Paces));
 			Patrol.Goal = Goal;
 			Patrol.bHasGoal = true;
 		}
 	}
-	return Patrol.Points.Num() > 0;
+	return Patrol.Pilot.Points.Num() > 0;
+}
+
+void APolice::Steer(FPatrol& Patrol, AHasanCar& Car, const FVector& Aim, double Pace, const AHasanCar* Prey, float DeltaSeconds)
+{
+	Patrol.Pilot.Steer(Car, Aim, Pace, Prey, DeltaSeconds);
 }
 
 void APolice::Drive(FPatrol& Patrol, AHasanCar& Car, float DeltaSeconds)
@@ -1030,6 +1032,11 @@ void APolice::Drive(FPatrol& Patrol, AHasanCar& Car, float DeltaSeconds)
 	const FVector ToHim = HisPlace - Here;
 	const double Far = ToHim.Size2D();
 	const bool bSeen = IsSeen();
+	if (Patrol.Pilot.bBlocked)
+	{
+		Patrol.Pilot.bBlocked = false;
+		Patrol.RoutePause = 0.f;
+	}
 	Patrol.OutPause -= DeltaSeconds;
 	Patrol.WallTime -= DeltaSeconds;
 
@@ -1139,7 +1146,7 @@ void APolice::Drive(FPatrol& Patrol, AHasanCar& Car, float DeltaSeconds)
 	{
 		FVector Goal = bSeen ? HisPlace : Patrol.bHasGoal ? Patrol.Goal : LastPlace;
 		const double ToGoal = Patrol.bHasGoal ? (Patrol.Goal - Here).Size2D() : 1.0e9;
-		if (!bSeen && (ToGoal < 900.0 || (Patrol.Points.Num() > 0 && Patrol.Next >= Patrol.Points.Num() - 2)))
+		if (!bSeen && (ToGoal < 900.0 || (Patrol.Pilot.Points.Num() > 0 && Patrol.Pilot.Next >= Patrol.Pilot.Points.Num() - 2)))
 		{
 			// Somewhere else in the circle. He ran on foot: two of them get out and look there
 			if (bKnownOnFoot && (LastPlace - Here).Size2D() < 1500.0 && Hidden < 6.f && Patrol.OnFoot.Num() == 0 && Patrol.OutPause <= 0.f)
@@ -1169,149 +1176,11 @@ void APolice::Drive(FPatrol& Patrol, AHasanCar& Car, float DeltaSeconds)
 		}
 	}
 
-	const double Reach = 380.0 + 0.42 * Speed;
-	while (Patrol.Next < Patrol.Points.Num() - 1 && ((Patrol.Points[Patrol.Next] - Here).Size2D() < Reach || (Patrol.Next + 1 < Patrol.Points.Num() && (Patrol.Points[Patrol.Next + 1] - Here).Size2D() < (Patrol.Points[Patrol.Next] - Here).Size2D())))
-	{
-		++Patrol.Next;
-	}
-	if (!Patrol.Points.IsValidIndex(Patrol.Next))
+	// As fast as the next curve allows
+	const bool bThere = Patrol.Pilot.Follow(Car, Stars > 0 ? 4400.0 : 1400.0, Stars > 0 ? SirenHurry : 1.0, !bSeen, DeltaSeconds);
+	if (!Patrol.Pilot.HasRoute() || (bThere && Stars == 0))
 	{
 		Patrol.bHasGoal = false;
-		return;
+		Patrol.Pilot.ClearRoute();
 	}
-	// As fast as the next curve allows
-	const double Hurry = Stars > 0 ? SirenHurry : 1.0;
-	double Pace = Stars > 0 ? 4400.0 : 1400.0;
-	double Along = (Patrol.Points[Patrol.Next] - Here).Size2D();
-	double Reached = FMath::Max(0.0, Along - 1.2 * Reach);
-	for (int32 Index = Patrol.Next; Index < Patrol.Points.Num() && Reached < 7000.0; ++Index)
-	{
-		if (Index > Patrol.Next)
-		{
-			Reached += (Patrol.Points[Index] - Patrol.Points[Index - 1]).Size2D();
-		}
-		const double Curve = Index == Patrol.Points.Num() - 1 && !bSeen ? 0.0 : Patrol.Paces[Index] * Hurry;
-		Pace = FMath::Min(Pace, FMath::Sqrt(Curve * Curve + 2.0 * 800.0 * Reached));
-	}
-	const bool bAtEnd = Patrol.Next >= Patrol.Points.Num() - 1 && Along < 500.0;
-	if (bAtEnd)
-	{
-		if (Stars == 0)
-		{
-			Patrol.bHasGoal = false;
-			Patrol.Points.Reset();
-		}
-		Pace = 0.0;
-	}
-	Steer(Patrol, Car, Patrol.Points[Patrol.Next], Pace, nullptr, DeltaSeconds);
-}
-
-void APolice::Steer(FPatrol& Patrol, AHasanCar& Car, const FVector& Aim, double Pace, const AHasanCar* Prey, float DeltaSeconds)
-{
-	if (!Car.HasTrafficDriver())
-	{
-		return;
-	}
-	const FTransform& Place = Car.GetActorTransform();
-	const FVector Speed = Place.InverseTransformVectorNoScale(Car.GetVelocity());
-	const double Forward = Speed.X;
-	FVector Local = Place.InverseTransformPosition(Aim);
-
-	// ---- Backwards out of a corner ----
-	if (Patrol.ReverseTime > 0.f)
-	{
-		Patrol.ReverseTime -= DeltaSeconds;
-		Car.DriveTraffic(0.f, 0.85f, Patrol.ReverseSteer, false);
-		return;
-	}
-	if (Pace > 200.0 && FMath::Abs(Forward) < 70.0)
-	{
-		Patrol.StuckTime += DeltaSeconds;
-		if (Patrol.StuckTime > 1.5f)
-		{
-			Patrol.StuckTime = 0.f;
-			Patrol.ReverseTime = FMath::FRandRange(1.f, 1.7f);
-			Patrol.ReverseSteer = Local.Y > 0.0 ? -34.f : 34.f;
-			Patrol.RoutePause = 0.f;
-		}
-	}
-	else
-	{
-		Patrol.StuckTime = FMath::Max(0.f, Patrol.StuckTime - DeltaSeconds);
-	}
-
-	// ---- Around other cars, and carefully past people ----
-	double Aside = 0.0;
-	double Nearest = 450.0 + 1.1 * FMath::Max(0.0, Forward);
-	const double AimWay = Local.Y / FMath::Max(300.0, FMath::Abs(Local.X));
-	for (TActorIterator<AHasanCar> It(GetWorld()); It && Pace > 50.0; ++It)
-	{
-		if (*It == &Car || *It == Prey)
-		{
-			continue;
-		}
-		const FVector Other = Place.InverseTransformPosition(It->GetActorLocation());
-		const double Off = Other.Y - AimWay * Other.X;
-		if (Other.X < 150.0 || Other.X > Nearest || FMath::Abs(Off) > 215.0 || FMath::Abs(Other.Z) > 250.0)
-		{
-			continue;
-		}
-		Nearest = Other.X;
-		Aside = (Off > 0.0 ? -1.0 : 1.0) * (265.0 - FMath::Abs(Off));
-		const double Its = Place.InverseTransformVectorNoScale(It->GetVelocity()).X;
-		Pace = FMath::Min(Pace, FMath::Max(Its, 0.0) + 250.0 + 0.9 * FMath::Max(0.0, Other.X - 420.0));
-		Aside = Other.X > 900.0 ? Aside : Aside * 1.25;
-	}
-	if (const AStreetPeople* People = AStreetPeople::Find(GetWorld()))
-	{
-		for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
-		{
-			if (!IsValid(Somebody.Get()) || !Somebody->IsUpright())
-			{
-				continue;
-			}
-			const FVector Other = Place.InverseTransformPosition(Somebody->GetActorLocation());
-			if (Other.X > 150.0 && Other.X < 350.0 + 0.7 * FMath::Max(0.0, Forward) && FMath::Abs(Other.Y - AimWay * Other.X) < 125.0 && FMath::Abs(Other.Z) < 200.0)
-			{
-				Pace = FMath::Min(Pace, 0.9 * FMath::Max(0.0, Other.X - 330.0));
-			}
-		}
-	}
-	if (Aside != 0.0)
-	{
-		Local.Y += Aside * FMath::Clamp(Local.X / FMath::Max(400.0, Nearest), 1.0, 3.0);
-	}
-
-	// ---- The front wheels point so that the car goes along a circle through that place ----
-	const double Far = FMath::Max(250.0, Local.Size2D());
-	double Angle = FMath::RadiansToDegrees(FMath::Atan2(2.0 * 250.0 * Local.Y / Far, Far));
-	if (Local.X < 0.0)
-	{
-		Angle = Local.Y > 0.0 ? 40.0 : -40.0; // turns round
-		Pace = FMath::Min(Pace, 700.0);
-		if (Local.X < -300.0 && FMath::Abs(Forward) < 300.0 && Pace > 200.0 && Patrol.StuckTime > 0.8f)
-		{
-			Patrol.StuckTime = 2.f;
-		}
-	}
-	const double Tight = FMath::Abs(FMath::Tan(static_cast<float>(FMath::DegreesToRadians(FMath::Clamp(Angle, -40.0, 40.0))))) / 250.0; // 1 / radius
-	Pace = FMath::Min(Pace, FMath::Sqrt(1250.0 / FMath::Max(Tight, 1.0e-6)));
-
-	const double Missing = Pace - Forward;
-	float Gas = 0.f;
-	float Brakes = 0.f;
-	bool bHold = false;
-	if (Pace < 40.0 && FMath::Abs(Forward) < 90.0)
-	{
-		bHold = true;
-	}
-	else if (Missing > 0.0)
-	{
-		Gas = static_cast<float>(FMath::Clamp(0.12 + Missing / 350.0, 0.0, 1.0));
-	}
-	else if (Missing < -70.0 && Forward > 60.0)
-	{
-		Brakes = static_cast<float>(FMath::Clamp(-Missing / 600.0, 0.12, 1.0));
-	}
-	Car.DriveTraffic(Gas, Brakes, static_cast<float>(FMath::Clamp(Angle, -40.0, 40.0)), bHold);
 }

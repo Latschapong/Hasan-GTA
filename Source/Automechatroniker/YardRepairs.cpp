@@ -3,6 +3,7 @@
 #include "YardRepairs.h"
 #include "GameClock.h"
 #include "GunSounds.h"
+#include "CarNitrous.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWallet.h"
@@ -37,6 +38,14 @@ namespace
 		{ { ESpeaker::Hasan, TEXT("Like new. Two hours, one thumb.") } },
 		{ { ESpeaker::Hasan, TEXT("And for customers this takes three weeks.") } },
 		{ { ESpeaker::Hasan, TEXT("Finished. Nobody would say that this was ever a hedge trimmer.") } } };
+
+	/** The bottle of laughing gas, from Kevin's cousin */
+	const FTalkLine YardTankWheelLines[][1] = {
+		{ { ESpeaker::Hasan, TEXT("Tyres first. Whoever saves on tyres does not need a tank, he needs a coffin.") } } };
+	const FTalkLine YardTankEngineLines[][1] = {
+		{ { ESpeaker::Hasan, TEXT("It says here: only for whipped cream. Well. The Göppel is going to be cream, then.") } } };
+	const FTalkLine YardTankDoneLines[][1] = {
+		{ { ESpeaker::Hasan, TEXT("Not on the papers, not in the logbook, and Herr Bünzli thinks that it is a fire extinguisher.") } } };
 
 	/** The next talk in turn, for the whole game */
 	int32 YardTopic = 0;
@@ -79,10 +88,17 @@ namespace
 		return Police && Police->GetStars() > 0;
 	}
 
+	/** Nothing to repair, but there is still room behind the back seat */
+	bool CanFitTank(const AHasanCar& Car)
+	{
+		return Car.IsOwnedByHasan() && !Car.Nitrous->IsFitted() && YardRepairs::GetPrice(Car) == 0;
+	}
+
 	void RepairInYard(AJobBoard& Board, AHasanCar& Car, AHasanCharacter& Hasan)
 	{
 		AMissions* Missions = AMissions::Get(Board.GetWorld());
-		if (!Missions || !Hasan.Wallet->Pay(YardRepairs::GetPrice(Car)))
+		const bool bTank = CanFitTank(Car);
+		if (!Missions || !Hasan.Wallet->Pay(bTank ? UCarNitrousComponent::Price : YardRepairs::GetPrice(Car)))
 		{
 			return;
 		}
@@ -132,7 +148,14 @@ namespace
 				Story->GetHasan()->ActOut(EPersonAct::Wrench);
 			}
 		};
-		YardSay(Wheel, TEXT("YardWheel"), YardWheelLines);
+		if (bTank)
+		{
+			YardSay(Wheel, TEXT("YardTankWheel"), YardTankWheelLines);
+		}
+		else
+		{
+			YardSay(Wheel, TEXT("YardWheel"), YardWheelLines);
+		}
 		Scene.Shots.Add(Wheel);
 
 		FSceneShot Engine = MakeShot(FVector(330.0, 330.0, 165.0), FVector(350.0, 300.0, 170.0), FVector(200.0, 0.0, 100.0), 46.f);
@@ -145,15 +168,29 @@ namespace
 				Story->GetHasan()->ActOut(EPersonAct::BendOver);
 			}
 		};
-		YardSay(Engine, TEXT("YardEngine"), YardEngineLines);
+		if (bTank)
+		{
+			YardSay(Engine, TEXT("YardTankEngine"), YardTankEngineLines);
+		}
+		else
+		{
+			YardSay(Engine, TEXT("YardEngine"), YardEngineLines);
+		}
 		Scene.Shots.Add(Engine);
 
 		FSceneShot Done = MakeShot(FVector(480.0, 380.0, 140.0), FVector(440.0, 420.0, 135.0), FVector(90.0, 40.0, 75.0), 50.f);
-		Done.Begin = [Story, Patient, At, Yaw, Side]()
+		Done.Begin = [Story, Patient, At, Yaw, Side, bTank]()
 		{
 			if (Patient.IsValid())
 			{
-				Patient->Repair();
+				if (bTank)
+				{
+					Patient->Nitrous->Fit(true);
+				}
+				else
+				{
+					Patient->Repair();
+				}
 			}
 			if (Story.IsValid() && Story->GetHasan())
 			{
@@ -164,14 +201,25 @@ namespace
 				UHasanWeaponsComponent::PlayAt(World, EGunSound::HitMetal, At(150.0, 90.0, 60.0), 0.4f);
 			}
 		};
-		YardSay(Done, TEXT("YardDone"), YardDoneLines);
+		if (bTank)
+		{
+			YardSay(Done, TEXT("YardTankDone"), YardTankDoneLines);
+		}
+		else
+		{
+			YardSay(Done, TEXT("YardDone"), YardDoneLines);
+		}
 		Scene.Shots.Add(Done);
 
-		Scene.End = [Story]()
+		Scene.End = [Story, bTank]()
 		{
 			if (Story.IsValid() && Story->GetHasan())
 			{
 				Story->GetHasan()->ActOut(EPersonAct::None);
+				if (bTank)
+				{
+					Story->GetHasan()->Weapons->Say(TEXT("Nitrous: hold Shift / A while driving"));
+				}
 			}
 		};
 		++YardTopic;
@@ -201,7 +249,8 @@ void YardRepairs::Open(AJobBoard* Board)
 	Work.GetHint = [Self](const AHasanCharacter& Hasan)
 	{
 		const AHasanCar* Car = Self.IsValid() ? FindYardCar(*Self, Hasan) : nullptr;
-		const int32 Price = Car ? GetPrice(*Car) : 0;
+		const bool bTank = Car && CanFitTank(*Car);
+		const int32 Price = bTank ? UCarNitrousComponent::Price : Car ? GetPrice(*Car) : 0;
 		if (Price == 0)
 		{
 			return FString();
@@ -212,12 +261,13 @@ void YardRepairs::Open(AJobBoard* Board)
 		}
 		const FString Francs = UHasanWalletComponent::ToText(Price);
 		return Hasan.Wallet->GetCash() + Hasan.Wallet->GetAccount() < Price ? FString::Printf(TEXT("The parts cost %s, and he does not have that"), *Francs)
+			: bTank ? FString::Printf(TEXT("E / D-pad right: fit a nitrous tank (%s, two hours)"), *Francs)
 			: FString::Printf(TEXT("E / D-pad right: repair it (parts: %s, two hours)"), *Francs);
 	};
 	Work.Use = [Self](AHasanCharacter& Hasan)
 	{
 		AHasanCar* Car = Self.IsValid() ? FindYardCar(*Self, Hasan) : nullptr;
-		const int32 Price = Car ? GetPrice(*Car) : 0;
+		const int32 Price = !Car ? 0 : CanFitTank(*Car) ? UCarNitrousComponent::Price : GetPrice(*Car);
 		if (Price == 0 || AreTheyComing(Self->GetWorld()) || Hasan.Wallet->GetCash() + Hasan.Wallet->GetAccount() < Price)
 		{
 			return false;

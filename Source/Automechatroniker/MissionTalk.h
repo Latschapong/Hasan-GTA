@@ -23,6 +23,8 @@ enum class ESpeaker : uint8
 	Radio,
 	/** Whoever he works for in a job of the garage */
 	Customer,
+	/** Of a taxi */
+	Driver,
 	Num
 };
 

@@ -19,6 +19,7 @@
 #include "Helicopter.h"
 #include "LoosePart.h"
 #include "StreetFire.h"
+#include "StreetBin.h"
 #include "StreetPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -318,6 +319,11 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		{
 			It->TakeBlast(Location, Power, BlastRadius);
 		}
+	}
+
+	for (TActorIterator<AStreetBin> It(World); It; ++It)
+	{
+		It->TakeBlast(Location, Power, BlastRadius);
 	}
 
 	auto PushOf = [&Location, Power](const FVector& Place, FVector& OutAway)
