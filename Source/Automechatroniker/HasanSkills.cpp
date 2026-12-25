@@ -123,7 +123,7 @@ void UHasanSkillsComponent::Measure(float DeltaTime)
 		const double Speed = Car->GetVelocity().Size();
 		const double Metres = 0.01 * Speed * DeltaTime;
 		Count(ECount::MetresDriven, Metres);
-		Counts[static_cast<int32>(ECount::TopSpeed)] = FMath::Max(GetCount(ECount::TopSpeed), 0.036 * Speed);
+		NoteBest(ECount::TopSpeed, 0.036 * Speed);
 		// Only whoever does not hit everything learns something. A crash is a jump in the speed
 		CleanTime = LastSpeed - Speed > 260.0 ? -8.f : CleanTime + DeltaTime;
 		LastSpeed = Speed;

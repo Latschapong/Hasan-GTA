@@ -429,6 +429,48 @@ void UHasanWeaponsComponent::OwnAll()
 	ShowTrunk();
 }
 
+void UHasanWeaponsComponent::Lend(int32 OnlySlot)
+{
+	if (OnlySlot <= 0 || OnlySlot >= NumSlots)
+	{
+		return;
+	}
+	if (PlacesBefore.Num() == 0)
+	{
+		PlacesBefore.Append(Places, NumSlots);
+		AmmoBefore = Ammo[OnlySlot];
+		LentSlot = OnlySlot;
+	}
+	for (int32 Each = 1; Each < NumSlots; ++Each)
+	{
+		Places[Each] = Each == OnlySlot ? EWeaponPlace::OnHasan : EWeaponPlace::None;
+	}
+	Ammo[OnlySlot] = GetMagazineOf(OnlySlot);
+	LastUsed = 0;
+	Select(OnlySlot);
+	ShowTrunk();
+}
+
+void UHasanWeaponsComponent::EndLending()
+{
+	if (PlacesBefore.Num() == 0)
+	{
+		return;
+	}
+	for (int32 Each = 1; Each < NumSlots; ++Each)
+	{
+		Places[Each] = PlacesBefore[Each];
+	}
+	Ammo[LentSlot] = AmmoBefore;
+	PlacesBefore.Reset();
+	LastUsed = 0;
+	if (!IsCarried(LentSlot))
+	{
+		Select(0);
+	}
+	ShowTrunk();
+}
+
 bool UHasanWeaponsComponent::OwnsPart(int32 OfSlot, EGunPart Part) const
 {
 	return OfSlot > 0 && OfSlot < NumSlots && (OwnedParts[OfSlot] & UGunPartsComponent::GetBit(Part)) != 0;

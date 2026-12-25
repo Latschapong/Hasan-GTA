@@ -72,6 +72,10 @@ public:
 	virtual int32 GetNumParts() const = 0;
 	/** Work at the garage: can be done again and again, and goes to the wage account */
 	virtual bool IsJob() const { return false; }
+	/** Stays where it is, also when it is done */
+	virtual bool MayRepeat() const { return IsJob(); }
+	/** What stands in large letters when it is done */
+	virtual const TCHAR* GetPassedHead() const { return TEXT("UFTRAG ERLEDIGT"); }
 	/** Does this world have everything it needs? OutPlace: where it begins */
 	virtual bool FindStart(UWorld& World, FVector& OutPlace) const = 0;
 
@@ -136,6 +140,8 @@ public:
 	void EnterPart(int32 NewPart);
 	void Fail(const TCHAR* NewReason);
 	void Pass(int32 Francs, const TCHAR* Extra = nullptr);
+	/** Large letters across the picture for something that is no mission: a jump, a race */
+	void Announce(const TCHAR* Head, const FString& Title, const FString& Text);
 	/** What he has to do now. Same text = nothing new */
 	void SetGoal(const FString& Text);
 	void SetGoal(const FString& Text, const FVector& Place);
@@ -183,6 +189,7 @@ public:
 	float GetPassedTime() const { return PassedTime; }
 	const FString& GetPassedTitle() const { return PassedTitle; }
 	const FString& GetPassedText() const { return PassedText; }
+	const FString& GetPassedHead() const { return PassedHead; }
 	const TCHAR* GetTitle() const;
 	void GetMarkers(TArray<FMissionMarker>& OutMarkers) const;
 
@@ -238,6 +245,7 @@ private:
 	float DarkTime = 0.f;
 
 	float PassedTime = -1.f;
+	FString PassedHead;
 	FString PassedTitle;
 	FString PassedText;
 

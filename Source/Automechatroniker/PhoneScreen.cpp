@@ -9,6 +9,7 @@
 #include "HasanDrunk.h"
 #include "HasanSkills.h"
 #include "HasanWallet.h"
+#include "StuntRamp.h"
 #include "TsueriLive.h"
 
 #include "Engine/Font.h"
@@ -888,9 +889,12 @@ void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
 	const auto Get = [&Skills](ECount What) { return Skills.GetCount(What); };
 	const auto ToKm = [](double Metres) { return FString::Printf(TEXT("%.1f km"), Metres / 1000.0); };
 	const auto ToNumber = [](double Number) { return ToSwissNumber(FMath::RoundToInt32(Number)); };
+	int32 NumRamps = 0;
+	const int32 NumDone = AStuntRamp::CountDone(Hasan.GetWorld(), NumRamps);
 	const TPair<const TCHAR*, FString> Rows[] = {
 		{ TEXT("Driven"), ToKm(Get(ECount::MetresDriven)) },
 		{ TEXT("Fastest"), FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Get(ECount::TopSpeed))) },
+		{ TEXT("Longest jump"), FString::Printf(TEXT("%d m  (%d of %d ramps)"), FMath::RoundToInt32(Get(ECount::LongestJump)), NumDone, NumRamps) },
 		{ TEXT("On foot"), ToKm(Get(ECount::MetresWalked)) },
 		{ TEXT("Pedalled"), ToKm(Get(ECount::MetresPedalled)) },
 		{ TEXT("Swum"), ToKm(Get(ECount::MetresSwum)) },
@@ -911,7 +915,7 @@ void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
 	{
 		Write(Row.Key, PhoneGrey, X, Y, 20.f);
 		Write(Row.Value, PhoneWhite, X + PhoneInside, Y, 20.f, EAlign::Right);
-		Y += 31.f;
+		Y += 29.5f;
 	}
 	DrawFooter(TEXT("Up / down: the bars     B / right click: back"));
 }

@@ -300,7 +300,7 @@ void FMissionScreen::DrawPassed(const AMissions& Missions)
 	const float Shown = FMath::Clamp(FMath::Min(Time / 0.4f, (7.f - Time) / 1.f), 0.f, 1.f);
 	const float Rise = 24.f * (1.f - FMath::Clamp(Time / 0.4f, 0.f, 1.f));
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.45f * Shown), 0.f, 300.f, Wide, 250.f);
-	Write(TEXT("UFTRAG ERLEDIGT"), Fainter(MissionGold, Shown), Middle, 318.f + Rise, 96.f);
+	Write(Missions.GetPassedHead(), Fainter(MissionGold, Shown), Middle, 318.f + Rise, 96.f);
 	Write(Missions.GetPassedTitle(), Fainter(MissionWhite, Shown), Middle, 432.f + Rise, 34.f);
 	Write(Missions.GetPassedText(), Fainter(FLinearColor(0.2f, 0.85f, 0.3f, 1.f), Shown), Middle, 482.f + Rise, 38.f);
 }

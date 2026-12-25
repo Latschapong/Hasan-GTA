@@ -358,6 +358,8 @@ public:
 
 	/** The car calls it too, while he sits in it */
 	void UseInstinct();
+	/** His car is in the air over a ramp: everything goes slower */
+	void SetFlying(bool bNewFlying);
 
 private:
 	/** Makes the input actions and key layout in code for anything not set in the editor. */
@@ -432,6 +434,7 @@ private:
 	/** The stick was pushed up or down: seconds until it counts again */
 	float TrunkStepPause = 0.f;
 	bool bSlowMotion = false;
+	bool bFlying = false;
 	float WorldPace = 1.f;
 	float DownTime = -1.f;
 	float WakingUp = 0.f;

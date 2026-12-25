@@ -848,6 +848,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	float NeededLift = 0.f;
 	float WheelLength[4] = {};
 	int32 NumRearOnRoad = 0;
+	NumWheelsDown = 0;
 	for (int32 WheelIndex = 0; WheelIndex < WheelMounts.Num(); ++WheelIndex)
 	{
 		const bool bFront = WheelIndex < 2;
@@ -910,6 +911,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 			continue;
 		}
 		NumRearOnRoad += bFront ? 0 : 1;
+		++NumWheelsDown;
 
 		// 1) Spring: push the body up, more the more it is squashed; damping stops the bouncing
 		const float Compression = SuspensionRestLength - SpringLength;

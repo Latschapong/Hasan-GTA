@@ -58,6 +58,11 @@ AMate* AMate::Make(UWorld* World, int32 Kind, const FVector& Ground, float Yaw, 
 	return Mate;
 }
 
+bool AMate::IsKevin() const
+{
+	return &Body->GetPerson() == &PersonModels::Get(PersonModels::Kevin);
+}
+
 void AMate::Destroyed()
 {
 	if (AHasanCar* Car = Ride.Get())

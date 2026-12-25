@@ -14,6 +14,7 @@
 #include "KebabStand.h"
 #include "MissionNightShift.h"
 #include "Police.h"
+#include "Rampage.h"
 #include "UsePlace.h"
 #include "Villa.h"
 
@@ -63,6 +64,7 @@ void AMissions::BeginPlay()
 
 	All.Add(MakeShared<FMissionNightShift>());
 	GarageJobs::AddAll(All);
+	Rampages::AddAll(All);
 	for (const TSharedRef<FMission>& Each : All)
 	{
 		Each->Missions = this;
@@ -330,10 +332,11 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 		return;
 	}
 	const bool bJob = All[Current]->IsJob();
-	if (!bJob)
+	if (!All[Current]->MayRepeat())
 	{
 		Done.AddUnique(All[Current]->GetName());
 	}
+	PassedHead = All[Current]->GetPassedHead();
 	PassedTitle = All[Current]->GetTitle();
 	PassedText = UHasanWalletComponent::ToText(Francs);
 	if (Extra)
@@ -353,6 +356,14 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 		}
 	}
 	Finish(true);
+}
+
+void AMissions::Announce(const TCHAR* Head, const FString& Title, const FString& Text)
+{
+	PassedHead = Head;
+	PassedTitle = Title;
+	PassedText = Text;
+	PassedTime = 0.f;
 }
 
 void AMissions::Finish(bool bPassed)

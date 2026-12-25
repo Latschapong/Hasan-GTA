@@ -68,6 +68,8 @@ public:
 	void AimAt(const FVector& Target, bool bFire);
 
 	bool IsRiding() const { return bInSeat && RideTime < 0.f; }
+	/** There should only be one of him at a time */
+	bool IsKevin() const;
 	AHasanCar* GetRide() const { return Ride.Get(); }
 
 	virtual bool IsFriend() const override { return true; }

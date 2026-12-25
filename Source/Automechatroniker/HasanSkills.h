@@ -41,6 +41,8 @@ enum class ECount : uint8
 	Knockouts,
 	Escapes,
 	CashEarned,
+	/** Metres, over a ramp */
+	LongestJump,
 	Num
 };
 
@@ -68,6 +70,8 @@ public:
 
 	double GetCount(ECount What) const { return Counts[static_cast<int32>(What)]; }
 	void Count(ECount What, double Much = 1.0) { Counts[static_cast<int32>(What)] += Much; }
+	/** For numbers that only remember the best */
+	void NoteBest(ECount What, double Much) { Counts[static_cast<int32>(What)] = FMath::Max(GetCount(What), Much); }
 	/** For whoever does not know Hasan */
 	static void CountFor(const UWorld* World, ECount What, double Much = 1.0);
 

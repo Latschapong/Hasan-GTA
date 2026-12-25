@@ -63,5 +63,63 @@ def build_taxi_sign():
     return m
 
 
+PLANK, PLANK2, PLANK3, PALLET, TYRE = "#a67c4e", "#93693f", "#b58d5e", "#b99a6a", "#1a1a1b"
+CRATE, CRATE2, ARROW, BOARD = "#b3261f", "#2a4d8f", "#e6b41e", "#22252b"
+RAMP_LONG, RAMP_WIDE = 900.0, 420.0
+
+
+def ramp_height(x):
+    """Top of the planks. x: 0 at the foot, RAMP_LONG at the edge. 3 degrees at first, 15 at the end.
+    AStuntRamp in C++ builds its boxes from the same numbers"""
+    return 4 + math.tan(math.radians(3)) * x + (math.tan(math.radians(15)) - math.tan(math.radians(3))) * x * x / (2 * RAMP_LONG)
+
+
+def build_ramp():
+    """What Kevin builds on a Sunday: planks on pallets and beer crates. The origin is on the ground, in the middle; one jumps along +X"""
+    m = Model("StuntRamp")
+    n = 34
+    step = RAMP_LONG / n
+    for i in range(n):                                               # planks across
+        a, b = i * step + 0.7, (i + 1) * step - 0.7
+        za, zb = ramp_height(a), ramp_height(b)
+        pitch = math.degrees(math.atan2(zb - za, b - a))
+        off = 9 * math.sin(i * 2.4)
+        m.rbox(((a + b) / 2 - RAMP_LONG / 2, off, (za + zb) / 2 - 2.2), (b - a, RAMP_WIDE + 12 * math.sin(i * 5.1), 4.4),
+               (PLANK, PLANK2, PLANK3)[(i * 7) % 3], .8, steps=1, pitch=pitch, yaw=.5 * math.sin(i * 3.3))
+        for s in (1, -1):                                            # a screw at both ends
+            m.rbox(((a + b) / 2 - RAMP_LONG / 2, off + 190 * s, (za + zb) / 2 + .1), (2.2, 2.2, .8), GREY, .2, pitch=pitch)
+    for s in (185, 0, -185):                                         # long beams below
+        pts = [(x - RAMP_LONG / 2, s, ramp_height(x) - 9.5) for x in range(150, 901, 150)]
+        for a, b in zip(pts, pts[1:]):
+            m.beam(a, b, 9, 11, PLANK2)
+    for x, layers in ((250, 1), (480, 3), (690, 5), (850, 8)):       # pallets, as many as fit
+        room = ramp_height(x - 45) - 16
+        high = min(14.4, room / layers)
+        for k in range(layers):
+            z = high * k
+            for y in (-140, 0, 140):
+                turn = 2.4 * math.sin(k * 3 + y)
+                m.box((x - RAMP_LONG / 2, y, z + high - 1.6), (80, 118, 2.4), PALLET, yaw=turn)
+                for e in (-34, 0, 34):
+                    m.box((x - RAMP_LONG / 2 + e, y, z + high * .42), (10, 116, high * .72), PLANK3, yaw=turn)
+    for i, (x, y, z, col) in enumerate(((590, 196, 0, CRATE), (590, 196, 27, CRATE2), (590, -198, 0, CRATE), (562, -196, 27, CRATE), (765, 205, 0, CRATE2), (765, 203, 27, CRATE), (765, 204, 54, CRATE),
+                                        (770, -204, 0, CRATE), (770, -206, 27, CRATE2), (768, -203, 54, CRATE2))):
+        m.rbox((x - RAMP_LONG / 2, y, z + 13), (40, 30, 26), col, 1.4, yaw=6 * math.sin(i * 4.0))
+        for e in (1, -1):
+            m.rbox((x - RAMP_LONG / 2, y + 15.4 * e, z + 19), (13, 1, 4), BLACK, .4, yaw=6 * math.sin(i * 4.0))
+    for s in (1, -1):                                                # tyres as a crash barrier, and an arrow on each side
+        for k in range(4):
+            m.loft([tube_ring((RAMP_LONG / 2 + 2 * math.sin(k * 3) - 20, 246 * s, 1 + 21 * k + h), (0, 0, 1), r, r, 18)
+                    for h, r in ((3, 19), (0, 27), (4, 33), (16, 33), (20, 27), (17, 19), (3, 19))], TYRE)
+        m.rbeam((-RAMP_LONG / 2 + 40, 238 * s, 0), (-RAMP_LONG / 2 + 40, 238 * s, 176), 5, 5, PLANK2, n=6)
+        m.rbox((-RAMP_LONG / 2 + 36, 238 * s, 142), (3, 86, 62), BOARD, 1)
+        for k in (-20, 14):
+            for e in (1, -1):
+                m.beam((-RAMP_LONG / 2 + 33.6, 238 * s + e * 1.2, 142 + k + 16), (-RAMP_LONG / 2 + 33.6, 238 * s + e * 30, 142 + k - 6), 1.4, 8, ARROW)
+    m.text("KEVIN AIR", (RAMP_LONG / 2 + 5, 0, ramp_height(RAMP_LONG) - 26), 24, ARROW)
+    m.rbox((RAMP_LONG / 2 + 2.6, 0, ramp_height(RAMP_LONG) - 26), (2.4, 250, 38), BOARD, .8)
+    return m
+
+
 def build_all():
-    return [build_bin(), build_lid(), build_bag(), build_taxi_sign()]
+    return [build_bin(), build_lid(), build_bag(), build_taxi_sign(), build_ramp()]

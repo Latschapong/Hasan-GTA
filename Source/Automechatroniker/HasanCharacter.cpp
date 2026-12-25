@@ -1108,9 +1108,15 @@ void AHasanCharacter::SetSlowMotion(bool bSlow)
 	UpdatePace();
 }
 
+void AHasanCharacter::SetFlying(bool bNewFlying)
+{
+	bFlying = bNewFlying;
+	UpdatePace();
+}
+
 void AHasanCharacter::UpdatePace()
 {
-	const float Wanted = bSlowMotion ? (DownTime >= 0.f ? DownSlowness : WheelSlowness) : Instinct->IsOn() ? UHasanInstinctComponent::Slowness : 1.f;
+	const float Wanted = bSlowMotion ? (DownTime >= 0.f ? DownSlowness : WheelSlowness) : Instinct->IsOn() || bFlying ? UHasanInstinctComponent::Slowness : 1.f;
 	if (Wanted != WorldPace && GetWorld())
 	{
 		WorldPace = Wanted;

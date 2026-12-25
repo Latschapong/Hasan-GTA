@@ -148,6 +148,9 @@ public:
 	void Give(int32 NewSlot);
 	/** Everything there is, for whoever only wants to play around */
 	void OwnAll();
+	/** For a while he has only this one with him, and nobody asks whose it is. The rest comes back with EndLending */
+	void Lend(int32 OnlySlot);
+	void EndLending();
 	bool OwnsPart(int32 OfSlot, EGunPart Part) const;
 	/** Is it on the gun? */
 	bool HasPart(int32 OfSlot, EGunPart Part) const;
@@ -299,6 +302,10 @@ private:
 	/** The long gun he used last goes into his left hand */
 	int32 LastLongGun = 0;
 	int32 LastUsed = 1;
+	/** What was where before somebody has lent him one, or empty */
+	TArray<EWeaponPlace> PlacesBefore;
+	int32 LentSlot = 0;
+	int32 AmmoBefore = 0;
 
 	/** The car he drives, or null */
 	TWeakObjectPtr<AHasanCar> Ride;
