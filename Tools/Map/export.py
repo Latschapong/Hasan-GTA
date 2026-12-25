@@ -84,7 +84,7 @@ def build():
             raw.append(struct.pack("<i", len(edge)) + corners(edge.reshape(-1, 3), origin))
 
     # buildings: 9 numbers, style, roof, wall and roof colour
-    q = b["buildings"]
+    q = np.vstack([b["buildings"], np.load(f"{DATA}/boards.npy")])  # signs with names count as buildings
     raw.append(struct.pack("<i", len(q)))
     rec = np.zeros(len(q), dtype=[("v", "<f4", 9), ("style", "u1"), ("roof", "u1"), ("pad", "<u2"), ("wall", "<u4"), ("top", "<u4")])
     rec["v"], rec["style"], rec["roof"], rec["wall"], rec["top"] = q[:, :9], q[:, 9], q[:, 10], q[:, 11], q[:, 12]

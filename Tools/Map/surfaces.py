@@ -497,6 +497,25 @@ def shape_ground(all_edges, urban, ground, water, level, whole, height):
     return out.astype(np.float32), road
 
 
+MOUNDS = []
+
+
+def mound(shape_, height):
+    """Height of the grass in the middle of a roundabout: a low hill between the lanes, instead of a crease where the lanes on both sides meet."""
+    ring = shape_.exterior
+    if shape_.area < 25 or shape_.area > 3000 or 12.57 * shape_.area / ring.length ** 2 < .72:
+        return height
+    edge = shapely.get_coordinates(shapely.line_interpolate_point(ring, np.arange(0, ring.length, .8)))
+    tops = height(edge)
+
+    def rise(p):
+        w = 1 / (((p[:, None] - edge[None]) ** 2).sum(-1) + 1e-6) ** 1.5
+        d = np.minimum(shapely.distance(shapely.points(p), ring), 7)
+        return (w * tops).sum(1) / w.sum(1) + d * (.13 - .005 * d)
+    MOUNDS.append((shapely.centroid(shape_).coords[0], round(shape_.area), round(np.ptp(tops), 2)))
+    return rise
+
+
 def clear(ground, out, joins):
     """Last look: wherever the ground still sticks through a road or a bridge, it is taken away."""
     tree = cKDTree(joins[:, :2])
@@ -765,7 +784,8 @@ def build():
             for q in hatched(tip, min(axes, key=lambda l: l.distance(tip))):
                 mesh(q, h, 0.065, out, 5)
     for q in green:
-        mesh(q, height, 0.16, out, 2)
+        mesh(q, mound(q, height), 0.16, out, 2)
+    print("roundabouts", len(MOUNDS), MOUNDS[:12])
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
     places, tops = np.array([p for _, p, _ in seams]), np.array([z for *_, z in seams])
 

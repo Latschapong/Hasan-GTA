@@ -944,6 +944,31 @@ namespace
 	}
 
 	/** The Wasserturm: eight walls of big stones with small windows, and a pointed roof of tiles. */
+	/** A sign with a name on two posts. Its field in the picture of 4 x 16 is the wall colour. */
+	void AddBoard(const FIslandData& Data, const FIslandBuilding& House, FIslandMeshSet& Out)
+	{
+		FIslandBuilder Steel(Data, Out[EIslandLayer::Plain]);
+		FIslandBuilder Face(Data, Out[EIslandLayer::Boards]);
+		const FTurnedBox F{ FVector(House.X, House.Y, House.Z), FVector(FMath::Cos(House.Yaw), FMath::Sin(House.Yaw), 0.0), FVector(-FMath::Sin(House.Yaw), FMath::Cos(House.Yaw), 0.0) };
+		const double Half = House.Width / 2, High = House.Width / 4, Low = House.Height, Post = House.Width * 0.014;
+		const FColor Grey = Paint(0x8C9092);
+		for (const double Side : { -0.62, 0.62 })
+		{
+			const FTurnedBox Leg{ F.At(Side * Half, 0.05 + Post, 0.0), F.Side, F.Back };
+			AddBox(Steel, Leg, Post, Post, -House.Sink, Low + High, Grey);
+		}
+		AddBox(Steel, F, Half, 0.03, Low, Low + High, Grey);
+		constexpr double Columns = 4.0, Rows = 16.0;
+		const double U = (House.WallColor % 4) / Columns, V = (House.WallColor / 4) / Rows;
+		const FVector Forward = F.Back * -1.0;
+		const int32 First = Face.Vertex(F.At(-Half, -0.04, Low), Forward, FVector2D(U, V + 1.0 / Rows), Paint(0xFFFFFF));
+		Face.Vertex(F.At(Half, -0.04, Low), Forward, FVector2D(U + 1.0 / Columns, V + 1.0 / Rows), Paint(0xFFFFFF));
+		Face.Vertex(F.At(Half, -0.04, Low + High), Forward, FVector2D(U + 1.0 / Columns, V), Paint(0xFFFFFF));
+		Face.Vertex(F.At(-Half, -0.04, Low + High), Forward, FVector2D(U, V), Paint(0xFFFFFF));
+		Face.Triangle(First, First + 1, First + 2);
+		Face.Triangle(First, First + 2, First + 3);
+	}
+
 	void AddWaterTower(const FIslandData& Data, const FIslandBuilding& House, uint32 Seed, bool bDetails, FIslandMeshSet& Out)
 	{
 		FIslandBuilder Stone(Data, Out[EIslandLayer::Plain]);
@@ -1011,6 +1036,14 @@ namespace
 		if (House.Style == 8)
 		{
 			AddCoveredBridge(Data, House, bDetails, Out);
+			return;
+		}
+		if (House.Style == 10)
+		{
+			if (bDetails)
+			{
+				AddBoard(Data, House, Out);
+			}
 			return;
 		}
 		if (House.Style == 9)

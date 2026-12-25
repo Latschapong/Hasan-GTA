@@ -57,7 +57,7 @@ struct FIslandBuilding
 	float Width, Depth, Height;
 	float Sink;          // how far the foundation reaches down
 	float RoofHeight;
-	uint8 Style;         // 0 old town, 1 city block, 2 apartments, 3 house, 4 hall, 5 glass, 6 landmark, 7 plain, 8 wooden bridge with a roof, 9 Wasserturm
+	uint8 Style;         // 0 old town, 1 city block, 2 apartments, 3 house, 4 hall, 5 glass, 6 landmark, 7 plain, 8 wooden bridge with a roof, 9 Wasserturm, 10 sign with a name (wall colour = its field in the picture, height = lower edge)
 	uint8 Roof;          // 0 flat, 1 gable, 2 pyramid
 	uint16 Unused;
 	uint32 WallColor;    // 0xRRGGBB
