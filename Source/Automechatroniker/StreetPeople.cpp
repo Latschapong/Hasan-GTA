@@ -388,6 +388,31 @@ bool AStreetPeople::FindNearestWay(const FVector& Place, FWalkway& OutWay, int32
 	return Best != nullptr;
 }
 
+bool AStreetPeople::FindSpot(double Near, double Far, FVector& OutGround, float& OutYaw) const
+{
+	for (int32 Try = 0; Try < 16 && Ways.Num() > 0 && MaxPeople > 0; ++Try)
+	{
+		const FWalkway& Way = Ways[FMath::RandRange(0, Ways.Num() - 1)];
+		const int32 First = FMath::RandRange(0, Way.Points.Num() - 2);
+		const FVector Along = Way.Points[First + 1] - Way.Points[First];
+		const FVector Place = Way.Points[First] + Along * FMath::FRand();
+		const double Distance = (Place - HasanPlace).Size2D();
+		if (Distance < Near || Distance > Far || FMath::Abs(Place.Z - HasanPlace.Z) > 1500.0 || IsInView(Place + FVector(0.0, 0.0, 100.0)))
+		{
+			continue;
+		}
+		const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PeopleSpot), /*bTraceComplex*/ false);
+		FHitResult Floor;
+		if (GetWorld()->LineTraceSingleByObjectType(Floor, Place + FVector(0.0, 0.0, 180.0), Place - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams))
+		{
+			OutGround = Floor.ImpactPoint;
+			OutYaw = static_cast<float>(Along.Rotation().Yaw);
+			return true;
+		}
+	}
+	return false;
+}
+
 ACitizen* AStreetPeople::FindInFront(const FVector& Place, const FVector& Way, double Distance, double Cosine, bool bUprightOnly) const
 {
 	ACitizen* Best = nullptr;

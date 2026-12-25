@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py` and `cut_phone.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py` and `cut_night.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -38,3 +38,6 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `Ricochet*.wav` | [bullet ricochet.wav](https://freesound.org/people/aust_paul/sounds/30932/) | aust_paul, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `WaterJet.wav` | [water spray in plastic bucket fill from hose with nozzle.wav](https://freesound.org/people/kyles/sounds/452663/) | kyles, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Buzz.wav` | [Phone vibration](https://freesound.org/people/Breviceps/sounds/515295/) | Breviceps, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Squeak1.wav` | [Squeaky Toy #1](https://freesound.org/people/Breviceps/sounds/468443/) | Breviceps, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Squeak2.wav`, `Squeak3.wav` | [Rubber duck toy squeaking.wav](https://freesound.org/people/panmaterac/sounds/201285/) | panmaterac, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Snore*.wav` | [Male Snore 4.wav](https://freesound.org/people/mattyharm/sounds/432994/) | mattyharm, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

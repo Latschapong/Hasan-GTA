@@ -10,6 +10,7 @@
 #include "StreetPeople.h"
 #include "Citizen.generated.h"
 
+enum class EPersonAct : uint8;
 class AHasanCar;
 class AHasanCharacter;
 class AThrowable;
@@ -99,6 +100,10 @@ public:
 	void HearHorn(const FVector& Place, const FVector& CarWay);
 	/** Gets away from Hasan and calls the police. False if they cannot do that now. */
 	bool StartCall(const FVector& About);
+	/** Goes for him, with a gun if there is one */
+	void Attack(AActor* Whom);
+	/** Knows this house: where to go next to get from one place to another. Without one they walk straight ahead */
+	void SetGuide(TFunction<FVector(const FVector& From, const FVector& To)>&& NewGuide) { Guide = MoveTemp(NewGuide); }
 	bool IsCalling() const { return State == ECitizenState::Call; }
 	/** 0..1, stays at 0 until the number is dialled */
 	float GetCallPart() const;
@@ -154,6 +159,17 @@ public:
 	void Say(const TCHAR* Text, float Seconds = 2.6f);
 	/** Stands around at this place for so long, unless something happens. */
 	void WaitHere(float Seconds);
+	/** The same, but has something to do there and looks at it: somebody to talk to, the keys of a cash machine */
+	void Occupy(const FVector& What, EPersonAct Act, float Seconds);
+	bool IsOccupied() const { return bOccupied && State == ECitizenState::Pause; }
+	/** Turns to this place, if they stand around */
+	void LookBehind(const FVector& Place);
+	/** Has so many francs with them, and drops them as soon as somebody points a gun at them or hits them. From: whose money it is */
+	void SetPurse(int32 Francs, ACitizen* From);
+	/** All of it is gone. Returns how much it was */
+	int32 TakePurse();
+	/** The player should not lose sight of this one */
+	virtual bool IsMarked() const { return false; }
 
 protected:
 	/** For those who follow orders: called before anything else. True = that was all for now. */
@@ -188,6 +204,7 @@ protected:
 	void StandUp();
 	void Die(AActor* By);
 	void LoseGun();
+	void DropPurse();
 	void LosePart(PersonParts::EPart Part, const FVector& Way, float Strength);
 	void FireGun(const FVector& Target);
 	void FirePellet(const FVector& Muzzle, const FVector& Target);
@@ -201,6 +218,8 @@ protected:
 	/** 0..1: how far they could walk this way */
 	double GetFreePart(const FVector& Way, double Distance) const;
 	bool CanSee(const FVector& Place) const;
+	/** The way to him, through doors if they know them */
+	FVector FindWayTo(const FVector& Him) const;
 	double GetWalkingPace() const;
 	AHasanCharacter* GetHasan() const;
 
@@ -292,6 +311,12 @@ protected:
 	FBloodyFoot Feet[2];
 	FVector LastSmear = FVector::ZeroVector;
 	FVector LastWound = FVector::ZeroVector;
+
+	TFunction<FVector(const FVector& From, const FVector& To)> Guide;
+	bool bOccupied = false;
+	FVector OccupiedWith = FVector::ZeroVector;
+	int32 Purse = 0;
+	TWeakObjectPtr<ACitizen> PurseOwner;
 
 	const TCHAR* Line = nullptr;
 	float LineTime = 0.f;

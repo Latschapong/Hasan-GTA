@@ -13,6 +13,9 @@
 namespace
 {
 	constexpr float MoneyShowTime = 6.f;
+	/** So much cash paid in within a day or so, and the bank writes a letter (CHF) */
+	constexpr float CuriousSum = 3000.f;
+	constexpr float CuriousForget = 2.f;
 	constexpr int32 MostLetters = 6;
 	constexpr int32 MostReminders = 3;
 	constexpr int32 ReminderFee = 20;
@@ -63,6 +66,8 @@ int32 UHasanWalletComponent::GetFine(const FOffence& Offence)
 		return 1800;
 	case EOffence::YardBreakIn:
 		return 760;
+	case EOffence::DirtyMoney:
+		return 450;
 	default:
 		return 250;
 	}
@@ -105,14 +110,55 @@ bool UHasanWalletComponent::Pay(int32 Francs, bool bAtTill)
 	// Nobody sorts his notes: the marked ones go out with the others
 	const int32 Marked = Cash > 0 ? FMath::CeilToInt32(static_cast<float>(FromPocket) * MarkedCash / Cash) : 0;
 	MarkedCash = FMath::Max(0, MarkedCash - Marked);
-	if (bAtTill && Marked > 0 && HintTime < 0.f && FMath::FRand() < FMath::Clamp(0.25f + Marked / 250.f, 0.f, 0.9f))
+	if (bAtTill)
 	{
-		HintTime = FMath::FRandRange(12.f, 26.f);
-		HintPlace = GetOwner()->GetActorLocation();
+		NoteMarked(Marked);
 	}
 	Cash -= FromPocket;
 	Account -= Francs - FromPocket;
 	Show(-Francs);
+	return true;
+}
+
+void UHasanWalletComponent::NoteMarked(int32 Marked)
+{
+	if (Marked > 0 && HintTime < 0.f && FMath::FRand() < FMath::Clamp(0.25f + Marked / 250.f, 0.f, 0.9f))
+	{
+		HintTime = FMath::FRandRange(12.f, 26.f);
+		HintPlace = GetOwner()->GetActorLocation();
+	}
+}
+
+bool UHasanWalletComponent::PayIn(int32 Francs)
+{
+	if (Francs <= 0 || Francs > Cash)
+	{
+		return false;
+	}
+	const int32 Marked = FMath::CeilToInt32(static_cast<float>(Francs) * MarkedCash / Cash);
+	MarkedCash = FMath::Max(0, MarkedCash - Marked);
+	Cash -= Francs;
+	NoteMarked(Marked);
+	AddToAccount(Francs);
+	// ---- An apprentice with so many notes: somebody at the bank has a course about that on Tuesdays ----
+	const bool bCuriousBefore = PaidIn > CuriousSum;
+	PaidIn += Francs;
+	if (PaidIn > CuriousSum && !bCuriousBefore)
+	{
+		Report({ EOffence::DirtyMoney, 0.f, 50.f, FString() });
+	}
+	return true;
+}
+
+bool UHasanWalletComponent::Withdraw(int32 Francs)
+{
+	if (Francs <= 0 || Francs > Account)
+	{
+		return false;
+	}
+	Account -= Francs;
+	Cash += Francs;
+	Show(0);
 	return true;
 }
 
@@ -208,6 +254,13 @@ void UHasanWalletComponent::Report(const FOffence& Offence)
 		Letter.Lines.Add(TEXT("opening hours, and rather quickly."));
 		Letter.Lines.Add(TEXT("CHF 380 fee, CHF 380 for the noise."));
 		break;
+	case EOffence::DirtyMoney:
+		Letter.Sender = TEXT("Tsürcher Bank, Abteilung Fragen");
+		Letter.Title = TEXT("Your deposit");
+		Letter.Lines.Add(TEXT("An apprentice with so many notes. We"));
+		Letter.Lines.Add(TEXT("asked your boss. He laughed, then he"));
+		Letter.Lines.Add(TEXT("cried. Fee for looking away: see below."));
+		break;
 	case EOffence::CameraKilled:
 		Letter.Title = TEXT("Rechnung");
 		Letter.Lines.Add(TEXT("One speed camera, as good as new."));
@@ -301,6 +354,7 @@ void UHasanWalletComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	ShowTime = FMath::Max(0.f, ShowTime - DeltaTime);
 	Change = ShowTime > 0.f ? Change : 0;
 	PostPause = FMath::Max(0.f, PostPause - DeltaTime);
+	PaidIn = FMath::Max(0.f, PaidIn - CuriousForget * DeltaTime);
 	if (HintTime >= 0.f)
 	{
 		HintTime -= DeltaTime;

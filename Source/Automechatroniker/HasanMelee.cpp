@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanMelee.h"
+#include "Haul.h"
 #include "AutoModel.h"
 #include "Citizen.h"
 #include "CrashEffects.h"
@@ -66,7 +67,7 @@ void UHasanMeleeComponent::BeginPlay()
 
 bool UHasanMeleeComponent::IsInCharge() const
 {
-	return Hasan && (Hasan->Weapons->IsUnarmed() || HasThing());
+	return Hasan && !Hasan->Haul->IsCarrying() && (Hasan->Weapons->IsUnarmed() || HasThing());
 }
 
 float UHasanMeleeComponent::GetSpeedLimit() const

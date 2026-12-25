@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "Citizen.h"
+#include "DroppedCash.h"
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
 #include "Automechatroniker.h"
@@ -163,6 +164,48 @@ void ACitizen::WaitHere(float Seconds)
 	Enter(ECitizenState::Pause);
 }
 
+void ACitizen::Occupy(const FVector& What, EPersonAct Act, float Seconds)
+{
+	WaitHere(Seconds);
+	bOccupied = State == ECitizenState::Pause;
+	OccupiedWith = What;
+	if (bOccupied)
+	{
+		Body->Acting.SetAct(Act);
+	}
+}
+
+void ACitizen::LookBehind(const FVector& Place)
+{
+	if (State == ECitizenState::Pause)
+	{
+		bOccupied = true;
+		OccupiedWith = Place;
+		Body->Acting.SetAct(EPersonAct::None);
+	}
+}
+
+void ACitizen::SetPurse(int32 Francs, ACitizen* From)
+{
+	Purse = Francs;
+	PurseOwner = From;
+}
+
+int32 ACitizen::TakePurse()
+{
+	const int32 Francs = Purse;
+	Purse = 0;
+	return Francs;
+}
+
+void ACitizen::DropPurse()
+{
+	if (Purse > 0)
+	{
+		ADroppedCash::Put(GetWorld(), GetMiddle() + GetActorForwardVector() * 55.0, TakePurse(), PurseOwner.Get());
+	}
+}
+
 AHasanCharacter* ACitizen::GetHasan() const
 {
 	return People.IsValid() ? People->GetHasan() : nullptr;
@@ -202,6 +245,11 @@ void ACitizen::Enter(ECitizenState NewState)
 	}
 	CallTime = 0.f;
 	bFilming = false;
+	bOccupied = false;
+	if (NewState == ECitizenState::HandsUp || NewState >= ECitizenState::Fallen)
+	{
+		DropPurse();
+	}
 	State = NewState;
 	StateTime = 0.f;
 	bFacing = false;
@@ -287,6 +335,12 @@ void ACitizen::Tick(float DeltaSeconds)
 		break;
 
 	case ECitizenState::Pause:
+		if (bOccupied)
+		{
+			bFacing = true;
+			FacePlace = OccupiedWith;
+			Body->LookAt(OccupiedWith, 0.7f);
+		}
 		if (StateTime > Patience)
 		{
 			NextPause = FMath::FRandRange(20.f, 60.f);
@@ -568,6 +622,24 @@ void ACitizen::Confront(float DeltaSeconds)
 	else
 	{
 		Enter(ECitizenState::Stroll);
+	}
+}
+
+void ACitizen::Attack(AActor* Whom)
+{
+	if (!Whom || !IsUpright() || Body->IsLimp())
+	{
+		return;
+	}
+	Enemy = Whom;
+	Danger = Whom->GetActorLocation();
+	if (GunSlot > 0)
+	{
+		PullOutGun();
+	}
+	else
+	{
+		Enter(ECitizenState::Fight);
 	}
 }
 
@@ -1182,7 +1254,7 @@ void ACitizen::Fight(float DeltaSeconds)
 	const FVector Ahead = ToHim.GetSafeNormal2D();
 	if (Far > Wanted + 35.0)
 	{
-		WantedWay = Ahead;
+		WantedWay = FindWayTo(Him);
 		WantedSpeed = Far > 500.0 ? 420.f : 210.f;
 	}
 	else if (Far < Wanted - 35.0)
@@ -1327,6 +1399,12 @@ void ACitizen::PullOutGun()
 	GunMesh->SetVisibility(true);
 }
 
+FVector ACitizen::FindWayTo(const FVector& Him) const
+{
+	const FVector Here = GetActorLocation();
+	return ((Guide && !CanSee(Him) ? Guide(Here, Him) : Him) - Here).GetSafeNormal2D();
+}
+
 void ACitizen::Shoot(float DeltaSeconds)
 {
 	AActor* Target = Enemy.Get();
@@ -1353,7 +1431,7 @@ void ACitizen::Shoot(float DeltaSeconds)
 	}
 	const bool bSees = CanSee(Him);
 	SinceSeen = bSees ? 0.f : SinceSeen + DeltaSeconds;
-	if (SinceSeen > 7.f || Far > 5000.0)
+	if (SinceSeen > (Guide ? 25.f : 7.f) || Far > 5000.0)
 	{
 		FleeFrom(Him, 10.f);
 		return;
@@ -1366,7 +1444,7 @@ void ACitizen::Shoot(float DeltaSeconds)
 	const FVector Ahead = ToHim.GetSafeNormal2D();
 	if (!bSees || Far > 1900.0)
 	{
-		WantedWay = Ahead;
+		WantedWay = FindWayTo(Him);
 		WantedSpeed = 210.f;
 	}
 	else if (Far < 550.0)

@@ -81,6 +81,8 @@ private:
 	/** Numbers in the table of all wishes */
 	int32 Wishes[NumWishes] = { 0, 3, 6 };
 	int32 Sold = 0;
+	/** What he says next about televisions and the like */
+	int32 GoodsLine = 0;
 	/** Too many cars in a short time: every one lowers the price, and it recovers slowly */
 	float Flood = 0.f;
 };

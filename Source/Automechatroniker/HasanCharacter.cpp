@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanCharacter.h"
+#include "Haul.h"
 #include "AutoGameMode.h"
 #include "Automechatroniker.h"
 #include "HasanBalance.h"
@@ -88,6 +89,9 @@ namespace
 	/** With a body over his shoulder (cm/s) */
 	constexpr float CarrySpeed = 120.f;
 	constexpr float CarryRunSpeed = 220.f;
+	/** The same with a television */
+	constexpr float HaulSpeed = 145.f;
+	constexpr float HaulRunSpeed = 250.f;
 }
 
 AHasanCharacter::AHasanCharacter()
@@ -147,6 +151,8 @@ AHasanCharacter::AHasanCharacter()
 	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
 	Bag = CreateDefaultSubobject<ULootBagComponent>(TEXT("Bag"));
 	Bag->SetupAttachment(Body);
+	Haul = CreateDefaultSubobject<UHaulComponent>(TEXT("Haul"));
+	Haul->SetupAttachment(Body);
 	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
 	Live = CreateDefaultSubobject<UTsueriLiveComponent>(TEXT("Live"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
@@ -612,6 +618,10 @@ float AHasanCharacter::FindWalkSpeed() const
 	{
 		return bSprinting ? CarryRunSpeed : CarrySpeed;
 	}
+	if (Haul->IsCarrying())
+	{
+		return bSprinting ? HaulRunSpeed : HaulSpeed;
+	}
 	return !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
 }
 
@@ -623,7 +633,7 @@ void AHasanCharacter::StartJump()
 		SwapInTrunk();
 		return;
 	}
-	if (Melee->IsCarrying())
+	if (Melee->IsCarrying() || Haul->IsCarrying())
 	{
 		return; // too heavy
 	}
@@ -1055,7 +1065,7 @@ void AHasanCharacter::UseCover()
 		Cover->Leave();
 		return;
 	}
-	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Weapons->IsWheelOpen())
+	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Haul->IsCarrying() || Weapons->IsWheelOpen())
 	{
 		return;
 	}
@@ -1217,6 +1227,15 @@ void AHasanCharacter::UseTrunk()
 	if (Melee->IsCarrying())
 	{
 		Melee->PutDown();
+		return;
+	}
+	if (Haul->IsCarrying())
+	{
+		// Somebody wants it, or something small lies beside it. Otherwise it goes down
+		if (IsFrozen() || !UsePlaces::Use(*this))
+		{
+			Haul->PutDown();
+		}
 		return;
 	}
 	AHasanCar* Car = FindTrunk();
@@ -1530,7 +1549,7 @@ void AHasanCharacter::WorkOn(const FVector& Thing)
 
 bool AHasanCharacter::AreHandsBusy() const
 {
-	return WorkTime > 0.f || Phone->IsOpen() || bFrozen;
+	return WorkTime > 0.f || Phone->IsOpen() || bFrozen || Haul->IsCarrying();
 }
 
 void AHasanCharacter::UpdateSurrender()
@@ -1540,6 +1559,11 @@ void AHasanCharacter::UpdateSurrender()
 		WorkTime -= GetWorld()->GetDeltaSeconds();
 		Weapons->PutAwayFor(0.4f);
 		Body->Acting->SetAct(WorkHigh < -45.0 ? EPersonAct::Wrench : WorkHigh < -4.0 ? EPersonAct::BendOver : EPersonAct::Fiddle);
+	}
+	if (Haul->IsCarrying())
+	{
+		Weapons->PutAwayFor(0.4f);
+		Body->Acting->SetAct(EPersonAct::Haul);
 	}
 	if (Phone->IsOpen())
 	{

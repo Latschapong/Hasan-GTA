@@ -10,6 +10,7 @@
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
+#include "Haul.h"
 #include "Mission.h"
 #include "MissionCast.h"
 #include "PersonActing.h"
@@ -72,6 +73,13 @@ namespace
 	constexpr double EdiComes = 7000.0;
 	constexpr double EdiGoes = 9000.0;
 	constexpr float EdiHealTime = 240.f;
+
+	/** For what does not have wheels */
+	const TCHAR* const EdiGoodsLines[] = {
+		TEXT("Good, good. My living room has nineteen televisions now. I have no aerial."),
+		TEXT("Is there still coffee in it? No? Then ten francs less. I am joking. Or am I."),
+		TEXT("Art! I love art. By the metre."),
+		TEXT("Did they sleep well? Good. Sleep is important.") };
 
 	const FTalkLine EdiHelloLines[][1] = {
 		{ { ESpeaker::Edi, TEXT("Cousin! Coffee? The machine is broken. But I offered.") } },
@@ -216,6 +224,45 @@ void AEdiDeals::BeginPlay()
 	}
 
 	const TWeakObjectPtr<AEdiDeals> Self(this);
+	// ---- First what comes out of other people's houses ----
+	const auto FindGoods = [Self](const AHasanCharacter& Hasan, int32& OutNumber)
+	{
+		OutNumber = 0;
+		const int32 Francs = Self.IsValid() && Self->CanTalk(Hasan) ? Hasan.Haul->GetValueNear(Self->Wash->GetDropPlace(), OutNumber) : 0;
+		// For friends a little more
+		return 10 * FMath::RoundToInt32(0.1f * Francs * (1.f + 0.1f * (Self.IsValid() ? Self->Missions->GetDecision(TEXT("EdiFriend")) : 0)));
+	};
+	FUsePlace Goods;
+	Goods.Owner = this;
+	Goods.GetHint = [Self, FindGoods](const AHasanCharacter& Hasan)
+	{
+		int32 Number = 0;
+		const int32 Francs = FindGoods(Hasan, Number);
+		if (Number == 0)
+		{
+			return FString();
+		}
+		const APolice* Police = APolice::Find(Self->GetWorld());
+		return Police && Police->GetStars() > 0 ? FString(TEXT("Edi: \"Not while the police are looking for you\""))
+			: FString::Printf(TEXT("E / D-pad right: sell Edi %s for %s"), Number == 1 ? TEXT("what he has with him") : *FString::Printf(TEXT("all %d things"), Number), *UHasanWalletComponent::ToText(Francs));
+	};
+	Goods.Use = [Self, FindGoods](AHasanCharacter& Hasan)
+	{
+		int32 Number = 0;
+		const int32 Francs = FindGoods(Hasan, Number);
+		const APolice* Police = APolice::Find(Hasan.GetWorld());
+		if (Number == 0 || (Police && Police->GetStars() > 0))
+		{
+			return false;
+		}
+		Hasan.Haul->RemoveNear(Self->Wash->GetDropPlace());
+		Hasan.Wallet->AddCash(Francs);
+		UHasanWeaponsComponent::PlayAt(Self->GetWorld(), EGunSound::Click, Self->Edi->GetActorLocation(), 0.5f);
+		Self->Edi->Say(EdiGoodsLines[Self->GoodsLine++ % UE_ARRAY_COUNT(EdiGoodsLines)], 4.f);
+		return true;
+	};
+	UsePlaces::Add(Goods);
+
 	FUsePlace Deal;
 	Deal.Owner = this;
 	Deal.GetHint = [Self](const AHasanCharacter& Hasan)

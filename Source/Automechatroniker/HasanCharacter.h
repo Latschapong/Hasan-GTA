@@ -22,6 +22,7 @@ class UHasanStyleComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
+class UHaulComponent;
 class UTsueriLiveComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
@@ -157,6 +158,10 @@ public:
 	/** What he has stolen and not washed yet */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Life")
 	TObjectPtr<ULootBagComponent> Bag;
+
+	/** What he carries in front of himself, and what is in his cars */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHaulComponent> Haul;
 
 	/** Mama, Kevin, his bank and the map */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")

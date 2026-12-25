@@ -15,6 +15,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `headwear.py` | Hats and glasses for Hasan |
 | `laedeli.py` | The village shop, its door, the safe with its dial, and the bag for the loot |
 | `stylists.py` | The clothes shop and the barber. The same walls, window and door as the village shop |
+| `villa.py` | A house to break into, with everything one can carry out of it, and the lock of its door |
 | `towing.py` | The crane of the tow car with its hook, the job board and a pizza box |
 | `yard.py` | The yard where the police keep cars, and its gate |
 | `cracks.py` | The picture of cracked glass (run it alone) |

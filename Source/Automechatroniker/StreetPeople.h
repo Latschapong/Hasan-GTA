@@ -92,6 +92,9 @@ public:
 	bool FindNearestWay(const FVector& Place, FWalkway& OutWay, int32& OutPoint) const;
 	const TArray<TObjectPtr<ACitizen>>& GetPeople() const { return Citizens; }
 
+	/** Somewhere on a pavement, between these distances from Hasan, where he does not look right now. Yaw: along it. False: not this time */
+	bool FindSpot(double Near, double Far, FVector& OutGround, float& OutYaw) const;
+
 	/** The nearest one in front of somebody: within this distance and this angle (cosine). */
 	ACitizen* FindInFront(const FVector& Place, const FVector& Way, double Distance, double Cosine, bool bUprightOnly) const;
 

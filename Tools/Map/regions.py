@@ -114,6 +114,12 @@ PLOTS = (
     (4041.69, 939.82, 170.68, 5.8, 6.4, 0.722, -0.692),   # Verbindigsstrass, Andermatt
     (3464.21, 4670.68, 23.17, 5.8, 6.4, -0.666, -0.746),  # the clothes shop: Löwenstrasse, Zürich
     (372.63, 5593.11, 12.52, 5.8, 6.4, -0.736, 0.677),    # the barber: Weiningerstrasse, Dietikon
+    (4409.71, 3625.43, 47.78, 7.3, 7.5, 0.340, -0.940),   # a house to break into: Rütistrasse, Zollikon
+    (4660.81, 2518.24, 27.30, 7.3, 7.5, 0.929, 0.370),    # Untere Heslibachstrasse, Küsnacht
+    (4540.37, 4934.46, 112.85, 7.3, 7.5, -0.169, 0.986),  # Zürichbergstrasse, Zürich
+    (749.68, 2678.22, 27.05, 7.3, 7.5, 0.261, 0.965),     # Langmattstrasse, Maschwanden
+    (1724.68, 3081.15, 62.75, 7.3, 7.5, 0.912, -0.411),   # Zürichstrasse, Mettmenstetten
+    (1845.23, 2659.63, 52.95, 7.3, 7.5, -0.559, 0.829),   # Zürichstrasse, Knonau
 )
 
 

@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanHud.h"
+#include "Haul.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
@@ -366,6 +367,20 @@ void FHasanHud::DrawTalk(const AHasanCharacter& Hasan)
 				Box(HudRed, X - 35.f, Y - 43.f, 70.f * Somebody->GetCallPart(), 6.f);
 			}
 		}
+		if (Somebody->IsMarked())
+		{
+			// Has something of his: a small arrow, wherever they run
+			const FVector Over = Hud->Project(Head);
+			if (Over.Z > 0.0)
+			{
+				const float X = static_cast<float>(Over.X) / Unit;
+				const float Y = static_cast<float>(Over.Y) / Unit - 52.f;
+				for (int32 Row = 0; Row < 6; ++Row)
+				{
+					Box(HudRed, X - 12.f + 2.f * Row, Y + 3.f * Row, 24.f - 4.f * Row, 3.f);
+				}
+			}
+		}
 		if (!Somebody->GetLine() || Somebody->GetLineTime() <= 0.f)
 		{
 			continue;
@@ -687,6 +702,12 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	if (Weapons.GetNoticeTime() > 0.f)
 	{
 		Write(Weapons.GetNotice(), FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(Weapons.GetNoticeTime() / 0.4f, 0.f, 1.f)), 0.5f * Wide, Y, 30.f, EAlign::Middle);
+	}
+	else if (Hasan.Haul->GetHint() && !Weapons.IsWheelOpen())
+	{
+		float Part = -1.f;
+		const FString Here = UsePlaces::FindHint(Hasan, Part);
+		Write(Here.IsEmpty() ? FString(Hasan.Haul->GetHint()) : Here, HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
 	}
 	else if (Hasan.IsAtTrunk() && !Weapons.IsWheelOpen())
 	{

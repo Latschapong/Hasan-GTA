@@ -6,6 +6,7 @@
 #include "AutoSave.h"
 #include "Automechatroniker.h"
 #include "CarWash.h"
+#include "CashMachine.h"
 #include "DayTime.h"
 #include "GameClock.h"
 #include "HasanCar.h"
@@ -23,6 +24,7 @@
 #include "Trains.h"
 #include "StreetPeople.h"
 #include "WalkingLines.h"
+#include "Villa.h"
 #include "Weather.h"
 
 #include "Async/Async.h"
@@ -710,6 +712,11 @@ void AIslandMap::PutPlots()
 	const FTransform Wash = Find(587.7, 5666.65, 0.86, 0.51);     // Fahrweidstrasse, Dietikon
 	ACarWash::Put(GetWorld(), Wash.GetLocation(), static_cast<float>(Wash.Rotator().Yaw));
 
+	// A cash machine beside every shop, with its front in line with the front of the house
+	const auto PutCashMachine = [this](const FTransform& Shop)
+	{
+		ACashMachine::Put(GetWorld(), Shop.TransformPosition(FVector(300.0, 520.0, 0.0)), static_cast<float>(Shop.Rotator().Yaw));
+	};
 	for (const FTransform& Shop : {
 		Find(1111.64, 5549.8, 0.813, -0.582),     // Chlosterstrasse, Schlieren
 		Find(457.46, 5433.95, -0.633, -0.774),    // Schöneggstrasse, Dietikon
@@ -718,11 +725,48 @@ void AIslandMap::PutPlots()
 		Find(4041.69, 939.82, 0.722, -0.692) })   // Verbindigsstrass, Andermatt
 	{
 		ALaedeli::Put(GetWorld(), Shop.GetLocation(), static_cast<float>(Shop.Rotator().Yaw));
+		PutCashMachine(Shop);
 	}
 	const FTransform Clothes = Find(3464.21, 4670.68, -0.666, -0.746);   // Loewenstrasse, Zuerich
 	AStyleShop::Put(GetWorld(), Clothes.GetLocation(), static_cast<float>(Clothes.Rotator().Yaw), EStyleShop::Clothes);
 	const FTransform Barber = Find(372.63, 5593.11, -0.736, 0.677);      // Weiningerstrasse, Dietikon
 	AStyleShop::Put(GetWorld(), Barber.GetLocation(), static_cast<float>(Barber.Rotator().Yaw), EStyleShop::Barber);
+	PutCashMachine(Clothes);
+	PutCashMachine(Barber);
+
+	// ... and at walls in the middle of the towns, found by Tools/Map/cashmachines.py: where it stands on the pavement, and where it looks
+	constexpr double Walls[][5] = {
+		{ 1444.42, 5377.85, 13.41, 0.997, 0.074 },   // Schlieren
+		{ 2303.27, 5021.85, 19.29, -0.408, -0.913 },   // Altstetten
+		{ 2988.02, 4803.17, 21.82, -0.542, -0.841 },   // Hardbruecke
+		{ 3263.69, 4729.00, 22.83, -0.573, -0.820 },   // Langstrasse
+		{ 3571.89, 4587.90, 24.99, 1.000, 0.011 },   // Zuerich HB
+		{ 3500.36, 4502.72, 25.21, 0.836, -0.549 },   // Paradeplatz
+		{ 3950.14, 3994.79, 26.50, 0.892, 0.453 },   // Seefeld
+		{ 3739.55, 5589.74, 51.66, -0.321, -0.947 },   // Oerlikon
+		{ 1222.91, 1760.72, 38.45, -0.114, -0.993 },   // Luzern
+		{ 384.28, 1013.25, 58.00, 0.949, 0.314 },   // Kriens
+		{ 5565.20, 4902.94, 35.55, 0.865, -0.501 },   // Winterthur HB
+		{ 5853.11, 4828.87, 37.09, 0.992, -0.128 },   // Winterthur Altstadt
+	};
+	for (const double (&At)[5] : Walls)
+	{
+		const FVector Ground = WorldPosition(FVector(At[0], At[1], At[2]));
+		const FVector Way = WorldPosition(FVector(At[0] + At[3], At[1] + At[4], At[2])) - Ground;
+		ACashMachine::Put(GetWorld(), Ground, static_cast<float>(Way.Rotation().Yaw));
+	}
+
+	// Houses in quiet streets, where somebody sleeps. The house is a bit nearer to the road than the middle of its plot
+	for (const FTransform& House : {
+		Find(4409.71, 3625.43, 0.340, -0.940),    // Ruetistrasse, Zollikon
+		Find(4660.81, 2518.24, 0.929, 0.370),     // Untere Heslibachstrasse, Kuesnacht
+		Find(4540.37, 4934.46, -0.169, 0.986),    // Zuerichbergstrasse, Zuerich
+		Find(749.68, 2678.22, 0.261, 0.965),      // Langmattstrasse, Maschwanden
+		Find(1724.68, 3081.15, 0.912, -0.411),    // Zuerichstrasse, Mettmenstetten
+		Find(1845.23, 2659.63, -0.559, 0.829) })  // Zuerichstrasse, Knonau
+	{
+		AVilla::Put(GetWorld(), House.TransformPosition(FVector(60.0, 0.0, 0.0)), static_cast<float>(House.Rotator().Yaw));
+	}
 }
 
 bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)

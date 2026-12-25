@@ -298,10 +298,8 @@ void ALaedeli::Live(AHasanCharacter& Hasan, float DeltaSeconds)
 	UpdateAlarm(Hasan, DeltaSeconds);
 	if (bListOpen)
 	{
-		const APlayerController* Player = Cast<APlayerController>(Hasan.GetController());
-		const EListKey Key = Player ? FListMenu::ReadKey(*Player) : EListKey::Back;
-		const APolice* Police = APolice::Find(GetWorld());
-		if (Key == EListKey::Back || Hasan.GetDownTime() >= 0.f || !HasClerk() || Robbery != ERobbery::None || (Police && Police->IsSeen()))
+		const EListKey Key = FListMenu::ReadKeyOrLeave(Hasan);
+		if (Key == EListKey::Back || !HasClerk() || Robbery != ERobbery::None)
 		{
 			bListOpen = false;
 			FListMenu::Show(nullptr, nullptr);
