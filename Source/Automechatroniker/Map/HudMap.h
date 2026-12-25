@@ -24,12 +24,17 @@ public:
 	/** Once per frame. True while the big map covers the screen: then nothing else needs drawing. */
 	bool Draw(AHUD& Hud, UCanvas& Canvas);
 
+	/** For the phone: north is up, Hasan in the middle. Area: screen pixels. False if there is no island. */
+	bool DrawInto(AHUD& Hud, UCanvas& Canvas, const FBox2D& Area, float MetersWide);
+
 	/** Where he wants to go, in the world. For a saved game. */
 	bool GetWaypoint(FVector& OutPlace) const;
 	/** The way there is planned as soon as the map is there. */
 	void SetWaypoint(const FVector& Place) { Restored = Place; }
 
 private:
+	/** Looks for the island and its picture. */
+	bool FindIsland(UWorld& World);
 	void DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const FVector2D& Here, float CameraYaw, float PawnYaw);
 	void DrawPlace(AHUD& Hud, UCanvas& Canvas);
 	void DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Player, const FVector& Place, float PawnYaw);

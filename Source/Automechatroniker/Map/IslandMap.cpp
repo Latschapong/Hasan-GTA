@@ -1,11 +1,14 @@
 // Grand Theft Automechatroniker
 
 #include "IslandMap.h"
+#include "AutoHud.h"
 #include "AutoMaterials.h"
+#include "AutoSave.h"
 #include "Automechatroniker.h"
 #include "DayTime.h"
 #include "GameClock.h"
 #include "HasanCar.h"
+#include "HasanCharacter.h"
 #include "Herds.h"
 #include "ImpoundYard.h"
 #include "IslandMaterials.h"
@@ -128,6 +131,7 @@ void AIslandMap::BeginPlay()
 	const FVector YardPlace(1459.15, 5621.6, Data->GroundHeight(1459.15, 5621.6));
 	const FVector YardWay = WorldPosition(YardPlace + FVector(0.08, 0.997, 0.0)) - WorldPosition(YardPlace);
 	AImpoundYard::Put(GetWorld(), WorldPosition(YardPlace), static_cast<float>(YardWay.Rotation().Yaw));
+	ConnectSaving();
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
 	{
 		const AIslandMap* Island = Weak.Get();
@@ -683,6 +687,81 @@ bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)
 	HoldTime = 0.f;
 	HoldPlayer(Player);
 	return true;
+}
+
+bool AIslandMap::Arrive(APawn& Who, const FVector& Place, float Yaw)
+{
+	if (!Data)
+	{
+		return false;
+	}
+	Hold = FTransform(FRotator(0.0, Yaw, 0.0), Place + FVector(0.0, 0.0, 3.0));
+	HoldTime = 0.f;
+	HoldPlayer(&Who);
+	return true;
+}
+
+void AIslandMap::ConnectSaving()
+{
+	AutoSaves::SetArrival([Weak = TWeakObjectPtr<AIslandMap>(this)](AHasanCharacter& Hasan, const FVector& Place, float Yaw)
+	{
+		AIslandMap* Island = Weak.Get();
+		return Island && Island->GetWorld() == Hasan.GetWorld() && Island->Arrive(Hasan, Place, Yaw);
+	});
+
+	const auto FindMap = [](const AIslandMap& Island) -> FHudMap*
+	{
+		const APlayerController* Controller = Island.GetWorld()->GetFirstPlayerController();
+		AAutoHud* Hud = Controller ? Controller->GetHUD<AAutoHud>() : nullptr;
+		return Hud ? &Hud->GetMap() : nullptr;
+	};
+	const auto Write = [Weak = TWeakObjectPtr<AIslandMap>(this), FindMap](UAutoSaveGame& Game)
+	{
+		const AIslandMap* Island = Weak.Get();
+		if (!Island)
+		{
+			return;
+		}
+		if (const ADayTime* Clock = ADayTime::Find(Island->GetWorld()))
+		{
+			Game.Numbers.Add(TEXT("Island.Hours"), Clock->GetHoursSinceStart());
+		}
+		if (const AWeather* Weather = AWeather::Find(Island->GetWorld()))
+		{
+			Game.Numbers.Add(TEXT("Island.Wetness"), Weather->GetWetness());
+		}
+		FVector Goal;
+		if (const FHudMap* HudMap = FindMap(*Island); HudMap && HudMap->GetWaypoint(Goal))
+		{
+			Game.Numbers.Add(TEXT("Island.GoalX"), Goal.X);
+			Game.Numbers.Add(TEXT("Island.GoalY"), Goal.Y);
+			Game.Numbers.Add(TEXT("Island.GoalZ"), Goal.Z);
+		}
+	};
+	const auto Read = [Weak = TWeakObjectPtr<AIslandMap>(this), FindMap](const UAutoSaveGame& Game)
+	{
+		const AIslandMap* Island = Weak.Get();
+		const double* Hours = Game.Numbers.Find(TEXT("Island.Hours"));
+		if (!Island || !Hours)
+		{
+			return;
+		}
+		if (ADayTime* Clock = ADayTime::Find(Island->GetWorld()))
+		{
+			Clock->SetHoursSinceStart(*Hours);
+		}
+		if (AWeather* Weather = AWeather::Find(Island->GetWorld()))
+		{
+			Weather->Restore(static_cast<float>(Game.Numbers.FindRef(TEXT("Island.Wetness"))));
+		}
+		FHudMap* HudMap = FindMap(*Island);
+		const double* GoalX = Game.Numbers.Find(TEXT("Island.GoalX"));
+		if (HudMap && GoalX)
+		{
+			HudMap->SetWaypoint(FVector(*GoalX, Game.Numbers.FindRef(TEXT("Island.GoalY")), Game.Numbers.FindRef(TEXT("Island.GoalZ"))));
+		}
+	};
+	AutoSaves::AddPart(TEXT("Island"), Write, Read);
 }
 
 void AIslandMap::HoldPlayer(APawn* Player)

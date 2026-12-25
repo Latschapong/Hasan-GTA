@@ -34,6 +34,8 @@ public:
 
 	/** Puts the player (and the car, if they sit in one) on the road closest to a place such as "Luzern". */
 	bool TravelTo(const FString& PlaceName);
+	/** Any place in the world. Holds him there until the ground is loaded. Yaw: as in Unreal. */
+	bool Arrive(APawn& Who, const FVector& Place, float Yaw);
 
 	/** The solid ground of the tile at this place (map metres), once it can be touched. */
 	bool FindSolidGround(const FVector& MapPlace, double& OutHeight) const;
@@ -125,6 +127,8 @@ private:
 	/** Fell into the water or through the ground: back to the nearest road. */
 	void RescuePlayer(APawn* Player);
 	void HoldPlayer(APawn* Player);
+	/** What a saved game keeps of the island. */
+	void ConnectSaving();
 	bool PutOnRoad(APawn* Player, double MapX, double MapY);
 
 	/** Cars far away sleep, or they would fall through the ground that is not there. */

@@ -333,18 +333,11 @@ namespace
 	}
 }
 
-bool FHudMap::Draw(AHUD& Hud, UCanvas& Canvas)
+bool FHudMap::FindIsland(UWorld& World)
 {
-	const APlayerController* Player = Hud.GetOwningPlayerController();
-	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
-	UWorld* World = Hud.GetWorld();
-	if (!World || !Pawn || !GEngine)
-	{
-		return false;
-	}
 	if (!Island.IsValid())
 	{
-		for (TActorIterator<AIslandMap> It(World); It; ++It)
+		for (TActorIterator<AIslandMap> It(&World); It; ++It)
 		{
 			Island = *It;
 			break;
@@ -359,7 +352,83 @@ bool FHudMap::Draw(AHUD& Hud, UCanvas& Canvas)
 		bSearched = true;
 		Picture = Island->GetOverview();
 	}
-	if (!Picture.IsValid() || !Picture->GetResource())
+	return Picture.IsValid() && Picture->GetResource();
+}
+
+bool FHudMap::DrawInto(AHUD& Hud, UCanvas& Canvas, const FBox2D& Area, float MetersWide)
+{
+	const APlayerController* Player = Hud.GetOwningPlayerController();
+	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	UWorld* World = Hud.GetWorld();
+	const FVector2D Size = Area.GetSize();
+	if (!World || !Pawn || !GEngine || !FindIsland(*World) || Size.X < 8.0 || Size.Y < 8.0)
+	{
+		return false;
+	}
+	const FVector Place = Island->MapPosition(Pawn->GetActorLocation());
+	const double Scale = Size.X / FMath::Clamp(static_cast<double>(MetersWide), 50.0, PictureSize);
+	const FVector2D Half = Size * (0.5 / Scale);
+	const auto Limit = [](double Wanted, double Room)
+	{
+		return Room * 2.0 >= PictureSize ? PictureFrom + PictureSize * 0.5 : FMath::Clamp(Wanted, PictureFrom + Room, PictureFrom + PictureSize - Room);
+	};
+	const FVector2D Heart(Limit(Place.X, Half.X), Limit(Place.Y, Half.Y));
+	const auto OnScreen = [&](const FVector2D& Map)
+	{
+		return Area.GetCenter() + FVector2D((Map.X - Heart.X) * Scale, (Heart.Y - Map.Y) * Scale);
+	};
+
+	// Only the part of the picture that fits. A high phone can show more sea than was painted
+	Hud.DrawRect(PaperSea, static_cast<float>(Area.Min.X), static_cast<float>(Area.Min.Y), static_cast<float>(Size.X), static_cast<float>(Size.Y));
+	const FVector2D From(FMath::Max(Heart.X - Half.X, PictureFrom), FMath::Min(Heart.Y + Half.Y, PictureFrom + PictureSize));
+	const FVector2D To(FMath::Min(Heart.X + Half.X, PictureFrom + PictureSize), FMath::Max(Heart.Y - Half.Y, PictureFrom));
+	FCanvasTileItem Tile(OnScreen(From), Picture->GetResource(), OnScreen(To) - OnScreen(From), PictureUV(From), PictureUV(To), FLinearColor::White);
+	Tile.BlendMode = SE_BLEND_Opaque;
+	Canvas.DrawItem(Tile);
+
+	const float Unit = static_cast<float>(Size.X / 320.0);
+	FMapShapes Shapes(Area);
+	if (Scale > 0.25)
+	{
+		DrawStreets(Shapes, Island->GetData(), FBox2D(Heart - Half, Heart + Half), Scale, OnScreen);
+	}
+	if (Target.IsSet())
+	{
+		DrawRoute(Shapes, Route.GetRest(), OnScreen, 5.f * Unit, 1.5f * Unit);
+	}
+	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
+	if (Target.IsSet())
+	{
+		DrawTarget(Shapes, OnScreen(*Target), 8.f * Unit);
+	}
+	DrawArrow(Shapes, OnScreen(FVector2D(Place.X, Place.Y)), static_cast<float>(Pawn->GetActorRotation().Yaw - Island->GetActorRotation().Yaw) + 90.f, 10.f * Unit);
+	Shapes.Draw(Canvas);
+
+	const auto DrawInside = [&](const FVector2D& Spot, auto&& DrawMark)
+	{
+		if (Area.ExpandBy(-9.0 * Unit).IsInside(Spot))
+		{
+			DrawMark(Spot);
+		}
+	};
+	DrawInside(OnScreen(Island->GetGarage()), [&](const FVector2D& Spot) { DrawGarage(Hud, Spot, 11.f * Unit); });
+	if (const AImpoundYard* Yard = FindYardWithCar(*Island))
+	{
+		DrawInside(OnScreen(FVector2D(Island->MapPosition(Yard->GetActorLocation()))), [&](const FVector2D& Spot) { DrawYard(Hud, Spot, 11.f * Unit); });
+	}
+	return true;
+}
+
+bool FHudMap::Draw(AHUD& Hud, UCanvas& Canvas)
+{
+	const APlayerController* Player = Hud.GetOwningPlayerController();
+	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	UWorld* World = Hud.GetWorld();
+	if (!World || !Pawn || !GEngine)
+	{
+		return false;
+	}
+	if (!FindIsland(*World))
 	{
 		return false;
 	}
