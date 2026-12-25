@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|hasan|helicopter|people|radar|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|hasan|helicopter|people|places|props|radar|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -12,10 +12,13 @@ from PIL import Image
 
 import bake
 import car
+import carwash
+import hall
 import hasan
 import helicopter
 import people
 import preview
+import props
 import radar
 import weapons
 import world
@@ -81,15 +84,15 @@ def export(model, scale, offset=(0, 0, 0), paint=None, extra=()):
     print(f"{n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices, {len(table)} colours")
 
 
-def export_sculpture(module, name, size, scale, extra=(), others=()):
-    """A sculpted character: one section, one painted texture, UVs. others: more paintings of the same shape."""
-    r = bake.sculpture(module, size, others)
+def export_sculpture(module, name, size, scale, extra=(), others=None):
+    """A sculpted character: one section, one painted texture, UVs. others: more paintings of the same shape, None if it has only one anyway."""
+    r = bake.sculpture(module, size, others or ())
     os.makedirs(TEXTURES, exist_ok=True)
     files = [f"T_{name}{i + 1 if others else ''}.jpg" for i in range(len(r["looks"]))]
     for file, img in zip(files, r["looks"]):
         Image.fromarray(img).save(os.path.join(TEXTURES, file), quality=93 if size > 1024 else 90, subsampling=0)
     file = files[0]
-    if others:
+    if others is not None:
         extra = list(extra) + ["static const TCHAR* const Looks[] = { " + ", ".join(f'TEXT("{f}")' for f in files) + " };"]
     look, pos, nrm, skin, uvs, idx = {}, [], [], [], [], []
     for f, corner in zip(r["F"], r["uv"]):
@@ -126,7 +129,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "hasan", "helicopter", "people", "radar", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"car", "hasan", "helicopter", "people", "places", "props", "radar", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -146,6 +149,12 @@ def main():
         export(car.build_wheel(), 100)
     if "helicopter" in parts:
         for part in helicopter.build_all():
+            export(part, 100)
+    if "places" in parts:
+        for part in hall.build_all() + carwash.build_all():
+            export(part, 10)
+    if "props" in parts:
+        for part in props.build_all():
             export(part, 100)
     if "radar" in parts:
         for part in radar.build_all():

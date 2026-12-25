@@ -13,10 +13,10 @@
 #include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
-#include "ImpoundYard.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "TsueriLive.h"
+#include "UsePlace.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
@@ -1195,10 +1195,7 @@ void AHasanCharacter::UseTrunk()
 	AHasanCar* Car = FindTrunk();
 	if (!Car && DownTime < 0.f && !IsHelpless() && !IsRolling() && EnterCarCountdown < 0.f && !Weapons->IsWheelOpen())
 	{
-		if (AImpoundYard* Yard = AImpoundYard::Find(GetWorld(), GetActorLocation()))
-		{
-			Yard->Use(*this);
-		}
+		UsePlaces::Use(*this);
 		return;
 	}
 	if (!Car || IsHelpless() || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())

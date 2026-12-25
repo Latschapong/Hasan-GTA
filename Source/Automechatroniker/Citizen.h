@@ -71,6 +71,8 @@ public:
 
 	/** Looks after the streets, not a passer-by */
 	virtual bool IsOfficer() const { return false; }
+	/** Makes no noise and no light goes on: sneaks */
+	virtual bool IsQuiet() const { return false; }
 
 	/** Who this is. Called once, right after the spawn. */
 	void Setup(AStreetPeople* InPeople, int32 Kind, int32 Look, ETemper InTemper, int32 GunSlot, const FWalkway& InWay, int32 InPoint, int32 InStep);
