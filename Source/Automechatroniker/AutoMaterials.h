@@ -34,4 +34,16 @@ namespace AutoMaterials
 
 	/** Glows by itself, see-through at the edges: smoke puffs. The parameter "Color" holds colour and strength. Null if missing. */
 	UMaterialInterface* SoftPuff();
+
+	/**
+	 * People: a painted texture that can get bloody and burnt. Vertex colours: the red part goes down = blood, the green part goes down = soot.
+	 * White = as painted.
+	 */
+	UMaterialInterface* Person(UObject* Owner, const TCHAR* FileName);
+
+	/**
+	 * Blood on the ground and on walls, cut out of T_Blood.jpg. Vertex colours: red = how far the spot has grown (0..1),
+	 * green = how fresh it is (1 = wet), blue = flesh instead of blood. Null if missing.
+	 */
+	UMaterialInterface* Blood();
 }

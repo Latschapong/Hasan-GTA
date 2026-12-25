@@ -35,6 +35,8 @@ private:
 	void DrawTrunk(const AHasanCharacter& Hasan);
 	void DrawRadio(const AHasanCharacter& Hasan);
 	void DrawNotes(const AHasanCharacter& Hasan);
+	/** What people say, above their heads. */
+	void DrawTalk(const AHasanCharacter& Hasan);
 	void DrawKnockout(const AHasanCharacter& Hasan);
 
 	/** Size and Y are for a screen with 1080 lines, Y is the top of the letters. */

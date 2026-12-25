@@ -6,6 +6,8 @@
 #include "HasanCar.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
+#include "StreetPeople.h"
+#include "WalkingLines.h"
 
 #include "Async/Async.h"
 #include "Components/BoxComponent.h"
@@ -85,6 +87,16 @@ void AIslandMap::BeginPlay()
 	if (AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params))
 	{
 		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], IslandMaterials::GetGrass(this));
+	}
+	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
+	{
+		People->AddSource([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FVector& Near, double Radius, TArray<FWalkway>& OutWays)
+		{
+			if (const AIslandMap* Island = Weak.Get())
+			{
+				Island->FindWalkways(Near, Radius, OutWays);
+			}
+		});
 	}
 	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees, %d things along the streets"),
 		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num(), Data->Things.Num());
@@ -413,6 +425,22 @@ void AIslandMap::Fill(UProceduralMeshComponent* Target, const FIslandMeshSet& Me
 }
 
 // ---- The player ----
+
+void AIslandMap::FindWalkways(const FVector& Near, double Radius, TArray<FWalkway>& OutWays) const
+{
+	TArray<TArray<FVector>> Lines;
+	WalkingLines::Find(*Data, MapPosition(Near), Radius / 100.0, Lines);
+	for (const TArray<FVector>& Line : Lines)
+	{
+		FWalkway& Way = OutWays.AddDefaulted_GetRef();
+		Way.HalfWidth = WalkingLines::HalfWidth * 100.f;
+		Way.Points.Reserve(Line.Num());
+		for (const FVector& Point : Line)
+		{
+			Way.Points.Add(GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Point)));
+		}
+	}
+}
 
 FVector AIslandMap::MapPosition(const FVector& World) const
 {

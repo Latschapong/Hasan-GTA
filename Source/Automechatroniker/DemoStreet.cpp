@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "HasanCar.h"
+#include "StreetPeople.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -52,6 +53,43 @@ void ADemoStreet::BeginPlay()
 	for (const FAutoParkedCar& Car : AutoData_World::ParkedCars)
 	{
 		AddParkedCar(FVector(Car.Location[0], Car.Location[1], Car.Location[2]), Car.Yaw, Car.Color);
+	}
+
+	// ---- The pavements on both sides of the ring road: here people walk ----
+	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
+	{
+		const FTransform Here = GetActorTransform();
+		People->AddSource([Here](const FVector& Near, double Radius, TArray<FWalkway>& OutWays)
+		{
+			// The middle of the road, as in Tools/Blender/world.py; it is 800 wide, the pavements 220
+			const FBox2D Ring(FVector2D(2100.0, -6000.0), FVector2D(9900.0, 6000.0));
+			if ((Here.TransformPosition(FVector(6000.0, 0.0, 0.0)) - Near).Size2D() > Radius + 8000.0)
+			{
+				return;
+			}
+			for (const double Out : { 505.0, -505.0 })
+			{
+				FWalkway Way;
+				Way.bRing = true;
+				Way.HalfWidth = 65.f;
+				const FVector2D Low = Ring.Min - FVector2D(Out, Out);
+				const FVector2D High = Ring.Max + FVector2D(Out, Out);
+				const FVector2D Corners[] = { Low, FVector2D(High.X, Low.Y), High, FVector2D(Low.X, High.Y) };
+				for (int32 Side = 0; Side < 4; ++Side)
+				{
+					// A point every few metres, so that everybody can start somewhere
+					const FVector2D& From = Corners[Side];
+					const FVector2D& To = Corners[(Side + 1) % 4];
+					const int32 Steps = FMath::Max(1, FMath::RoundToInt32((To - From).Size() / 900.0));
+					for (int32 Step = 0; Step < Steps; ++Step)
+					{
+						const FVector2D Point = From + (To - From) * (static_cast<double>(Step) / Steps);
+						Way.Points.Add(Here.TransformPosition(FVector(Point.X, Point.Y, 0.0)));
+					}
+				}
+				OutWays.Add(Way);
+			}
+		});
 	}
 
 	UE_LOG(LogAuto, Log, TEXT("Demo street is ready"));

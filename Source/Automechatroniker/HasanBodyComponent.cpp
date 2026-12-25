@@ -1,13 +1,18 @@
 // Grand Theft Automechatroniker
 
 #include "HasanBodyComponent.h"
+#include "AutoMaterials.h"
 #include "AutoModel.h"
 #include "HasanCar.h"
+#include "PersonActing.h"
+#include "PoseMath.h"
 
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
 #include "ModelData/Hasan.inl"
+
+using namespace PoseMath;
 
 namespace
 {
@@ -20,36 +25,6 @@ namespace
 	const FVector SoleHeel(-9.0, 0.0, -AnkleHeight);
 	const FVector SoleBall(11.0, 0.0, -AnkleHeight);
 	const FVector SoleTip(17.0, 0.0, -AnkleHeight);
-
-	/** Positive = the arm or leg swings forward. */
-	FQuat Swing(float Degrees)
-	{
-		return FQuat(FVector(0.0, 1.0, 0.0), -FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = lean forward (chest, head). */
-	FQuat Lean(float Degrees)
-	{
-		return Swing(-Degrees);
-	}
-
-	/** Positive = turn to the right. */
-	FQuat Turn(float Degrees)
-	{
-		return FQuat(FVector(0.0, 0.0, 1.0), FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = tip over to the right (hips, chest, head). */
-	FQuat Tip(float Degrees)
-	{
-		return FQuat(FVector(1.0, 0.0, 0.0), -FMath::DegreesToRadians(Degrees));
-	}
-
-	/** Positive = lift the arm away from the body. Side: -1 left, 1 right. */
-	FQuat Spread(float Degrees, float Side)
-	{
-		return FQuat(FVector(1.0, 0.0, 0.0), FMath::DegreesToRadians(Degrees) * Side);
-	}
 }
 
 FHasanPose::FHasanPose()
@@ -175,12 +150,6 @@ namespace
 	constexpr float HipHeight = 88.f;
 	/** From the ankle to the tip of the shoe. */
 	constexpr float ShoeTip = 18.f;
-
-	float SmoothRamp(float X)
-	{
-		const float T = FMath::Clamp(X, 0.f, 1.f);
-		return T * T * (3.f - 2.f * T);
-	}
 
 	/** Angles of one leg in degrees, seen from the side. Hip and foot against the vertical / the floor, knee: + = bent. */
 	struct FLegAngles
@@ -476,7 +445,10 @@ UHasanBodyComponent::UHasanBodyComponent(const FObjectInitializer& ObjectInitial
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Acting = MakeUnique<FPersonActing>();
 }
+
+UHasanBodyComponent::~UHasanBodyComponent() = default;
 
 void UHasanBodyComponent::BeginPlay()
 {
@@ -491,6 +463,13 @@ void UHasanBodyComponent::BeginPlay()
 		AutoModels::ReadSection(Model, SectionIndex, RestSections[SectionIndex].Positions, RestSections[SectionIndex].Normals);
 	}
 	PrepareHands();
+
+	// The same picture as before, but blood can be painted on it
+	if (UMaterialInterface* Material = AutoMaterials::Person(this, Model.Texture))
+	{
+		SetMaterial(0, Material);
+	}
+	PaintBlood();
 }
 
 FHasanPose UHasanBodyComponent::MakeIdlePose(float DeltaTime)
@@ -531,6 +510,17 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	if (!IsVisible())
 	{
 		return;
+	}
+
+	Acting->Update(DeltaTime);
+	StrafeAlpha = FMath::FInterpTo(StrafeAlpha, bStrafing ? 1.f : 0.f, DeltaTime, 9.f);
+	bPaintNeeded |= Wounds.Update(DeltaTime);
+	PaintPause -= DeltaTime;
+	if (bPaintNeeded && PaintPause <= 0.f)
+	{
+		bPaintNeeded = false;
+		PaintPause = 0.2f;
+		PaintBlood();
 	}
 
 	Steer = FMath::FInterpTo(Steer, TargetSteer, DeltaTime, 8.f);
@@ -634,7 +624,8 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	// Aiming, he looks at the target and walks in any direction: the legs turn, and backwards the steps run backwards
 	float WantedLegYaw = 0.f;
 	float StepWay = 1.f;
-	if (GunRaised > 0.05f && Speed > 20.f && !bScripted)
+	const float Sideways = FMath::Max(GunRaised, StrafeAlpha);
+	if (Sideways > 0.05f && Speed > 20.f && !bScripted)
 	{
 		const FVector Way = GetComponentTransform().InverseTransformVectorNoScale(GetOwner()->GetVelocity());
 		WantedLegYaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)));
@@ -643,11 +634,24 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			StepWay = -1.f;
 			WantedLegYaw -= WantedLegYaw > 0.f ? 180.f : -180.f;
 		}
-		WantedLegYaw *= GunRaised;
+		WantedLegYaw *= Sideways;
 	}
 	LegYaw = FMath::FInterpTo(LegYaw, WantedLegYaw, DeltaTime, 10.f);
 	const float Steps = StepPhase + StepWay * (bInAir ? 0.f : Speed) * DeltaTime / CycleLength * UE_TWO_PI;
+	const float PhaseBefore = StepPhase;
 	StepPhase = FMath::Fmod(Steps + UE_TWO_PI, UE_TWO_PI);
+	if (MoveAlpha > 0.4f && !bInAir && !bScripted)
+	{
+		// The left foot lands at 0, the right one half a cycle later
+		if (FMath::Abs(StepPhase - PhaseBefore) > UE_PI)
+		{
+			StepCount += StepCount % 2 == 0 ? 2 : 1;
+		}
+		else if ((PhaseBefore < UE_PI) != (StepPhase < UE_PI))
+		{
+			StepCount += StepCount % 2 == 0 ? 1 : 2;
+		}
+	}
 
 	FHasanPose Pose = MakeIdlePose(DeltaTime);
 	Pose.Blend(FHasanPose::OutOfBreath(IdleTime), BreathAlpha);
@@ -706,6 +710,18 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			Pose[EHasanBone::UpperArmL] = FQuat::Slerp(Pose[EHasanBone::UpperArmL], Spread(9.f, -1.f) * Swing(-10.f), GunRaised * (1.f - MoveAlpha));
 			Pose[EHasanBone::ForearmL] = FQuat::Slerp(Pose[EHasanBone::ForearmL], Swing(28.f), GunRaised * (1.f - MoveAlpha));
 		}
+	}
+	else if (FMath::Abs(LegYaw) > 0.5f)
+	{
+		const float InHips = LegYaw * 0.4f;
+		Pose[EHasanBone::Pelvis] = Turn(InHips) * Pose[EHasanBone::Pelvis];
+		Pose[EHasanBone::Chest] = Turn(-InHips) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::ThighL] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighL];
+		Pose[EHasanBone::ThighR] = Turn(LegYaw - InHips) * Pose[EHasanBone::ThighR];
+	}
+	if (Seated <= 0.f && Reach <= 0.f)
+	{
+		Acting->Apply(Pose, MoveAlpha, StepPhase);
 	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
 	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
@@ -1323,7 +1339,13 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	{
 		ReachForTarget(BoneRotation, BonePosition);
 	}
-	Fist[0] = Fist[1] = 0.f;
+	Fist[0] = Fist[1] = Acting->GetFists();
+	WristTurn[0] = WristTurn[1] = FQuat::Identity;
+	for (int32 Foot = 0; Foot < 2; ++Foot)
+	{
+		const int32 Bone = static_cast<int32>(Foot == 0 ? EHasanBone::FootL : EHasanBone::FootR);
+		FootPlace[Foot] = BonePosition[Bone] + BoneRotation[Bone].RotateVector(SoleHeel * 0.5 + SoleBall * 0.5);
+	}
 	if (Gun.IsValid())
 	{
 		HoldGun(BoneRotation, BonePosition);
@@ -1372,7 +1394,6 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 
 	// ---- Skin: every vertex follows up to two bones ----
 	const TArray<FVector2D> NoUVs;
-	const TArray<FColor> NoColors;
 	const TArray<FProcMeshTangent> NoTangents;
 
 	for (int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex)
@@ -1421,6 +1442,71 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 			BentNormals[Hand.Vertex] = Wrist.RotateVector(BoneRotation[Bone].RotateVector(ClosedNormal)).GetSafeNormal();
 		}
 
-		UpdateMeshSection(SectionIndex, BentPositions, BentNormals, NoUVs, NoColors, NoTangents);
+		UpdateMeshSection(SectionIndex, BentPositions, BentNormals, NoUVs, SectionIndex == 0 ? BloodColors : TArray<FColor>(), NoTangents);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// Blood on his clothes
+// ---------------------------------------------------------------------------------------------
+
+int32 UHasanBodyComponent::FindVertex(const FVector& Place) const
+{
+	const FVector Local = GetComponentTransform().InverseTransformPosition(Place);
+	int32 Best = -1;
+	double Nearest = UE_BIG_NUMBER;
+	for (int32 Index = 0; Index < BentPositions.Num(); ++Index)
+	{
+		const double Far = (BentPositions[Index] - Local).SizeSquared();
+		if (Far < Nearest)
+		{
+			Nearest = Far;
+			Best = Index;
+		}
+	}
+	return Best;
+}
+
+void UHasanBodyComponent::AddWound(const FVector& Place, float Size)
+{
+	const int32 Vertex = FindVertex(Place);
+	if (Vertex >= 0 && RestSections.Num() > 0)
+	{
+		Wounds.Add(RestSections[0].Positions[Vertex], Size, /*bStain*/ false);
+		bPaintNeeded = true;
+		PaintPause = 0.f;
+	}
+}
+
+void UHasanBodyComponent::AddStain(const FVector& Place, float Size)
+{
+	const int32 Vertex = FindVertex(Place);
+	if (Vertex >= 0 && RestSections.Num() > 0)
+	{
+		Wounds.Add(RestSections[0].Positions[Vertex], Size, /*bStain*/ true);
+		bPaintNeeded = true;
+	}
+}
+
+void UHasanBodyComponent::Wash()
+{
+	Wounds.Clear();
+	bPaintNeeded = true;
+	PaintPause = 0.f;
+}
+
+void UHasanBodyComponent::PaintBlood()
+{
+	const TArray<FVector>& Drawn = RestSections[0].Positions;
+	BloodColors.SetNum(Drawn.Num());
+	for (int32 Index = 0; Index < Drawn.Num(); ++Index)
+	{
+		const float Blood = Wounds.IsEmpty() ? 0.f : Wounds.GetBlood(Drawn[Index], Index);
+		BloodColors[Index] = FColor(static_cast<uint8>(255.f * (1.f - Blood)), 255, 255, 255);
+	}
+}
+
+FVector UHasanBodyComponent::GetFootPlace(bool bLeft) const
+{
+	return GetComponentTransform().TransformPosition(FootPlace[bLeft ? 0 : 1]);
 }

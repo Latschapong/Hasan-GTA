@@ -424,8 +424,10 @@ namespace
 	constexpr double TrunkFloor = 80.5 + HasanCarShape::GroundHeight;
 	const FTrunkPlace TrunkPlaces[] = {
 		{ -181.0, -50.0, 1.7, 90.f }, { -181.0, -18.0, 2.2, 90.f }, { -152.0, -16.0, 2.6, 90.f }, { -167.0, -14.0, 2.6, 90.f },
-		{ -183.0, 30.0, 3.5, 40.f }, { -183.0, 41.0, 3.2, 90.f }, { -183.0, 54.0, 3.0, 20.f }, { -139.0, 2.0, 5.5, 90.f }
+		{ -183.0, 30.0, 3.5, 40.f }, { -183.0, 41.0, 3.2, 90.f }, { -183.0, 54.0, 3.0, 20.f }, { -139.0, 2.0, 5.5, 90.f },
+		{ -196.0, -34.0, 2.0, 90.f }, { -196.0, 18.0, 1.6, 90.f }
 	};
+	static_assert(UE_ARRAY_COUNT(TrunkPlaces) == UHasanWeaponsComponent::NumSlots - 1);
 }
 
 FVector AHasanCar::GetTrunkPlace() const
@@ -565,6 +567,14 @@ void AHasanCar::ShowSlip(int32 WheelIndex, const FHitResult* Road, const FVector
 	{
 		const float Strength = Road ? 1.25f * (Wheel.Slip - 0.2f) : 0.f;
 		Marks->Extend(Wheel.Track, Road ? FVector(Road->ImpactPoint) : FVector::ZeroVector, Road ? FVector(Road->ImpactNormal) : FVector(0.0, 0.0, 1.0), Across, Wheel.bRubberGone ? 3.5f : 9.f, Strength);
+	}
+	if (Road && GetVelocity().SizeSquared() > 1600.0)
+	{
+		// Through a pool of blood: then the tyre leaves red marks for a while
+		if (AGore* Gore = AGore::Find(GetWorld()))
+		{
+			Gore->Roll(Wheel.Blood, FVector(Road->ImpactPoint), FVector(Road->ImpactNormal), Across, 9.f);
+		}
 	}
 	ACrashEffects* Effects = Road && Wheel.NextPuff <= 0.f && (Wheel.Slip > 0.4f || Wheel.bRubberGone) ? ACrashEffects::Get(GetWorld()) : nullptr;
 	if (!Effects)

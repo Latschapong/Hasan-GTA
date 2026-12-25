@@ -49,6 +49,20 @@ Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbang
 Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
 one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
 
+### Fists, tools and people
+
+There are people on the pavements. Everybody has a temper: some run, some stand and stare, some hit back, and a few carry a gun.
+
+| Action | Keyboard / mouse | Xbox |
+|---|---|---|
+| Quick blow (three in a row), with empty hands, pipe wrench (0) or wheel brace (key next to it) | Left mouse button | RT |
+| Heavy blow (hold): kick, or belly push when very close | Left mouse button, hold | RT, hold |
+| Fists up, eyes on the nearest one | Right mouse button | LT |
+| Dodge (fists up). At the right moment the next blow hits twice as hard | Space | X |
+| Quiet takedown: from behind, before they notice | Left mouse button | RT |
+| Grab somebody from behind or with the hands up; again: push away. Attack button: neck. A pistol works at the same time | F | Y |
+| Pick up a bottle, brick or cone, then throw it | F, left mouse button | Y, RT |
+
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes
 back by itself. When it is empty he wakes up at the garage, and so does his car.
 

@@ -5,10 +5,12 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | File | What |
 |---|---|
 | `hasan.py` | Hasan: shapes, painting, which bone moves what (about 16,000 triangles, 13 bones) |
+| `people.py` | The people on the street: eight bodies, three outfits each (about 5,000 triangles) |
 | `sdf.py` | Sculpting: smooth shapes that melt into each other |
 | `bake.py` | Unfolds a sculpture and paints it into one texture |
 | `car.py` | The Göppel GTI, its two doors and its wheel |
 | `cracks.py` | The picture of cracked glass (run it alone) |
+| `blood.py` | Splashes, pools, drips and footprints of blood (run it alone) |
 | `scratches.py` | The picture of scratched paint: bright spots go first (run it alone) |
 | `world.py` | Garage Bünzli and the streets around it, and the backdrop used when the island is switched off |
 | `foliage.py` | The map's leaves, branches, grass tufts and whole trees as one see-through picture (run it alone) |

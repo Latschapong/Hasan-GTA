@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "Gore.h"
 #include "TyreMarks.h"
 #include "HasanCar.generated.h"
 
@@ -470,6 +471,7 @@ private:
 		float FlatWay = 0.f;
 		bool bRubberGone = false;
 		FTyreTrack Track;
+		FBloodyFoot Blood;
 		float NextPuff = 0.f;
 	};
 	FCarWheel Wheels[4];

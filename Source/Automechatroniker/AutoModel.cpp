@@ -7,6 +7,8 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
+#include "ModelData/Bottle.inl"
+#include "ModelData/Brick.inl"
 #include "ModelData/CarBody.inl"
 #include "ModelData/CarBonnet.inl"
 #include "ModelData/CarBumperFront.inl"
@@ -24,6 +26,9 @@
 #include "ModelData/Shotgun.inl"
 #include "ModelData/Smg.inl"
 #include "ModelData/StickyBomb.inl"
+#include "ModelData/TrafficCone.inl"
+#include "ModelData/WheelBrace.inl"
+#include "ModelData/Wrench.inl"
 
 namespace AutoModels
 {
@@ -60,8 +65,15 @@ namespace AutoModels
 	const FAutoModel& Weapon(int32 Kind)
 	{
 		static const FAutoModel* const Guns[] = { &AutoData_Pistol::Model, &AutoData_Smg::Model, &AutoData_Shotgun::Model, &AutoData_Rifle::Model,
-			&AutoData_Grenade::Model, &AutoData_Flashbang::Model, &AutoData_StickyBomb::Model, &AutoData_Launcher::Model, &AutoData_Rocket::Model };
-		return *Guns[FMath::Clamp(Kind, 0, 8)];
+			&AutoData_Grenade::Model, &AutoData_Flashbang::Model, &AutoData_StickyBomb::Model, &AutoData_Launcher::Model,
+			&AutoData_Wrench::Model, &AutoData_WheelBrace::Model, &AutoData_Rocket::Model };
+		return *Guns[FMath::Clamp(Kind, 0, static_cast<int32>(UE_ARRAY_COUNT(Guns)) - 1)];
+	}
+
+	const FAutoModel& Throwable(int32 Kind)
+	{
+		static const FAutoModel* const Things[] = { &AutoData_Bottle::Model, &AutoData_Brick::Model, &AutoData_TrafficCone::Model };
+		return *Things[FMath::Clamp(Kind, 0, static_cast<int32>(UE_ARRAY_COUNT(Things)) - 1)];
 	}
 
 	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit)

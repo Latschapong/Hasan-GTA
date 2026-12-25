@@ -1,0 +1,238 @@
+// Grand Theft Automechatroniker
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "CitizenBodyComponent.h"
+#include "GameFramework/Character.h"
+#include "Gore.h"
+#include "PersonHit.h"
+#include "StreetPeople.h"
+#include "Citizen.generated.h"
+
+class AHasanCar;
+class AHasanCharacter;
+class AThrowable;
+class UProceduralMeshComponent;
+
+/** What somebody is like. The same punch makes one run and the other one hit back. */
+enum class ETemper : uint8
+{
+	Scared,
+	/** Stops and stares, runs when it comes too close */
+	Nosy,
+	/** Steps in and hits back */
+	Brave,
+	/** Looks for trouble */
+	Aggressive
+};
+
+enum class ECitizenState : uint8
+{
+	Stroll,
+	/** Stands around for a moment */
+	Pause,
+	/** Looks at something that is going on */
+	Stare,
+	/** Somebody follows: looks back, walks faster */
+	Wary,
+	/** Stands in front of him and tells him what he thinks */
+	Confront,
+	HandsUp,
+	Flee,
+	Cower,
+	Fight,
+	Shoot,
+	/** Lies on the ground: thrown there, and gets up again */
+	Fallen,
+	GetUp,
+	/** Too badly hurt to stand: crawls, begs, bleeds */
+	Wounded,
+	/** Hasan holds them in front of himself */
+	Held,
+	Dead
+};
+
+/**
+ * Somebody on the street. Has a temper, a way to go, and a body that can be hurt.
+ * Walks by itself, without navigation data: along the pavements that AStreetPeople knows, and around what is in the way.
+ */
+UCLASS()
+class AUTOMECHATRONIKER_API ACitizen : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ACitizen();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Who this is. Called once, right after the spawn. */
+	void Setup(AStreetPeople* InPeople, int32 Kind, int32 Look, ETemper InTemper, int32 GunSlot, const FWalkway& InWay, int32 InPoint, int32 InStep);
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UCitizenBodyComponent> Body;
+
+	// ---- What happens to them ----
+	/** Returns true if there is still somebody to hit behind this one: a rifle bullet goes through. */
+	bool TakeHit(const FPersonHit& Hit);
+	void TakeBlast(const FVector& Location, float Power, double Radius);
+	/** Somebody points a gun at them. Called all the time while it lasts. */
+	void Threaten(AActor* By);
+	void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
+	/** A bullet just missed. */
+	void FeelBullet(const FVector& From, AActor* By);
+	/** Knocks them over without much harm. */
+	void Knock(const FVector& Velocity);
+	/** From behind, before they notice: without a sound */
+	void TakeDown(AActor* By);
+
+	/** Hasan grabs them from behind. False if that does not work. */
+	bool Grab(AHasanCharacter* By);
+	/** He holds them here now. */
+	void CarryTo(const FVector& Location, float Yaw, const FVector& Velocity);
+	/** He lets go, or pushes them away. */
+	void Release(const FVector& Velocity);
+	/** 0..1: at 1 they have wriggled free */
+	float GetStruggle() const { return Struggle; }
+
+	// ---- What the others want to know ----
+	ECitizenState GetState() const { return State; }
+	ETemper GetTemper() const { return Temper; }
+	bool IsDead() const { return State == ECitizenState::Dead; }
+	/** On the feet, or at least not lying on the ground */
+	bool IsUpright() const { return State < ECitizenState::Fallen || State == ECitizenState::Held; }
+	bool IsFighting() const { return State == ECitizenState::Fight || State == ECitizenState::Shoot; }
+	bool HasGunInHand() const { return bGunOut; }
+	/** Has not noticed him: then he can sneak up. */
+	bool IsUnaware() const { return State == ECitizenState::Stroll || State == ECitizenState::Pause; }
+	float GetHealth() const { return Health; }
+	/** Where the middle of the body is, also when it lies somewhere */
+	FVector GetMiddle() const;
+	const TCHAR* GetLine() const { return Line; }
+	float GetLineTime() const { return LineTime; }
+	void Say(const TCHAR* Text, float Seconds = 2.6f);
+	/** Stands around at this place for so long, unless something happens. */
+	void WaitHere(float Seconds);
+
+private:
+	void Enter(ECitizenState NewState);
+	void SeeHasan(float DeltaSeconds);
+	void Stroll(float DeltaSeconds);
+	void Flee(float DeltaSeconds);
+	void Fight(float DeltaSeconds);
+	/** Picks something up and throws it. True as long as they are busy with that. */
+	bool FightWithStones(const FVector& ToHim, float DeltaSeconds);
+	void DropStone();
+	void Shoot(float DeltaSeconds);
+	void UpdateFallen(float DeltaSeconds);
+	void UpdateWounded(float DeltaSeconds);
+	void UpdateDead(float DeltaSeconds);
+	void UpdateBlood(float DeltaSeconds);
+	void UpdateCars(float DeltaSeconds);
+	void UpdateGun(float DeltaSeconds);
+	void Walk(float DeltaSeconds);
+
+	void FleeFrom(const FVector& Place, float Seconds);
+	/** Someone has hurt them, and they are still standing. */
+	void React(AActor* By, bool bWithGun);
+	void Collapse(const FVector& Velocity);
+	void StandUp();
+	void Die(AActor* By);
+	void LoseGun();
+	void LosePart(PersonParts::EPart Part, const FVector& Way, float Strength);
+	void FireGun(const FVector& Target);
+	void PullOutGun();
+	/** The next piece of the way: true if the end is reached. */
+	void NextPoint();
+	/** The best way around what is in front of them. Away: where they want to go. */
+	FVector FindFreeWay(const FVector& Wanted, double Distance) const;
+	/** 0..1: how far they could walk this way */
+	double GetFreePart(const FVector& Way, double Distance) const;
+	bool CanSee(const FVector& Place) const;
+	double GetWalkingPace() const;
+	AHasanCharacter* GetHasan() const;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> GunMesh;
+
+	TWeakObjectPtr<AStreetPeople> People;
+	TWeakObjectPtr<AActor> Enemy;
+	TWeakObjectPtr<AHasanCharacter> Holder;
+
+	ETemper Temper = ETemper::Scared;
+	ECitizenState State = ECitizenState::Stroll;
+	float StateTime = 0.f;
+	float Size = 1.f;
+	float Toughness = 1.f;
+	float Health = 100.f;
+	float SinceHurt = 100.f;
+
+	// ---- Where to ----
+	FWalkway Path;
+	int32 WayPoint = 0;
+	int32 WayStep = 1;
+	double WaySide = 0.0;
+	FVector WantedWay = FVector::ZeroVector;
+	float WantedSpeed = 0.f;
+	FVector FreeWay = FVector::ZeroVector;
+	float FreeWayPause = 0.f;
+	/** Turns to this place instead of the way they walk */
+	bool bFacing = false;
+	FVector FacePlace = FVector::ZeroVector;
+	float Stuck = 0.f;
+	float NextPause = 20.f;
+
+	// ---- What bothers them ----
+	FVector Danger = FVector::ZeroVector;
+	float DangerTime = 0.f;
+	float FollowTime = 0.f;
+	int32 FollowStep = 0;
+	/** Seconds since somebody aimed at them, and how long that lasted */
+	float SinceAimed = 100.f;
+	float AimedTime = 0.f;
+	float NervePause = 0.f;
+	bool bSawGun = false;
+	/** Has already seen the one on his back */
+	bool bSawStrap = false;
+	float Patience = 3.f;
+
+	// ---- Fighting ----
+	float AttackPause = 1.f;
+	bool bStriking = false;
+	bool bStruck = false;
+	bool bHeavyStrike = false;
+	/** Something from the street in their hand, meant for Hasan's head */
+	TWeakObjectPtr<AThrowable> Stone;
+	float CircleSide = 1.f;
+	float SinceSeen = 0.f;
+	int32 GunSlot = 0;
+	int32 ShotsLeft = 0;
+	bool bGunOut = false;
+	float GunRaised = 0.f;
+	bool bLastShotDone = false;
+	float Struggle = 0.f;
+
+	// ---- Hurt ----
+	bool bLegHurt = false;
+	bool bArmHurt = false;
+	bool bGutHurt = false;
+	/** Loses this much health per second */
+	float Bleeding = 0.f;
+	float DripPause = 0.f;
+	/** Seconds that a cut artery still squirts */
+	float SquirtTime = 0.f;
+	float RestTime = 0.f;
+	float WoundedTime = 0.f;
+	bool bPoolMade = false;
+	bool bOnBack = false;
+	float CarPause = 0.f;
+	int32 LastStep = 0;
+	FBloodyFoot Feet[2];
+	FVector LastSmear = FVector::ZeroVector;
+	FVector LastWound = FVector::ZeroVector;
+
+	const TCHAR* Line = nullptr;
+	float LineTime = 0.f;
+	float ScreamPause = 0.f;
+};

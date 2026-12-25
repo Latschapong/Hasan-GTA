@@ -1,9 +1,10 @@
-// Grand Theft Automechatroniker
+﻿// Grand Theft Automechatroniker
 
 #include "HasanWeapons.h"
 #include "AutoModel.h"
 #include "BulletMarks.h"
 #include "CarDamage.h"
+#include "Citizen.h"
 #include "CrashEffects.h"
 #include "DemoStreet.h"
 #include "Explosive.h"
@@ -26,7 +27,9 @@ enum class EGunKind : uint8
 {
 	Bullets,
 	Rocket,
-	Thrown
+	Thrown,
+	/** A tool: see UHasanMeleeComponent */
+	Melee
 };
 
 /** Everything that makes the guns different. The points are in the gun's own space: +X = barrel, 0 = the hand on the grip (cm). */
@@ -67,6 +70,8 @@ namespace
 {
 	const FGunHold ThrownHold = { false, false, true, false, 0.f, FVector::ZeroVector, FVector::ZeroVector };
 
+	const FGunHold ToolHold = { false, true, false, false, 0.f, FVector::ZeroVector, FVector::ZeroVector };
+
 	const FGunData Guns[] = {
 		{ TEXT("Dorfpolizist 9"), EGunSound::Pistol, 15, 0.15f, false, 1, 0.35f, 0.55f, 1.0f, 2.6f, 1.6f, false, 9000.f, 2600.f, 0.36f, 3.4f, 58.f,
 			FVector(15.6, 0.0, 6.1), FVector(3.9, 1.8, 6.8), { false, true, false, false, 0.f, FVector(1.0, -3.2, -1.5), FVector(-2.0, -1.0, -8.0) } },
@@ -83,7 +88,11 @@ namespace
 		{ TEXT("Klebebombe"), EGunSound::Throw, 1, 0.5f, false, 1, 0.4f, 0.f, 0.f, 0.f, 1.f, false, 4000.f, 0.f, 0.f, 0.f, 62.f,
 			FVector::ZeroVector, FVector::ZeroVector, ThrownHold, EGunKind::Thrown, EExplosiveKind::Sticky },
 		{ TEXT("Ofenrohr RPG"), EGunSound::Rocket, 1, 0.8f, false, 1, 0.3f, 0.f, 2.2f, 5.f, 2.6f, false, 20000.f, 0.f, 0.f, 0.f, 55.f,
-			FVector(42.0, 0.0, 10.0), FVector::ZeroVector, { true, false, false, true, 28.f, FVector(19.4, 0.0, 1.5), FVector(30.0, 0.0, 6.0) }, EGunKind::Rocket, EExplosiveKind::Rocket }
+			FVector(42.0, 0.0, 10.0), FVector::ZeroVector, { true, false, false, true, 28.f, FVector(19.4, 0.0, 1.5), FVector(30.0, 0.0, 6.0) }, EGunKind::Rocket, EExplosiveKind::Rocket },
+		{ TEXT("Rosmarie"), EGunSound::Swing, 1, 0.5f, false, 1, 0.f, 0.f, 0.f, 0.f, 1.f, false, 200.f, 0.f, 0.f, 0.f, 62.f,
+			FVector::ZeroVector, FVector::ZeroVector, ToolHold, EGunKind::Melee },
+		{ TEXT("Radschlüssel"), EGunSound::Swing, 1, 0.5f, false, 1, 0.f, 0.f, 0.f, 0.f, 1.f, false, 200.f, 0.f, 0.f, 0.f, 62.f,
+			FVector::ZeroVector, FVector::ZeroVector, ToolHold, EGunKind::Melee }
 	};
 	static_assert(UE_ARRAY_COUNT(Guns) + 1 == UHasanWeaponsComponent::NumSlots);
 
@@ -112,8 +121,8 @@ namespace
 	const FVector GunBalance[] = { FVector::ZeroVector, FVector::ZeroVector, FVector(15.0, 0.0, 5.0), FVector(17.0, 0.0, 6.0),
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(14.0, 0.0, 13.0) };
 
-	/** Clockwise from the bottom: small guns on the left, long ones at the top, things to throw on the right */
-	const int32 WheelOrder[] = { 0, 1, 2, 3, 4, 8, 5, 6, 7 };
+	/** Clockwise from the bottom: tools and small guns on the left, long ones at the top, things to throw on the right */
+	const int32 WheelOrder[] = { 0, 9, 10, 1, 2, 3, 4, 8, 5, 6, 7 };
 	static_assert(UE_ARRAY_COUNT(WheelOrder) == UHasanWeaponsComponent::NumSlots);
 
 	/** 0 -> 1 -> 0 while Time runs from 0 to Length */
@@ -230,7 +239,7 @@ int32 UHasanWeaponsComponent::GetMagazineOf(int32 OfSlot)
 
 bool UHasanWeaponsComponent::HasMagazineOf(int32 OfSlot)
 {
-	return OfSlot > 0 && DataOf(OfSlot).Kind != EGunKind::Thrown;
+	return OfSlot > 0 && DataOf(OfSlot).Kind != EGunKind::Thrown && DataOf(OfSlot).Kind != EGunKind::Melee;
 }
 
 int32 UHasanWeaponsComponent::CountLongGuns() const
@@ -518,7 +527,12 @@ void UHasanWeaponsComponent::SetOffBombs()
 
 bool UHasanWeaponsComponent::HasMagazine() const
 {
-	return DataOf(Slot).Kind != EGunKind::Thrown;
+	return DataOf(Slot).Kind != EGunKind::Thrown && DataOf(Slot).Kind != EGunKind::Melee;
+}
+
+bool UHasanWeaponsComponent::IsTool(int32 OfSlot)
+{
+	return OfSlot > 0 && DataOf(OfSlot).Kind == EGunKind::Melee;
 }
 
 bool UHasanWeaponsComponent::IsSticky() const
@@ -596,7 +610,7 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		KeepRaised = KeepRaisedTime;
 	}
 	KeepRaised = FMath::Max(0.f, KeepRaised - DeltaTime);
-	bFacing = bReady && (bAimWanted || KeepRaised > 0.f);
+	bFacing = bReady && Gun.Kind != EGunKind::Melee && (bAimWanted || KeepRaised > 0.f);
 
 	// ---- Where to: the middle of the screen ----
 	double Off = 0.0; // how far he still has to turn (degrees)
@@ -941,6 +955,7 @@ void UHasanWeaponsComponent::Fire()
 		}
 	}
 	Play(Gun.Sound);
+	AStreetPeople::Report(GetWorld(), EStreetNoise::Shot, Muzzle, Hasan);
 	if (bHeardGlass || bHeardMetal)
 	{
 		Play(bHeardGlass ? EGunSound::HitGlass : EGunSound::HitMetal);
@@ -1014,6 +1029,7 @@ void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Wa
 		}
 		From = Hit.Point + Way * 1.0;
 	}
+	AStreetPeople::ReportBullet(GetWorld(), Muzzle, End, Hasan);
 	if (bTracer)
 	{
 		if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
@@ -1087,6 +1103,21 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 			Look(*It, Mesh);
 		}
 	}
+	// Somebody in his arm is not in the way of his own gun
+	const bool bOverShoulder = Cast<AHasanCharacter>(Ignored) != nullptr;
+	for (TActorIterator<ACitizen> It(World); It; ++It)
+	{
+		if (bOverShoulder && It->GetState() == ECitizenState::Held)
+		{
+			continue;
+		}
+		const FVector ToMiddle = It->GetMiddle() - Start;
+		const double Along = FMath::Clamp(FVector::DotProduct(ToMiddle, Way), 0.0, Best.Distance);
+		if (*It != Ignored && (ToMiddle - Way * Along).Size() < 125.0)
+		{
+			Look(*It, It->Body);
+		}
+	}
 	return Best;
 }
 
@@ -1096,6 +1127,18 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	ACrashEffects* Effects = ACrashEffects::Get(GetWorld());
 	const FVector Bounce = (Way - Hit.Normal * (2.0 * FVector::DotProduct(Way, Hit.Normal))).GetSafeNormal();
 
+	if (ACitizen* Somebody = Cast<ACitizen>(Hit.Actor))
+	{
+		FPersonHit Blow;
+		Blow.Kind = Gun.Pellets > 1 ? EHitKind::Pellet : EHitKind::Bullet;
+		Blow.Point = Hit.Point;
+		Blow.Way = Way;
+		Blow.Damage = Gun.Power * 100.f;
+		Blow.Push = Gun.Pellets > 1 ? 130.f : Gun.Push * 0.09f;
+		Blow.Range = static_cast<float>((Hit.Point - Hasan->GetActorLocation()).Size());
+		Blow.By = Hasan;
+		return Somebody->TakeHit(Blow);
+	}
 	if (AHasanCar* Car = Cast<AHasanCar>(Hit.Actor))
 	{
 		const ECarSurface Surface = Car->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Section, Hit.Point, Way, Gun.Push, Gun.Power);

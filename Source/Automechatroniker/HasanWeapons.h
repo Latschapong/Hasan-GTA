@@ -68,7 +68,7 @@ public:
 	// ---- What the player wants ----
 	void SetAiming(bool bNewAiming) { bAimWanted = bNewAiming; }
 	void SetTrigger(bool bPressed);
-	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher */
+	/** 0 = empty hands, 1 pistol, 2 SMG, 3 shotgun, 4 assault rifle, 5 grenade, 6 flashbang, 7 sticky bomb, 8 rocket launcher, 9 pipe wrench, 10 wheel brace */
 	void Select(int32 NewSlot);
 	void SelectNext(int32 Step);
 	void Reload();
@@ -136,8 +136,16 @@ public:
 	/** Things you throw have no magazine */
 	bool HasMagazine() const;
 	bool IsSticky() const;
+	/** The point in the middle of the screen */
+	FBulletHit FindAim(FVector& OutEye, FVector& OutWay) const;
+	/** Empty hands or a tool: then UHasanMeleeComponent is in charge. */
+	bool IsUnarmed() const { return WantedSlot == 0 || IsTool(WantedSlot); }
+	bool IsHoldingTool() const { return HasGun() && IsTool(Slot); }
+	/** Something that shoots or explodes */
+	bool HasFirearm() const { return HasGun() && !IsTool(Slot); }
+	static bool IsTool(int32 OfSlot);
 
-	static constexpr int32 NumSlots = 9;
+	static constexpr int32 NumSlots = 11;
 
 	/** First thing on the way from Start to End, exactly as it looks: cars and the street by their triangles. Ignored: may be null. */
 	static FBulletHit Trace(UWorld* World, const FVector& Start, const FVector& End, const AActor* Ignored);
@@ -162,8 +170,6 @@ private:
 	void FireRocket(const FVector& Muzzle, const FVector& Way);
 	/** Marks, sparks, dust, broken windows. Returns true if the bullet flies on (glass). */
 	bool React(const FBulletHit& Hit, const FVector& Way);
-	/** The point in the middle of the screen */
-	FBulletHit FindAim(FVector& OutEye, FVector& OutWay) const;
 	void Play(EGunSound Sound, float Volume = 1.f);
 	void PrepareVoices();
 

@@ -12,6 +12,7 @@ class AHasanCar;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UTexture2D;
+struct FWalkway;
 
 /**
  * The whole island: Zurich, Limmattal, Mettmenstetten, Luzern, Winterthur, Goldkueste and the Gotthard.
@@ -43,6 +44,9 @@ public:
 	const FIslandData& GetData() const { return *Data; }
 	/** Unreal position to map metres (x east, y north). */
 	FVector MapPosition(const FVector& World) const;
+
+	/** The pavements around a place, for the people on the street. Everything in the world, Radius in cm. */
+	void FindWalkways(const FVector& Near, double Radius, TArray<FWalkway>& OutWays) const;
 	const TArray<FIslandPlace>& GetPlaces() const { return Data->Places; }
 	const FString& GetPlaceName() const { return CurrentPlace; }
 	const FString& GetRoadName() const { return CurrentRoad; }

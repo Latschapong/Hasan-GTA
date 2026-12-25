@@ -6,8 +6,11 @@
 #include "Explosive.h"
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
+#include "Citizen.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanMelee.h"
+#include "StreetPeople.h"
 
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
@@ -232,6 +235,7 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	FontHeight = 0.f;
 	Hud->GetTextSize(TEXT("Hg"), LetterWidth, FontHeight, Font, 1.f);
 
+	DrawTalk(Hasan);
 	DrawHealth(Hasan);
 	if (bOnFoot)
 	{
@@ -252,6 +256,32 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	DrawNotes(Hasan);
 	DrawKnockout(Hasan);
 	Hud = nullptr;
+}
+
+void FHasanHud::DrawTalk(const AHasanCharacter& Hasan)
+{
+	const AStreetPeople* People = AStreetPeople::Find(Hud->GetWorld());
+	if (!People)
+	{
+		return;
+	}
+	for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
+	{
+		if (!IsValid(Somebody.Get()) || !Somebody->GetLine() || Somebody->GetLineTime() <= 0.f)
+		{
+			continue;
+		}
+		const FVector Head = Somebody->Body->GetHeadPlace() + FVector(0.0, 0.0, 34.0);
+		const double Far = (Head - People->GetHasanPlace()).Size();
+		const FVector Screen = Far < 2600.0 ? Hud->Project(Head) : FVector::ZeroVector;
+		if (Screen.Z <= 0.0)
+		{
+			continue; // too far away, or behind the camera
+		}
+		const float Shown = FMath::Clamp(Somebody->GetLineTime() * 3.f, 0.f, 1.f) * static_cast<float>(FMath::Clamp((2600.0 - Far) / 600.0, 0.0, 1.0));
+		const float Size = static_cast<float>(FMath::Clamp(31.0 - Far / 190.0, 19.0, 29.0));
+		Write(Somebody->GetLine(), FLinearColor(1.f, 1.f, 1.f, Shown), static_cast<float>(Screen.X) / Unit, static_cast<float>(Screen.Y) / Unit - Size, Size, EAlign::Middle);
+	}
 }
 
 void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
@@ -419,6 +449,10 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	else if (Hasan.IsAtTrunk() && !Weapons.IsWheelOpen())
 	{
 		Write(TEXT("E / D-pad right: open the trunk"), HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
+	}
+	else if (Hasan.Melee->GetHint() && !Weapons.IsWheelOpen())
+	{
+		Write(Hasan.Melee->GetHint(), HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
 	}
 }
 

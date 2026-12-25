@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "BodyWounds.h"
 #include "ProceduralMeshComponent.h"
 #include "HasanBodyComponent.generated.h"
 
@@ -89,6 +90,7 @@ class AUTOMECHATRONIKER_API UHasanBodyComponent : public UProceduralMeshComponen
 public:
 	UHasanBodyComponent(const FObjectInitializer& ObjectInitializer);
 
+	virtual ~UHasanBodyComponent() override;
 	virtual void BeginPlay() override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
@@ -108,6 +110,18 @@ public:
 	void SetSlide(float NewSlide) { Slide = FMath::Clamp(NewSlide, -1.f, 1.f); }
 	/** While sitting: 1 = hands on the wheel, 0 = hands on his legs. */
 	void SetHandsOnWheel(float NewAlpha) { HandsOnWheel = FMath::Clamp(NewAlpha, 0.f, 1.f); }
+	/** Guard, blows, dodging: see UHasanMeleeComponent. */
+	TUniquePtr<struct FPersonActing> Acting;
+	/** On: he keeps looking ahead and his legs walk in any direction, also without a gun. */
+	void SetStrafing(bool bNewStrafing) { bStrafing = bNewStrafing; }
+	/** A wound at this place on his skin (in the world). It stays until he washes: see Wash. */
+	void AddWound(const FVector& Place, float Size);
+	void AddStain(const FVector& Place, float Size);
+	void Wash();
+	FVector GetFootPlace(bool bLeft) const;
+	/** Goes up by one whenever a foot lands. Even numbers: the left one. */
+	int32 GetStepCount() const { return StepCount; }
+
 	/** Everything back to standing next to the car. */
 	void ResetCarPose();
 	/** Walk on the spot at this speed (cm/s) while something else moves him. Negative = use his real speed. */
@@ -210,6 +224,18 @@ private:
 		FVector Normal = FVector::ZeroVector;
 	};
 	TArray<FHandPoint> HandPoints;
+
+	int32 FindVertex(const FVector& Place) const;
+	void PaintBlood();
+	FBodyWounds Wounds;
+	TArray<FColor> BloodColors;
+	float PaintPause = 0.f;
+	bool bPaintNeeded = false;
+	bool bStrafing = false;
+	float StrafeAlpha = 0.f;
+	int32 StepCount = 0;
+	FVector FootPlace[2] = { FVector::ZeroVector, FVector::ZeroVector };
+
 	FQuat WristTurn[2] = { FQuat::Identity, FQuat::Identity };
 	FVector WristPlace[2] = { FVector::ZeroVector, FVector::ZeroVector };
 	float Fist[2] = { 0.f, 0.f };

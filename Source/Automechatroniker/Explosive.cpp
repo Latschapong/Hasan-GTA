@@ -9,6 +9,7 @@
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
 #include "LoosePart.h"
+#include "StreetPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PrimitiveComponent.h"
@@ -58,7 +59,7 @@ AExplosive* AExplosive::Launch(UWorld* World, EExplosiveKind Kind, const FVector
 	{
 		return nullptr;
 	}
-	const int32 Models[] = { 4, 5, 6, 8 };
+	const int32 Models[] = { 4, 5, 6, 10 };
 	AutoModels::Build(Bomb->Mesh, AutoModels::Weapon(Models[static_cast<int32>(Kind)]));
 	Bomb->Kind = Kind;
 	Bomb->Speed = Velocity;
@@ -311,6 +312,7 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->TakeBlast(Away, static_cast<float>(Push));
 		It->ShakeCamera(static_cast<float>(FMath::Clamp(1.2 - (It->GetActorLocation() - Location).Size() / 3500.0, 0.0, 1.0)) * Power);
 	}
+	AStreetPeople::ReportBlast(World, Location, Power, BlastRadius);
 	// Other bombs nearby go off too, a moment later
 	for (TActorIterator<AExplosive> It(World); It; ++It)
 	{

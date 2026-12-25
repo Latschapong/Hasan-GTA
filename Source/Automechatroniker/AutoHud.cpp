@@ -2,6 +2,7 @@
 
 #include "AutoHud.h"
 #include "HasanCharacter.h"
+#include "HasanMelee.h"
 #include "HasanWeapons.h"
 
 #include "Engine/Canvas.h"
@@ -39,7 +40,7 @@ void AAutoHud::DrawCrosshair()
 	const APlayerController* Player = GetOwningPlayerController();
 	const AHasanCharacter* Hasan = Player ? Cast<AHasanCharacter>(Player->GetPawn()) : nullptr;
 	const UHasanWeaponsComponent* Weapons = Hasan ? Hasan->Weapons.Get() : nullptr;
-	if (!Weapons || !Canvas || !Weapons->HasGun() || Weapons->IsWheelOpen())
+	if (!Weapons || !Canvas || (!Weapons->HasFirearm() && !Hasan->Melee->HasThing()) || Weapons->IsWheelOpen())
 	{
 		return;
 	}
@@ -49,7 +50,7 @@ void AAutoHud::DrawCrosshair()
 	const float Unit = Height / 1080.f; // the same size on every screen
 
 	// ---- Crosshair: opens with the spread of the gun ----
-	const float Raised = Weapons->GetRaised();
+	const float Raised = Hasan->Melee->HasThing() ? 0.8f : Weapons->GetRaised();
 	if (Raised < 0.4f)
 	{
 		return;
