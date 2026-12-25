@@ -4,14 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "ListMenu.h"
 #include "GunCounter.generated.h"
 
 class ACameraActor;
 class ACarWash;
 class AHasanCharacter;
-class AHUD;
 class AMissions;
-class UFont;
 class UProceduralMeshComponent;
 
 /**
@@ -36,20 +35,24 @@ public:
 	void Close();
 	/** Also while the picture gets black before and after it */
 	bool IsOpen() const { return bOpen || bShown || Fade > 0.f; }
-	bool IsShown() const { return bShown; }
 
 	// ---- The list ----
 	void Step(int32 Way);
 	void Confirm();
 	void GoBack();
-	/** Unit: pixels per line of a 1080 screen. Wide: the screen in those lines */
-	void Draw(AHUD& Hud, UFont* Font, float FontHeight, float Unit, float Wide) const;
 
 	/** Francs for one of them, for a friend a bit less */
 	int32 GetPrice(int32 Slot, int32 Part = INDEX_NONE) const;
 
 private:
-	int32 CountRows() const;
+	static constexpr int32 FirstRowWithoutGun = 8;
+
+	/** Everything he has that the police look for, and what he gets for it */
+	int32 GetDirty() const;
+	int32 GetWashed() const;
+	/** In the row that has no gun */
+	bool IsAtWash() const { return PartsOf == 0 && Menu.Row >= FirstRowWithoutGun; }
+	void Describe();
 	/** The gun in the row he looks at */
 	int32 GetSlot() const;
 	void ShowGun();
@@ -73,8 +76,8 @@ private:
 	TWeakObjectPtr<AMissions> Missions;
 	/** The parts of this gun, or 0: all guns */
 	int32 PartsOf = 0;
-	int32 Row = 0;
 	int32 GunRow = 0;
+	FListMenu Menu;
 	int32 Mood = 0;
 	int32 Topic = 0;
 	int32 ShownSlot = 0;

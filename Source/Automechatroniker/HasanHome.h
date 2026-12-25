@@ -51,6 +51,8 @@ private:
 	const FFurniture* FindPiece(const AHasanCharacter& Hasan) const;
 	void SitDown();
 	void Sleep();
+	/** What is in the bag becomes money, with the marked notes in it */
+	void CountMoney();
 	void OpenFridge();
 	void Snack(bool bDrink);
 	void Shower();

@@ -12,6 +12,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `helicopter.py` | The police helicopter, its two rotors and its searchlight |
 | `radar.py` | The speed camera and its foot |
 | `gunparts.py` | Silencer, torch, sights and magazines for the guns, and the stand on Edi's table |
+| `laedeli.py` | The village shop, its door, the safe with its dial, and the bag for the loot |
 | `towing.py` | The crane of the tow car with its hook, the job board and a pizza box |
 | `yard.py` | The yard where the police keep cars, and its gate |
 | `cracks.py` | The picture of cracked glass (run it alone) |

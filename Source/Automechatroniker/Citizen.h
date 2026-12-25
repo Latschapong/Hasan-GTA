@@ -190,6 +190,7 @@ protected:
 	void LoseGun();
 	void LosePart(PersonParts::EPart Part, const FVector& Way, float Strength);
 	void FireGun(const FVector& Target);
+	void FirePellet(const FVector& Muzzle, const FVector& Target);
 	/** Where the next shot should go. Him: the middle of Hasan */
 	virtual FVector FindShotTarget(const FVector& Him) { return Him; }
 	void PullOutGun();

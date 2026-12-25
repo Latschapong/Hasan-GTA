@@ -365,7 +365,7 @@ void UHasanPhoneComponent::ReplyTo(int32 Index)
 	}
 	if (bBuys)
 	{
-		bCloner = GetHasan()->Wallet->Pay(ClonerPrice);
+		bCloner = GetHasan()->Wallet->Pay(ClonerPrice, /*bAtTill*/ false);
 		Back = bCloner ? Back : ClonerTooPoor;
 	}
 	if (Partner == EContact::Mama)

@@ -12,7 +12,9 @@
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
 #include "HasanPhone.h"
+#include "HasanWallet.h"
 #include "HasanWeapons.h"
+#include "LootBag.h"
 #include "Mission.h"
 #include "MissionCast.h"
 #include "PersonActing.h"
@@ -95,6 +97,17 @@ namespace
 		{ { ESpeaker::Hasan, TEXT("My back. Göppel seats are for driving, not for dreaming.") } },
 		{ { ESpeaker::Hasan, TEXT("Good morning, neon light. Good morning, puddle.") } },
 		{ { ESpeaker::Hasan, TEXT("I dreamt that I passed the LAP. Then I dreamt of the bill for it.") } } };
+
+	const FTalkLine HomeBagLines[][1] = {
+		{ { ESpeaker::Hasan, TEXT("A bag full of other people's problems.") } },
+		{ { ESpeaker::Hasan, TEXT("First the shoes off. Then crime.") } } };
+	const FTalkLine HomeCountLines[][3] = {
+		{ { ESpeaker::Hasan, TEXT("Twenty, forty, sixty... why does everything smell of cervelat?") },
+			{ ESpeaker::Hasan, TEXT("Some of the numbers are in a row. That's bad. That's what they look for on TV.") },
+			{ ESpeaker::Hasan, TEXT("Edi could swap them. Edi also takes a quarter. Everybody is a bank these days.") } },
+		{ { ESpeaker::Hasan, TEXT("Hundred, two hundred, a receipt for washing powder, three hundred...") },
+			{ ESpeaker::Hasan, TEXT("New notes. Too new. Somebody has written these down.") },
+			{ ESpeaker::Hasan, TEXT("The apprentice's wage for half a year. In a sports bag. I should have learned this at school.") } } };
 
 	const FTalkLine HomeFridgeLines[] = { { ESpeaker::Hasan, TEXT("Half a pizza, three energy drinks, and Kevin's \"special\" jar. Nobody opens the jar.") } };
 	const FTalkLine HomePizzaLines[] = { { ESpeaker::Hasan, TEXT("Cold pizza. The breakfast of people with two jobs and no contract.") } };
@@ -355,7 +368,12 @@ void AHasanHome::SitDown()
 		Missions->GetHasan()->ActOut(EPersonAct::Lounge);
 	};
 	const bool bGuest = Kevin.IsValid() && Kevin->IsUpright();
-	if (bGuest)
+	const bool bMoney = Missions->GetHasan()->Bag->GetValue() > 0;
+	if (bMoney)
+	{
+		HomeSayOne(Sits, TEXT("HomeBag"), HomeBagLines, Topic++);
+	}
+	else if (bGuest)
 	{
 		HomeSayOne(Sits, TEXT("HomeKevin"), HomeKevinTalks, Topic++);
 	}
@@ -364,12 +382,16 @@ void AHasanHome::SitDown()
 		HomeSayOne(Sits, TEXT("HomeAlone"), HomeAloneLines, Topic++);
 	}
 	Sits.Options[0] = FString::Printf(TEXT("Sleep until %02d:00 (saves the game)"), GetWakingHour(GameClock::GetHour(GetWorld())));
-	Sits.Options[1] = TEXT("Get up");
-	Sits.Chosen = [this](int32 Choice)
+	Sits.Options[1] = bMoney ? TEXT("Count the money in the bag") : TEXT("Get up");
+	Sits.Chosen = [this, bMoney](int32 Choice)
 	{
 		if (Choice == 0)
 		{
 			Sleep();
+		}
+		else if (bMoney)
+		{
+			CountMoney();
 		}
 	};
 	Scene.Shots.Add(Sits);
@@ -386,6 +408,30 @@ void AHasanHome::SitDown()
 		HomeStartOne(Missions->Talk, TEXT("HomeMorning"), HomeMorningLines, Topic);
 	};
 	Play(MoveTemp(Scene));
+}
+
+void AHasanHome::CountMoney()
+{
+	FSceneShot Counts;
+	Counts.From = At(-520.0, 640.0, 122.0);
+	Counts.To = At(-530.0, 655.0, 116.0);
+	Counts.Look = Counts.LookTo = At(-604.0, 738.0, 78.0);
+	Counts.FieldOfView = 48.f;
+	Counts.Seconds = 2.f;
+	HomeSayOne(Counts, TEXT("HomeCount"), HomeCountLines, Topic);
+	Counts.Begin = [this]()
+	{
+		AHasanCharacter& Hasan = *Missions->GetHasan();
+		Hasan.ActOut(EPersonAct::Fiddle);
+		const int32 Francs = Hasan.Bag->GetValue();
+		const int32 Marked = Hasan.Bag->GetMarked();
+		Hasan.Bag->Clear();
+		Hasan.Wallet->AddCash(Francs);
+		Hasan.Wallet->SetMarkedCash(Hasan.Wallet->GetMarkedCash() + Marked);
+		Hasan.Weapons->Say(*FString::Printf(TEXT("%s in his pocket, about %s of it with numbers that somebody knows"),
+			*UHasanWalletComponent::ToText(Francs), *UHasanWalletComponent::ToText(50 * ((Marked + 25) / 50))));
+	};
+	Missions->AddShots({ Counts });
 }
 
 void AHasanHome::Sleep()

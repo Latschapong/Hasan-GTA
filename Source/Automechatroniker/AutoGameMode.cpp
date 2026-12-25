@@ -12,6 +12,7 @@
 #include "HasanWeapons.h"
 #include "ImpoundYard.h"
 #include "JobBoard.h"
+#include "Laedeli.h"
 #include "Mission.h"
 
 #include "Engine/Engine.h"
@@ -259,4 +260,5 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	// Dietikon is not that near, but this street has no other place for Edi
 	const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
 	ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+	ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, 4800.0, 0.0)), static_cast<float>(StreetYaw.Yaw));
 }

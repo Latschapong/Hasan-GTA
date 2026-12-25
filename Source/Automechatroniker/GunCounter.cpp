@@ -2,7 +2,6 @@
 
 #include "GunCounter.h"
 #include "AutoModel.h"
-#include "AutoPlayerSettings.h"
 #include "CarWash.h"
 #include "GunParts.h"
 #include "GunSounds.h"
@@ -10,17 +9,15 @@
 #include "HasanHealth.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
+#include "LootBag.h"
 #include "Mission.h"
 #include "Police.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Engine/Font.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
-#include "InputCoreTypes.h"
 #include "ProceduralMeshComponent.h"
 
 #include "ModelData/GunStand.inl"
@@ -78,10 +75,14 @@ namespace
 	/** From there to where the camera is */
 	const FVector CounterEye(80.0, 98.0, 82.0);
 
-	const FCounterGun& GunInRow(int32 Row)
-	{
-		return CounterGuns[FMath::Clamp(Row, 0, NumCounterGuns - 1)];
-	}
+	const FTalkLine CounterWashLines[][1] = {
+		{ { ESpeaker::Edi, TEXT("We are a car wash. We wash. Notes at forty degrees, without softener.") } },
+		{ { ESpeaker::Edi, TEXT("Tomorrow these notes are in a kebab shop in Oerlikon. The day after, in a church.") } },
+		{ { ESpeaker::Edi, TEXT("A quarter is for me. For the risk, the water, and my little brother's teeth.") } } };
+
+	/** What Edi keeps when he swaps notes */
+	constexpr float WashShare = 0.25f;
+	constexpr float WashFriendShare = 0.05f;
 }
 
 AGunCounter::AGunCounter()
@@ -151,7 +152,9 @@ void AGunCounter::Open(AMissions* NewMissions, int32 NewMood)
 	bOpen = true;
 	Mood = NewMood;
 	PartsOf = 0;
-	Row = 0;
+	Menu.Row = 0;
+	Menu.bAlone = true;
+	FListMenu::Show(this, &Menu);
 	Health = Hasan->Health->GetPart();
 	Hasan->Freeze(true);
 }
@@ -214,6 +217,8 @@ void AGunCounter::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	Menu.bList = bShown;
+	Menu.Dark = Fade;
 	const AHasanCharacter* Hasan = GetHasan();
 	const APolice* Police = APolice::Find(GetWorld());
 	if (bOpen && (!Hasan || !Wash.IsValid() || Hasan->GetDownTime() >= 0.f || Hasan->Health->GetPart() < Health - 0.01f || (Police && Police->GetStars() > 0)))
@@ -237,6 +242,11 @@ void AGunCounter::Tick(float DeltaSeconds)
 		return;
 	}
 	Fade = FMath::Max(0.f, Fade - DeltaSeconds / CounterFadeTime);
+	if (!IsOpen())
+	{
+		FListMenu::Show(nullptr, nullptr);
+		return;
+	}
 	if (bShown)
 	{
 		UpdateLens(DeltaSeconds);
@@ -266,36 +276,13 @@ void AGunCounter::ReadButtons()
 {
 	const AHasanCharacter* Hasan = GetHasan();
 	const APlayerController* Player = Hasan ? Cast<APlayerController>(Hasan->GetController()) : nullptr;
-	if (!Player)
+	switch (Player ? FListMenu::ReadKey(*Player) : EListKey::None)
 	{
-		return;
-	}
-	const auto IsPressed = [Player](std::initializer_list<FKey> Keys)
-	{
-		for (const FKey& Key : Keys)
-		{
-			if (Player->WasInputKeyJustPressed(Key))
-			{
-				return true;
-			}
-		}
-		return false;
-	};
-	if (IsPressed({ EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up }))
-	{
-		Step(-1);
-	}
-	if (IsPressed({ EKeys::Down, EKeys::S, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down }))
-	{
-		Step(1);
-	}
-	if (IsPressed({ EKeys::Enter, EKeys::E, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom }))
-	{
-		Confirm();
-	}
-	else if (IsPressed({ EKeys::BackSpace, EKeys::F, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Right }))
-	{
-		GoBack();
+	case EListKey::Up: Step(-1); break;
+	case EListKey::Down: Step(1); break;
+	case EListKey::Ok: Confirm(); break;
+	case EListKey::Back: GoBack(); break;
+	default: break;
 	}
 }
 
@@ -303,14 +290,68 @@ void AGunCounter::ReadButtons()
 // The list
 // ---------------------------------------------------------------------------------------------
 
-int32 AGunCounter::CountRows() const
+int32 AGunCounter::GetDirty() const
 {
-	return PartsOf > 0 ? UGunPartsComponent::NumParts : NumCounterGuns;
+	const AHasanCharacter* Hasan = GetHasan();
+	return Hasan ? Hasan->Bag->GetValue() + Hasan->Wallet->GetMarkedCash() : 0;
+}
+
+int32 AGunCounter::GetWashed() const
+{
+	return FMath::RoundToInt32(GetDirty() * (1.f - WashShare + WashFriendShare * Mood));
 }
 
 int32 AGunCounter::GetSlot() const
 {
-	return PartsOf > 0 ? PartsOf : GunInRow(Row).Slot;
+	static_assert(FirstRowWithoutGun == NumCounterGuns);
+	return PartsOf > 0 ? PartsOf : CounterGuns[FMath::Clamp(Menu.Row, 0, NumCounterGuns - 1)].Slot;
+}
+
+void AGunCounter::Describe()
+{
+	const AHasanCharacter* Hasan = GetHasan();
+	if (!Hasan)
+	{
+		return;
+	}
+	const UHasanWeaponsComponent& Weapons = *Hasan->Weapons;
+	const int32 Money = Hasan->Wallet->GetCash() + Hasan->Wallet->GetAccount();
+	Menu.Purse = UHasanWalletComponent::ToText(Money);
+	Menu.Title = PartsOf > 0 ? UHasanWeaponsComponent::GetName(PartsOf) : TEXT("Below Edi's table");
+	Menu.Keys = PartsOf > 0 ? TEXT("Enter / A: buy, put on, take off      Backspace / B: back") : TEXT("Enter / A: choose      Backspace / B: leave");
+	Menu.Rows.Reset();
+	const auto AddRow = [this, Money](const TCHAR* Name, bool bHis, const TCHAR* State, int32 Price)
+	{
+		FListRow Each;
+		Each.Name = Name;
+		Each.State = bHis ? FString(State) : UHasanWalletComponent::ToText(Price);
+		Each.Look = bHis ? EListLook::Grey : Price > Money ? EListLook::Red : EListLook::Normal;
+		Menu.Rows.Add(Each);
+	};
+	if (PartsOf > 0)
+	{
+		for (int32 Index = 0; Index < UGunPartsComponent::NumParts; ++Index)
+		{
+			const EGunPart Part = static_cast<EGunPart>(Index);
+			AddRow(UGunPartsComponent::GetName(PartsOf, Part), Weapons.OwnsPart(PartsOf, Part), Weapons.HasPart(PartsOf, Part) ? TEXT("on the gun") : TEXT("in the bag"), GetPrice(PartsOf, Index));
+		}
+		Menu.Text = CounterPartTexts[FMath::Clamp(Menu.Row, 0, UGunPartsComponent::NumParts - 1)];
+		return;
+	}
+	for (const FCounterGun& Each : CounterGuns)
+	{
+		AddRow(UHasanWeaponsComponent::GetName(Each.Slot), Weapons.IsOwned(Each.Slot), UGunPartsComponent::FitsOn(Each.Slot) ? TEXT("yours: parts") : TEXT("yours"), GetPrice(Each.Slot));
+	}
+	if (GetDirty() > 0)
+	{
+		FListRow WashRow;
+		WashRow.Name = TEXT("Wash your money");
+		WashRow.State = FString::Printf(TEXT("you get %s"), *UHasanWalletComponent::ToText(GetWashed()));
+		Menu.Rows.Add(WashRow);
+	}
+	Menu.Row = FMath::Clamp(Menu.Row, 0, Menu.Rows.Num() - 1);
+	Menu.Text = IsAtWash() ? TEXT("Everything in your bag, and the marked notes in your pocket. Afterwards nobody has it on a list any more. Edi keeps the rest, for the soap.")
+		: CounterGuns[Menu.Row].Text;
 }
 
 int32 AGunCounter::GetPrice(int32 Slot, int32 Part) const
@@ -329,7 +370,8 @@ void AGunCounter::ShowGun()
 {
 	const AHasanCharacter* Hasan = GetHasan();
 	const int32 Slot = GetSlot();
-	if (!Hasan || !bShown)
+	Describe();
+	if (!Hasan || !bShown || IsAtWash())
 	{
 		return;
 	}
@@ -341,7 +383,7 @@ void AGunCounter::ShowGun()
 		AutoModels::Build(Gun, Model);
 	}
 	// What he has on it, and what he looks at
-	UGunPartsComponent::Show(Gun, Slot, Hasan->Weapons->GetParts(Slot) | (PartsOf > 0 ? 1 << Row : 0));
+	UGunPartsComponent::Show(Gun, Slot, Hasan->Weapons->GetParts(Slot) | (PartsOf > 0 ? 1 << Menu.Row : 0));
 	Gun->SetVisibility(true, /*bPropagateToChildren*/ true);
 
 	// ---- It lies on the felt: on its left side, muzzle to the right ----
@@ -364,7 +406,7 @@ void AGunCounter::ShowGun()
 
 void AGunCounter::Step(int32 Way)
 {
-	Row = (Row + Way + CountRows()) % CountRows();
+	Menu.Step(Way);
 	ShowGun();
 	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, GetActorLocation(), 0.25f);
 }
@@ -377,7 +419,7 @@ void AGunCounter::GoBack()
 		return;
 	}
 	PartsOf = 0;
-	Row = GunRow;
+	Menu.Row = GunRow;
 	ShowGun();
 }
 
@@ -388,16 +430,28 @@ void AGunCounter::Confirm()
 	{
 		return;
 	}
+	if (IsAtWash())
+	{
+		const int32 Francs = GetWashed();
+		const int32 Dirty = Hasan->Wallet->GetMarkedCash();
+		Hasan->Bag->Clear();
+		Hasan->Wallet->SetMarkedCash(0);
+		Hasan->Wallet->AddCash(Francs - Dirty);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, GetActorLocation(), 0.6f);
+		CounterSay(Missions->Talk, TEXT("CounterWash"), CounterWashLines, Topic++);
+		ShowGun();
+		return;
+	}
 	UHasanWeaponsComponent& Weapons = *Hasan->Weapons;
 	const int32 Slot = GetSlot();
-	const EGunPart Part = static_cast<EGunPart>(Row);
+	const EGunPart Part = static_cast<EGunPart>(Menu.Row);
 	if (PartsOf == 0 && Weapons.IsOwned(Slot))
 	{
 		if (UGunPartsComponent::FitsOn(Slot))
 		{
-			GunRow = Row;
+			GunRow = Menu.Row;
 			PartsOf = Slot;
-			Row = 0;
+			Menu.Row = 0;
 			ShowGun();
 		}
 		return;
@@ -409,7 +463,7 @@ void AGunCounter::Confirm()
 		ShowGun();
 		return;
 	}
-	if (!Hasan->Wallet->Pay(GetPrice(Slot, PartsOf > 0 ? Row : INDEX_NONE)))
+	if (!Hasan->Wallet->Pay(GetPrice(Slot, PartsOf > 0 ? Menu.Row : INDEX_NONE), /*bAtTill*/ false))
 	{
 		CounterSay(Missions->Talk, TEXT("CounterPoor"), CounterPoorLines, Topic++);
 		return;
@@ -428,93 +482,4 @@ void AGunCounter::Confirm()
 		CounterSay(Missions->Talk, TEXT("CounterSold"), CounterSoldLines, Topic++);
 	}
 	ShowGun();
-}
-
-void AGunCounter::Draw(AHUD& Hud, UFont* Font, float FontHeight, float Unit, float Wide) const
-{
-	const AHasanCharacter* Hasan = GetHasan();
-	const FLinearColor White(0.95f, 0.95f, 0.95f, 1.f);
-	const FLinearColor Grey(0.55f, 0.57f, 0.6f, 1.f);
-	const FLinearColor Dark(0.02f, 0.02f, 0.025f, 1.f);
-	const FLinearColor Gold = UAutoPlayerSettings::Get()->GetInk(EInk::Mark);
-	const FLinearColor Bad = UAutoPlayerSettings::Get()->GetInk(EInk::Bad);
-	const auto Box = [&](const FLinearColor& Color, float X, float Y, float Width, float Height)
-	{
-		Hud.DrawRect(Color, X * Unit, Y * Unit, Width * Unit, Height * Unit);
-	};
-	const auto Measure = [&](const FString& Text, float Size)
-	{
-		float TextWidth = 0.f;
-		float TextHeight = 0.f;
-		Hud.GetTextSize(Text, TextWidth, TextHeight, Font, Size * Unit / FontHeight);
-		return TextWidth / Unit;
-	};
-	const auto Write = [&](const FString& Text, const FLinearColor& Color, float X, float Y, float Size)
-	{
-		Hud.DrawText(Text, Color, X * Unit, Y * Unit, Font, Size * Unit / FontHeight);
-	};
-	if (bShown && Hasan)
-	{
-		const UHasanWeaponsComponent& Weapons = *Hasan->Weapons;
-		const UHasanWalletComponent& Wallet = *Hasan->Wallet;
-		constexpr float Left = 70.f;
-		constexpr float Width = 600.f;
-		constexpr float High = 60.f;
-		constexpr float Inside = 24.f;
-		const int32 NumRows = CountRows();
-		const float Top = 130.f;
-		const float Bottom = Top + 104.f + High * NumRows + 150.f;
-		Box(FLinearColor(0.012f, 0.013f, 0.016f, 0.86f), Left, Top, Width, Bottom - Top);
-		Box(Gold, Left, Top, Width, 5.f);
-		Write(PartsOf > 0 ? UHasanWeaponsComponent::GetName(PartsOf) : TEXT("Below Edi's table"), White, Left + Inside, Top + 24.f, 38.f);
-		const FString Money = UHasanWalletComponent::ToText(Wallet.GetCash() + Wallet.GetAccount());
-		Write(Money, Gold, Left + Width - Inside - Measure(Money, 26.f), Top + 34.f, 26.f);
-
-		float Y = Top + 90.f;
-		for (int32 Index = 0; Index < NumRows; ++Index, Y += High)
-		{
-			const bool bChosen = Index == Row;
-			const int32 Slot = PartsOf > 0 ? PartsOf : GunInRow(Index).Slot;
-			const EGunPart Part = static_cast<EGunPart>(Index);
-			const bool bHis = PartsOf > 0 ? Weapons.OwnsPart(Slot, Part) : Weapons.IsOwned(Slot);
-			const int32 Price = GetPrice(Slot, PartsOf > 0 ? Index : INDEX_NONE);
-			const FString State = !bHis ? UHasanWalletComponent::ToText(Price)
-				: PartsOf > 0 ? FString(Weapons.HasPart(Slot, Part) ? TEXT("on the gun") : TEXT("in the bag"))
-				: FString(UGunPartsComponent::FitsOn(Slot) ? TEXT("yours: parts") : TEXT("yours"));
-			if (bChosen)
-			{
-				Box(Gold, Left + 10.f, Y, Width - 20.f, High - 6.f);
-			}
-			const bool bTooMuch = !bHis && Price > Wallet.GetCash() + Wallet.GetAccount();
-			Write(PartsOf > 0 ? UGunPartsComponent::GetName(Slot, Part) : UHasanWeaponsComponent::GetName(Slot), bChosen ? Dark : White, Left + Inside, Y + 12.f, 28.f);
-			Write(State, bChosen ? Dark : bTooMuch ? Bad : bHis ? Grey : White, Left + Width - Inside - Measure(State, 25.f), Y + 14.f, 25.f);
-		}
-
-		// ---- What it is ----
-		Y += 12.f;
-		TArray<FString> Words;
-		FString(PartsOf > 0 ? CounterPartTexts[Row] : GunInRow(Row).Text).ParseIntoArray(Words, TEXT(" "));
-		FString Line;
-		for (const FString& Word : Words)
-		{
-			const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
-			if (!Line.IsEmpty() && Measure(Longer, 23.f) > Width - 2.f * Inside)
-			{
-				Write(Line, Grey, Left + Inside, Y, 23.f);
-				Y += 30.f;
-				Line = Word;
-			}
-			else
-			{
-				Line = Longer;
-			}
-		}
-		Write(Line, Grey, Left + Inside, Y, 23.f);
-		const FString Keys(PartsOf > 0 ? TEXT("Enter / A: buy, put on, take off      Backspace / B: back") : TEXT("Enter / A: choose      Backspace / B: leave"));
-		Write(Keys, White, Left + Inside, Bottom - 36.f, 20.f);
-	}
-	if (Fade > 0.f)
-	{
-		Box(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, Wide, 1081.f);
-	}
 }

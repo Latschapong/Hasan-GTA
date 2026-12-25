@@ -192,6 +192,7 @@ public:
 	float GetBall() const { return FMath::Max(TumbleAlpha, RollAmount); }
 	/** How far a gun sticks out of his back in cm: rolling over it lifts him a bit. */
 	void SetBackLoad(float Thickness) { BackLoad = Thickness; }
+	float GetBackLoad() const { return BackLoad; }
 	/** The quick roll while he aims. Angle: 0..360 degrees forwards, or negative to roll backwards. Amount: 0 = standing, 1 = a ball. */
 	void SetRoll(float Angle, float Amount) { RollAngle = Angle; RollAmount = FMath::Clamp(Amount, 0.f, 1.f); }
 	void SetSteer(float NewSteer) { TargetSteer = NewSteer; }

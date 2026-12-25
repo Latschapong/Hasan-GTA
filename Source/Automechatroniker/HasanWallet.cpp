@@ -78,6 +78,7 @@ void UHasanWalletComponent::Show(int32 NewChange)
 void UHasanWalletComponent::AddCash(int32 Francs)
 {
 	Cash = FMath::Max(0, Cash + Francs);
+	MarkedCash = FMath::Min(MarkedCash, Cash);
 	Show(Francs);
 }
 
@@ -94,13 +95,21 @@ void UHasanWalletComponent::AddToAccount(int32 Francs)
 	}
 }
 
-bool UHasanWalletComponent::Pay(int32 Francs)
+bool UHasanWalletComponent::Pay(int32 Francs, bool bAtTill)
 {
 	if (Francs > Cash + Account)
 	{
 		return false;
 	}
 	const int32 FromPocket = FMath::Min(Cash, Francs);
+	// Nobody sorts his notes: the marked ones go out with the others
+	const int32 Marked = Cash > 0 ? FMath::CeilToInt32(static_cast<float>(FromPocket) * MarkedCash / Cash) : 0;
+	MarkedCash = FMath::Max(0, MarkedCash - Marked);
+	if (bAtTill && Marked > 0 && HintTime < 0.f && FMath::FRand() < FMath::Clamp(0.25f + Marked / 250.f, 0.f, 0.9f))
+	{
+		HintTime = FMath::FRandRange(12.f, 26.f);
+		HintPlace = GetOwner()->GetActorLocation();
+	}
 	Cash -= FromPocket;
 	Account -= Francs - FromPocket;
 	Show(-Francs);
@@ -110,6 +119,7 @@ bool UHasanWalletComponent::Pay(int32 Francs)
 void UHasanWalletComponent::LoseCash(float Part)
 {
 	const int32 Lost = FMath::CeilToInt32(static_cast<float>(Cash) * FMath::Clamp(Part, 0.f, 1.f));
+	MarkedCash = FMath::FloorToInt32(static_cast<float>(MarkedCash) * (1.f - FMath::Clamp(Part, 0.f, 1.f)));
 	if (Lost > 0)
 	{
 		AddCash(-Lost);
@@ -119,6 +129,8 @@ void UHasanWalletComponent::LoseCash(float Part)
 void UHasanWalletComponent::Restore(int32 NewCash, int32 NewAccount, int32 NewUnpaid)
 {
 	Cash = FMath::Max(0, NewCash);
+	MarkedCash = 0;
+	HintTime = -1.f;
 	Account = FMath::Max(0, NewAccount);
 	Unpaid = FMath::Max(0, NewUnpaid);
 	Reminders = 0;
@@ -289,6 +301,19 @@ void UHasanWalletComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	ShowTime = FMath::Max(0.f, ShowTime - DeltaTime);
 	Change = ShowTime > 0.f ? Change : 0;
 	PostPause = FMath::Max(0.f, PostPause - DeltaTime);
+	if (HintTime >= 0.f)
+	{
+		HintTime -= DeltaTime;
+		APolice* Police = HintTime < 0.f ? APolice::Get(GetWorld()) : nullptr;
+		if (Police)
+		{
+			Police->TakeAlarm(HintPlace);
+			if (const AHasanCharacter* Hasan = Cast<AHasanCharacter>(GetOwner()))
+			{
+				Hasan->Weapons->Say(TEXT("The till knew the number of one of your notes"));
+			}
+		}
+	}
 	for (FOfficialLetter& Letter : Post)
 	{
 		Letter.Due = FMath::Max(0.f, Letter.Due - DeltaTime);
