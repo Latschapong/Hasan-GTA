@@ -19,6 +19,10 @@
 #include "ModelData/CarWheel.inl"
 #include "ModelData/Flashbang.inl"
 #include "ModelData/Grenade.inl"
+#include "ModelData/Helicopter.inl"
+#include "ModelData/HelicopterLight.inl"
+#include "ModelData/HelicopterRotor.inl"
+#include "ModelData/HelicopterTailRotor.inl"
 #include "ModelData/Launcher.inl"
 #include "ModelData/Pistol.inl"
 #include "ModelData/Rifle.inl"
@@ -74,6 +78,12 @@ namespace AutoModels
 	{
 		static const FAutoModel* const Things[] = { &AutoData_Bottle::Model, &AutoData_Brick::Model, &AutoData_TrafficCone::Model };
 		return *Things[FMath::Clamp(Kind, 0, static_cast<int32>(UE_ARRAY_COUNT(Things)) - 1)];
+	}
+
+	const FAutoModel& Helicopter(int32 Part)
+	{
+		static const FAutoModel* const Parts[] = { &AutoData_Helicopter::Model, &AutoData_HelicopterRotor::Model, &AutoData_HelicopterTailRotor::Model, &AutoData_HelicopterLight::Model };
+		return *Parts[FMath::Clamp(Part, 0, static_cast<int32>(UE_ARRAY_COUNT(Parts)) - 1)];
 	}
 
 	bool FindHit(UProceduralMeshComponent* Target, const FVector& Start, const FVector& End, double MaxDistance, FModelHit& OutHit)

@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "HasanWeapons.h"
+#include "Helicopter.h"
 #include "AutoModel.h"
 #include "BulletMarks.h"
 #include "CarDamage.h"
@@ -1157,6 +1158,20 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 			Look(*It, Mesh);
 		}
 	}
+	for (TActorIterator<AHelicopter> It(World); It; ++It)
+	{
+		const FVector ToHeli = It->GetActorLocation() - Start;
+		const double Along = FMath::Clamp(FVector::DotProduct(ToHeli, Way), 0.0, Best.Distance);
+		if (*It != Ignored && (ToHeli - Way * Along).Size() < 720.0)
+		{
+			TArray<UProceduralMeshComponent*> Meshes;
+			It->GetVisibleMeshes(Meshes);
+			for (UProceduralMeshComponent* Mesh : Meshes)
+			{
+				Look(*It, Mesh);
+			}
+		}
+	}
 	// Somebody in his arm is not in the way of his own gun
 	const bool bOverShoulder = Cast<AHasanCharacter>(Ignored) != nullptr;
 	for (TActorIterator<ACitizen> It(World); It; ++It)
@@ -1214,6 +1229,18 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		{
 			UBulletMarksComponent::AddMark(Hit.Target, Hit.Point, Hit.Normal, bMetal, Gun.Pellets > 1 ? 0.55f : 0.8f);
 		}
+		bHeardMetal = true;
+		return false;
+	}
+
+	if (AHelicopter* Heli = Cast<AHelicopter>(Hit.Actor))
+	{
+		Heli->TakeBullet(Hit.Point, Gun.Power);
+		if (Effects)
+		{
+			Effects->AddSparks(Hit.Point, (Bounce + Hit.Normal) * 0.5, FVector::ZeroVector, Gun.Pellets > 1 ? 2 : 9, 0.9f);
+		}
+		UBulletMarksComponent::AddMark(Hit.Target, Hit.Point, Hit.Normal, /*bMetal*/ true, Gun.Pellets > 1 ? 0.55f : 0.8f);
 		bHeardMetal = true;
 		return false;
 	}

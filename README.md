@@ -79,6 +79,8 @@ runs to the car (`AStreetFire`). Hasan and everybody else can burn too: a roll p
 over the head shows how long you have to stop the call. Up to six stars: from one patrol to the special unit in black. Full stars: they see you.
 Hollow and blinking: they search around the place where they saw you last. They only know the car from the description, so take another one
 where nobody looks. One or two stars: they want to arrest you, with three or more they shoot. Arrested means: back at the garage, and the long guns are gone from your back.
+From three stars on they block the road in front of you and lay a strip of nails across it (`ASpikes`). From four stars on a helicopter comes
+(`AHelicopter`): its searchlight follows you, and it sees what is in the light. Roofs and tunnels hide you. Its engine, below the rotor, does not like bullets.
 `auto.Stars 3` in the console sends them at once.
 
 | Police | Keyboard | Controller |

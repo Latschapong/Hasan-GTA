@@ -9,6 +9,7 @@
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
 #include "Officer.h"
+#include "Helicopter.h"
 #include "PoliceCar.h"
 #include "Spikes.h"
 #include "StreetPeople.h"
@@ -38,6 +39,7 @@ namespace
 	constexpr int32 PatrolsByStars[MaxStars + 1] = { 0, 1, 2, 3, 4, 5, 6 };
 	/** From here on they come in black */
 	constexpr int32 SpecialFrom = 5;
+	constexpr int32 HelicopterFrom = 4;
 
 	struct FCrimeInfo
 	{
@@ -163,6 +165,7 @@ void APolice::Tick(float DeltaSeconds)
 
 	UpdateCalls(DeltaSeconds);
 	UpdatePatrols(DeltaSeconds);
+	UpdateHelicopter(DeltaSeconds);
 	UpdateSearch(DeltaSeconds);
 }
 
@@ -222,7 +225,7 @@ void APolice::NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victi
 	const float Points = Crimes[Index].Points;
 
 	// ---- Right in front of the police ----
-	bool bKnown = Kind == ECrime::OfficerHurt || Kind == ECrime::OfficerKilled;
+	bool bKnown = Kind == ECrime::OfficerHurt || Kind == ECrime::OfficerKilled || bHelicopterSees;
 	for (const FPatrol& Patrol : Patrols)
 	{
 		if (bKnown)
@@ -467,6 +470,10 @@ bool APolice::GetSearch(FVector& OutMiddle, double& OutRadius) const
 void APolice::GetEyes(TArray<FPoliceEye>& OutEyes) const
 {
 	OutEyes.Reset();
+	if (Helicopter.IsValid() && Helicopter->IsFlying())
+	{
+		OutEyes.Add({ Helicopter->GetSpot(), Helicopter->GetActorForwardVector(), 450.0, false, true });
+	}
 	for (const FPatrol& Patrol : Patrols)
 	{
 		if (Patrol.Car.IsValid() && Patrol.Inside > 0)
@@ -512,8 +519,8 @@ void APolice::UpdateSearch(float DeltaSeconds)
 	}
 	HuntTime += DeltaSeconds;
 	SinceSeen += DeltaSeconds;
-	bool bSomebodyNear = false;
-	bool bSeen = false;
+	bool bSomebodyNear = Helicopter.IsValid() && Helicopter->IsFlying() && (Helicopter->GetActorLocation() - LastPlace).Size2D() < 9000.0;
+	bool bSeen = bHelicopterSees;
 	const double Radius = GetSearchRadius(Stars);
 	for (const FPatrol& Patrol : Patrols)
 	{
@@ -613,6 +620,36 @@ AHasanCar* APolice::MakePatrol(const FVector& Road, double Yaw, bool bCrew)
 	return Car;
 }
 
+void APolice::PutRoadblock(const FVector& Place, const FVector& Way)
+{
+	const FVector Right(-Way.Y, Way.X, 0.0);
+	const double Yaw = Way.Rotation().Yaw;
+	// One in his lane, one in the other. Not quite across, and with a gap that a brave one can aim for
+	AHasanCar* First = MakePatrol(Place + Right * 60.0, Yaw + 68.0, false);
+	AHasanCar* Second = MakePatrol(Place - Right * 390.0 + Way * 130.0, Yaw - 74.0, false);
+	const bool bSpecial = Stars >= SpecialFrom;
+	for (FPatrol& Patrol : Patrols)
+	{
+		AHasanCar* Car = Patrol.Car.Get();
+		if (Car && (Car == First || Car == Second))
+		{
+			// Behind the car, seen from him
+			const FVector Behind = Car->GetActorTransform().InverseTransformVectorNoScale(Way);
+			for (const double Side : { -110.0, 110.0 })
+			{
+				Patrol.OnFoot.Add(AOfficer::Post(Car, Behind.GetSafeNormal2D() * 190.0 + FVector(Side, 0.0, HasanCarShape::GroundHeight + 92.0), bSpecial));
+			}
+		}
+	}
+	const FVector Strip = Place - Way * 1500.0 - Right * 160.0;
+	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PoliceStrip), /*bTraceComplex*/ false);
+	FHitResult Floor;
+	if (GetWorld()->LineTraceSingleByObjectType(Floor, Strip + FVector(0.0, 0.0, 200.0), Strip - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams) && Floor.ImpactNormal.Z > 0.95)
+	{
+		Strips.Add(ASpikes::Lay(GetWorld(), Floor.ImpactPoint, static_cast<float>(Yaw)));
+	}
+}
+
 bool APolice::BuildRoadblock()
 {
 	const AStreetPeople* People = AStreetPeople::Find(GetWorld());
@@ -648,32 +685,7 @@ bool APolice::BuildRoadblock()
 		{
 			continue;
 		}
-		const FVector Right(-Road.Y, Road.X, 0.0);
-		const double Yaw = Road.Rotation().Yaw;
-		// One in his lane, one in the other. Not quite across, and with a gap that a brave one can aim for
-		AHasanCar* First = MakePatrol(Points[Index] + Right * 60.0, Yaw + 68.0, false);
-		AHasanCar* Second = MakePatrol(Points[Index] - Right * 390.0 + Road * 130.0, Yaw - 74.0, false);
-		const bool bSpecial = Stars >= SpecialFrom;
-		for (FPatrol& Patrol : Patrols)
-		{
-			AHasanCar* Car = Patrol.Car.Get();
-			if (Car && (Car == First || Car == Second))
-			{
-				// Behind the car, seen from him
-				const FVector Behind = Car->GetActorTransform().InverseTransformVectorNoScale(Road);
-				for (const double Side : { -110.0, 110.0 })
-				{
-					Patrol.OnFoot.Add(AOfficer::Post(Car, Behind.GetSafeNormal2D() * 190.0 + FVector(Side, 0.0, HasanCarShape::GroundHeight + 92.0), bSpecial));
-				}
-			}
-		}
-		const FVector Strip = Points[FMath::Max(0, Index - 1)] - Road * 1500.0 - Right * 160.0;
-		FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(PoliceStrip), /*bTraceComplex*/ false);
-		FHitResult Floor;
-		if (GetWorld()->LineTraceSingleByObjectType(Floor, Strip + FVector(0.0, 0.0, 200.0), Strip - FVector(0.0, 0.0, 300.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams) && Floor.ImpactNormal.Z > 0.95)
-		{
-			Strips.Add(ASpikes::Lay(GetWorld(), Floor.ImpactPoint, static_cast<float>(Yaw)));
-		}
+		PutRoadblock(Points[Index], Road);
 		UE_LOG(LogAuto, Log, TEXT("Police: roadblock %.0f m ahead"), 0.01 * Along);
 		return true;
 	}
@@ -731,6 +743,53 @@ void APolice::UpdatePatrols(float DeltaSeconds)
 		}
 		return !Strip.IsValid();
 	});
+}
+
+void APolice::UpdateHelicopter(float DeltaSeconds)
+{
+	bHelicopterSees = false;
+	AHelicopter* Heli = Helicopter.Get();
+	if (Heli && !Heli->IsFlying())
+	{
+		// Shot down. The next one needs a while, and they are very angry
+		Helicopter = nullptr;
+		HelicopterPause = 75.f;
+		NoteCrime(ECrime::OfficerKilled, Heli->GetActorLocation(), nullptr);
+		return;
+	}
+	HelicopterPause = FMath::Max(0.f, HelicopterPause - DeltaSeconds);
+	if (Stars < HelicopterFrom)
+	{
+		if (Heli && !Heli->IsGoingHome())
+		{
+			Heli->SendHome();
+			Helicopter = nullptr;
+		}
+		HelicopterPause = FMath::Max(HelicopterPause, 4.f);
+		return;
+	}
+	if (!Heli)
+	{
+		if (HelicopterPause <= 0.f)
+		{
+			Helicopter = AHelicopter::Send(GetWorld(), LastPlace);
+			UE_LOG(LogAuto, Log, TEXT("Police: a helicopter is on its way"));
+		}
+		return;
+	}
+
+	// ---- It sees him in its light, if nothing is above him. Another car than the one they look for does not tell them anything ----
+	const FVector Head = HisPlace + FVector(0.0, 0.0, HisCar.IsValid() ? 45.0 : 50.0);
+	const bool bUnknown = HisCar.IsValid() && HisCar != KnownCar && SinceSeen > 2.f;
+	bHelicopterSees = !bUnknown && Heli->IsLit(Head) && !(IsCovered && IsCovered(Head)) && !IsWallBetween(Heli->GetEye(), Head);
+	if (bHelicopterSees || IsSeen())
+	{
+		Heli->Watch(HisPlace, HisSpeed, 0.0);
+	}
+	else
+	{
+		Heli->Watch(LastPlace, FVector::ZeroVector, GetSearchRadius(Stars));
+	}
 }
 
 bool APolice::UpdatePatrol(FPatrol& Patrol, float DeltaSeconds)

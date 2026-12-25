@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|hasan|people|weapons|world ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|hasan|helicopter|people|weapons|world ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -13,6 +13,7 @@ from PIL import Image
 import bake
 import car
 import hasan
+import helicopter
 import people
 import preview
 import weapons
@@ -123,7 +124,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "hasan", "people", "weapons", "world"}
+    parts = set(sys.argv[1:]) or {"car", "hasan", "helicopter", "people", "weapons", "world"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -141,6 +142,9 @@ def main():
         export(car.build_bumper(1), 100, offset=(0, 0, GROUND_IN_CAR))
         export(car.build_bumper(-1), 100, offset=(0, 0, GROUND_IN_CAR))
         export(car.build_wheel(), 100)
+    if "helicopter" in parts:
+        for part in helicopter.build_all():
+            export(part, 100)
     if "weapons" in parts:
         for gun in weapons.build():
             export(gun, 100)

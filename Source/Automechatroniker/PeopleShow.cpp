@@ -14,6 +14,7 @@
 #include "HasanWeapons.h"
 #include "PersonHit.h"
 #include "PersonModels.h"
+#include "Helicopter.h"
 #include "Police.h"
 #include "StreetFire.h"
 #include "StreetPeople.h"
@@ -570,6 +571,72 @@ void APeopleShow::Plan()
 	Then(9.f, [this]()
 	{
 		Note(TEXT("after the arrest"));
+		if (APolice* Police = APolice::Get(GetWorld()))
+		{
+			Police->SetOnHoliday(true);
+		}
+	});
+
+	// ---- A roadblock on the street, just to look at ----
+	Scene(TEXT("roadblock"), FVector(-620.0, -260.0, 130.0), FVector(700.0, 120.0, -40.0));
+	Then(0.2f, [this]()
+	{
+		Hasan->SetActorLocation(Home.TransformPosition(FVector(-1500.0, 300.0, 0.0)), false, nullptr, ETeleportType::TeleportPhysics);
+		if (APolice* Police = APolice::Get(GetWorld()))
+		{
+			Police->PutRoadblock(Home.TransformPosition(FVector(1300.0, 0.0, -92.0)), Home.GetUnitAxis(EAxis::X));
+		}
+	});
+	Picture(1.6f, TEXT("roadblock"));
+
+	// ---- The helicopter: comes, shines on him, and is shot down ----
+	Scene(TEXT("helicopter"), FVector(-520.0, 160.0, 20.0), FVector(0.0, 0.0, 40.0));
+	Then(0.1f, [this]()
+	{
+		if (APolice* Police = APolice::Get(GetWorld()))
+		{
+			Police->SetOnHoliday(false);
+			Police->SetStars(4);
+		}
+	});
+	const auto LookUp = [this]()
+	{
+		const AHelicopter* Heli = nullptr;
+		for (TActorIterator<AHelicopter> It(GetWorld()); It; ++It)
+		{
+			Heli = *It;
+		}
+		if (!Heli)
+		{
+			UE_LOG(LogAuto, Log, TEXT("Show helicopter: NOT there"));
+			return;
+		}
+		const FVector Place = Home.InverseTransformPosition(Heli->GetActorLocation());
+		const FVector Light = Home.InverseTransformPosition(Heli->GetSpot());
+		UE_LOG(LogAuto, Log, TEXT("Show helicopter: at %.0f %.0f %.0f, light at %.0f %.0f %.0f, %s, %s"), Place.X, Place.Y, Place.Z, Light.X, Light.Y, Light.Z,
+			Heli->IsFlying() ? TEXT("flies") : TEXT("is hit"), APolice::Get(GetWorld())->IsSeen() ? TEXT("seen") : TEXT("searching"));
+		Camera->SetActorRotation((Heli->GetActorLocation() - FVector(0.0, 0.0, 500.0) - Camera->GetActorLocation()).Rotation());
+		Hasan->Health->Heal();
+	};
+	Then(6.f, []() {}); // the way here
+	for (const TCHAR* Name : { TEXT("helicopter-1"), TEXT("helicopter-2"), TEXT("helicopter-3"), TEXT("helicopter-4") })
+	{
+		Then(2.6f, LookUp);
+		Picture(0.1f, Name);
+	}
+	Then(0.1f, [this]()
+	{
+		for (TActorIterator<AHelicopter> It(GetWorld()); It; ++It)
+		{
+			It->TakeBlast(It->GetActorLocation(), 1.f, 600.0);
+		}
+	});
+	Then(1.2f, LookUp);
+	Picture(0.1f, TEXT("helicopter-falls"));
+	Then(2.4f, LookUp);
+	Picture(0.1f, TEXT("helicopter-down"));
+	Then(1.f, [this]()
+	{
 		if (APolice* Police = APolice::Get(GetWorld()))
 		{
 			Police->SetOnHoliday(true);
