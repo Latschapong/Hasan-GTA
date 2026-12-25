@@ -20,6 +20,7 @@
 #include "HasanStyle.h"
 #include "HasanSwim.h"
 #include "HasanVelo.h"
+#include "HasanChute.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "LootBag.h"
@@ -167,6 +168,7 @@ AHasanCharacter::AHasanCharacter()
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Swim = CreateDefaultSubobject<UHasanSwimComponent>(TEXT("Swim"));
 	Velo = CreateDefaultSubobject<UHasanVeloComponent>(TEXT("Velo"));
+	Chute = CreateDefaultSubobject<UHasanChuteComponent>(TEXT("Chute"));
 	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
@@ -409,6 +411,7 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	if (JumpAction)
 	{
 		Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AHasanCharacter::StartJump);
+		Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &AHasanCharacter::EndJump);
 	}
 	if (SprintAction)
 	{
@@ -487,6 +490,11 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	}
 }
 
+void AHasanCharacter::EndJump()
+{
+	Chute->Release();
+}
+
 void AHasanCharacter::Move(const FInputActionValue& Value)
 {
 	if (!Controller || (IsHelpless() && !Balance->IsReeling()) || DownTime >= 0.f || IsRolling() || IsClimbing())
@@ -506,6 +514,11 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	if (Chute->IsFlying())
+	{
+		Chute->SetStick(Axis);
+		return;
+	}
 	if (Velo->IsRiding())
 	{
 		Velo->SetStick(Axis);
@@ -669,6 +682,10 @@ void AHasanCharacter::StartJump()
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
+		return;
+	}
+	if (Chute->Press())
+	{
 		return;
 	}
 	if (Velo->IsRiding())
@@ -965,7 +982,7 @@ bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
 
 void AHasanCharacter::UpdateSteps()
 {
-	if (Swim->IsSwimming() || Velo->IsRiding())
+	if (Swim->IsSwimming() || Velo->IsRiding() || Chute->IsFlying())
 	{
 		LastStep = Body->GetStepCount();
 		return;
@@ -1055,9 +1072,10 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	Climb->Update(DeltaSeconds);
 	Swim->Update(DeltaSeconds);
 	Velo->Update(DeltaSeconds);
+	Chute->Update(DeltaSeconds);
 	Balance->Update(DeltaSeconds);
 	Cover->Update(DeltaSeconds);
-	if (Controller && !Velo->IsRiding() && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
+	if (Controller && !Velo->IsRiding() && !Chute->IsFlying() && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
 	{
 		// In the air he grabs an edge by himself, if the stick points there
 		const FVector Stick = GetLastMovementInputVector();
@@ -1103,6 +1121,17 @@ void AHasanCharacter::Landed(const FHitResult& Hit)
 	const float Fall = static_cast<float>(-GetCharacterMovement()->Velocity.Z * FMath::Clamp(1.0 - InWater / 130.0, 0.2, 1.0));
 	Super::Landed(Hit);
 	Health->Hurt((Fall - HarmlessFall) * 0.12f);
+	if (Fall > 2600.f)
+	{
+		// Out of the sky, without a parachute
+		if (AGore* Gore = AGore::Get(GetWorld()))
+		{
+			Gore->Burst(Hit.ImpactPoint + FVector(0.0, 0.0, 20.0), FVector::UpVector, 2.f);
+			Gore->AddPool(Hit.ImpactPoint, 130.f, 3.f);
+		}
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Splat, GetActorLocation(), 1.f);
+		ShakeCamera(0.9f);
+	}
 	if (Fall > 0.5f * (HarmlessFall + StumblingFall) && !bTumbling)
 	{
 		Balance->Fall(GetVelocity().GetSafeNormal2D() * FMath::Max(120.0, 0.7 * GetVelocity().Size2D()) - FVector(0.0, 0.0, 0.25 * Fall));
@@ -1151,7 +1180,7 @@ void AHasanCharacter::UseCover()
 		Cover->Leave();
 		return;
 	}
-	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Haul->IsCarrying() || Weapons->IsWheelOpen() || Velo->IsRiding())
+	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Haul->IsCarrying() || Weapons->IsWheelOpen() || Velo->IsRiding() || Chute->IsFlying())
 	{
 		return;
 	}
@@ -1216,6 +1245,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	// ---- Next morning at the garage ----
 	Swim->Stop();
 	Velo->Stop();
+	Chute->TakeOff();
 	Balance->Stop();
 	// The notes in his pocket are gone. Whoever gives up by himself keeps most of them
 	Wallet->LoseCash(bArrested && bSurrendered ? 0.3f : 1.f);
@@ -1448,7 +1478,7 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || Velo->IsRiding() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
+	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || Velo->IsRiding() || Chute->IsFlying() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
 	{
 		return;
 	}
@@ -1506,6 +1536,12 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 	CameraRead = FMath::FInterpTo(CameraRead, Phone->IsOpen() ? 1.f : 0.f, DeltaSeconds, 5.f);
 	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(FMath::Lerp(CameraArm, ReadArm, CameraRead), AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
 	CameraBoom->SocketOffset = FVector(0.0, FMath::Max(AimSide * FMath::Min(1.f, CameraZoom * 1.6f), ReadSide * CameraRead) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom) - 24.f * Body->GetSneak(), LowRise, Low));
+	if (Chute->GetView() > 0.001f)
+	{
+		// Far enough back that the whole parachute fits
+		CameraBoom->TargetArmLength = FMath::Lerp(CameraBoom->TargetArmLength, 1150.f, Chute->GetView());
+		CameraBoom->SocketOffset.Z = FMath::Lerp(CameraBoom->SocketOffset.Z, 210.0, static_cast<double>(Chute->GetView()));
+	}
 	FollowCamera->SetFieldOfView(FMath::Lerp(FMath::Lerp(CameraView, ZoomView, CameraZoom), CameraView, Low));
 
 	if (!CameraHop.IsNearlyZero())
@@ -1553,6 +1589,10 @@ void AHasanCharacter::StartAiming()
 		Phone->GoBack();
 		return;
 	}
+	if (Chute->IsFlying())
+	{
+		return;
+	}
 	if (Velo->IsRiding())
 	{
 		Velo->SetFrontBrake(true);
@@ -1582,7 +1622,7 @@ void AHasanCharacter::StartFiring()
 		Phone->Confirm();
 		return;
 	}
-	if (Weapons->IsWheelOpen() || DownTime >= 0.f)
+	if (Weapons->IsWheelOpen() || DownTime >= 0.f || Chute->IsFlying())
 	{
 		return;
 	}
@@ -1666,7 +1706,7 @@ void AHasanCharacter::WorkOn(const FVector& Thing)
 
 bool AHasanCharacter::AreHandsBusy() const
 {
-	return WorkTime > 0.f || Velo->IsRiding() || Phone->IsOpen() || bFrozen || Haul->IsCarrying() || Belly->IsEating();
+	return WorkTime > 0.f || Velo->IsRiding() || Chute->IsFlying() || Phone->IsOpen() || bFrozen || Haul->IsCarrying() || Belly->IsEating();
 }
 
 void AHasanCharacter::UpdateSurrender()
@@ -1833,6 +1873,11 @@ void AHasanCharacter::Interact()
 	}
 	if (!GetWorld() || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
+		return;
+	}
+	if (Chute->IsFlying())
+	{
+		Chute->CutLoose();
 		return;
 	}
 	if (Velo->IsRiding())

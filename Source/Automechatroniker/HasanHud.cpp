@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanHud.h"
+#include "HasanChute.h"
 #include "HasanVelo.h"
 #include "Haul.h"
 #include "AutoMaterials.h"
@@ -726,6 +727,10 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	if (Weapons.GetNoticeTime() > 0.f)
 	{
 		Write(Weapons.GetNotice(), FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(Weapons.GetNoticeTime() / 0.4f, 0.f, 1.f)), 0.5f * Wide, Y, 30.f, EAlign::Middle);
+	}
+	else if (Hasan.Chute->IsFlying())
+	{
+		Write(Hasan.Chute->GetHint(), HudWhite, 0.5f * Wide, Y, 34.f, EAlign::Middle);
 	}
 	else if (Hasan.Haul->GetHint() && !Weapons.IsWheelOpen())
 	{

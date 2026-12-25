@@ -578,6 +578,47 @@ FHasanPose FHasanPose::Ride(const FRidePose& Now)
 	return Pose;
 }
 
+FHasanPose FHasanPose::Chute(const FChutePose& Now)
+{
+	// ---- Belly down, arms and legs out. The wind shakes all of it ----
+	FHasanPose Falls;
+	const float Shakes = 2.2f * FMath::Sin(Now.Seconds * 23.f) + 1.4f * FMath::Sin(Now.Seconds * 37.f);
+	Falls[EHasanBone::Pelvis] = Tip(26.f * Now.Turn) * Lean(74.f + 34.f * Now.Dive + 0.6f * Shakes);
+	Falls[EHasanBone::Chest] = Lean(-13.f + 9.f * Now.Dive);
+	Falls[EHasanBone::Head] = Lean(-38.f + 22.f * Now.Dive);
+	// ---- Hanging in the straps ----
+	FHasanPose Hangs;
+	const float Dangles = FMath::Sin(Now.Seconds * 1.7f);
+	const FQuat Swings = FRotator(Now.Swing.X, 0.0, Now.Swing.Y).Quaternion();
+	Hangs[EHasanBone::Pelvis] = Swings * Lean(-5.f);
+	Hangs[EHasanBone::Chest] = Lean(5.f + 6.f * Now.Flare);
+	Hangs[EHasanBone::Head] = Turn(22.f * Now.Turn) * Lean(9.f + 8.f * Now.Flare);
+	for (const float Side : { -1.f, 1.f })
+	{
+		const bool bLeft = Side < 0.f;
+		const EHasanBone Arm = bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR;
+		const EHasanBone Elbow = bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR;
+		const EHasanBone Thigh = bLeft ? EHasanBone::ThighL : EHasanBone::ThighR;
+		const EHasanBone Shin = bLeft ? EHasanBone::ShinL : EHasanBone::ShinR;
+		const EHasanBone Foot = bLeft ? EHasanBone::FootL : EHasanBone::FootR;
+		const float Own = 1.8f * FMath::Sin(Now.Seconds * 19.f + 2.f * Side);
+		// Head first the arms go back along his sides
+		Falls[Arm] = Spread(FMath::Lerp(84.f, 14.f, Now.Dive) + Own, Side) * Swing(FMath::Lerp(28.f, -26.f, Now.Dive));
+		Falls[Elbow] = Swing(FMath::Lerp(58.f, 6.f, Now.Dive) + Own);
+		Falls[Thigh] = Spread(FMath::Lerp(21.f, 5.f, Now.Dive), Side) * Swing(-7.f + Own);
+		Falls[Shin] = Swing(FMath::Lerp(-46.f, -10.f, Now.Dive) - Own);
+		Falls[Foot] = Swing(-34.f);
+		Hangs[Arm] = Spread(34.f, Side) * Swing(150.f);
+		Hangs[Elbow] = Swing(30.f);
+		// Before the landing the legs reach for the ground
+		Hangs[Thigh] = Spread(5.f, Side) * Swing(FMath::Lerp(17.f + 5.f * Side * Dangles, 34.f + 5.f * Side, Now.Flare));
+		Hangs[Shin] = Swing(FMath::Lerp(-27.f - 6.f * Side * Dangles, -30.f, Now.Flare));
+		Hangs[Foot] = Swing(FMath::Lerp(-22.f, 6.f, Now.Flare));
+	}
+	Falls.Blend(Hangs, Now.Hangs);
+	return Falls;
+}
+
 FHasanPose FHasanPose::Swim(const FSwimPose& Now)
 {
 	// ---- Upright: the arms push the water aside, the legs pedal ----
@@ -1369,6 +1410,13 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 			return;
 		}
 	}
+	if (ChutePose.Amount > 0.f)
+	{
+		const float Amount = SmoothRamp(ChutePose.Amount);
+		Pose.Blend(FHasanPose::Chute(ChutePose), Amount);
+		ApplyPose(Pose, OnFeet * (1.f - Amount));
+		return;
+	}
 	if (RidePose.Amount > 0.f)
 	{
 		const float Amount = SmoothRamp(RidePose.Amount);
@@ -1828,6 +1876,23 @@ void UHasanBodyComponent::HoldGun(FQuat* BoneRotation, FVector* BonePosition)
 	Gun->SetRelativeLocationAndRotation(Place, Turned);
 }
 
+void UHasanBodyComponent::HoldBrakes(FQuat* BoneRotation, FVector* BonePosition)
+{
+	const float Part = SmoothRamp(ChutePose.Amount * ChutePose.Hangs);
+	const int32 Chest = static_cast<int32>(EHasanBone::Chest);
+	const FQuat Upright = FRotator(ChutePose.Swing.X, 0.0, ChutePose.Swing.Y).Quaternion();
+	for (int32 Hand = 0; Hand < 2; ++Hand)
+	{
+		// The one on the side of the curve is pulled further
+		const double Way = Hand == 1 ? 1.0 : -1.0;
+		const double Pull = FMath::Clamp(0.16 + FMath::Max(0.0, Way * ChutePose.Turn) * 0.55 + ChutePose.Flare * 0.95, 0.0, 1.0);
+		const FVector Grip = BonePosition[Chest] + Upright.RotateVector(FVector(15.0 + 5.0 * Pull, Way * (27.0 + 5.0 * Pull), 76.0 - 78.0 * Pull));
+		const FQuat Turned = Upright * FRotationMatrix::MakeFromXZ(FVector(0.35 + 0.8 * Pull, 0.0, 1.0 - 1.1 * Pull), FVector(0.0, -Way, 0.0)).ToQuat();
+		PlaceHand(BoneRotation, BonePosition, Hand == 1, Grip - Turned.RotateVector(FVector(PalmAlong, -Way * PalmDepth, 0.0)), Turned, Part);
+		Fist[Hand] = 0.9f * Part;
+	}
+}
+
 void UHasanBodyComponent::HoldVelo(FQuat* BoneRotation, FVector* BonePosition, bool bHands)
 {
 	const float Amount = SmoothRamp(RidePose.Amount);
@@ -2018,6 +2083,10 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	if (RidePose.Amount > 0.f)
 	{
 		HoldVelo(BoneRotation, BonePosition, true);
+	}
+	if (ChutePose.Amount * ChutePose.Hangs > 0.02f)
+	{
+		HoldBrakes(BoneRotation, BonePosition);
 	}
 	if (LeftCarry > 0.f)
 	{

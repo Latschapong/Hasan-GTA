@@ -412,31 +412,33 @@ void ARampageSpot::Tick(float DeltaSeconds)
 		{
 			return;
 		}
-		// There is only one of him
+		// Not before the ground is there
+		const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(RampageFloor), /*bTraceComplex*/ false);
+		FHitResult Floor;
+		if (!GetWorld()->LineTraceSingleByChannel(Floor, GetActorLocation() + FVector(0.0, 0.0, 150.0), GetActorLocation() - FVector(0.0, 0.0, 150.0), ECC_Visibility, TraceParams))
+		{
+			return;
+		}
+		// There is only one of him. He may wait at another place, and walk over here while nobody looks
 		for (TActorIterator<AMate> It(GetWorld()); It; ++It)
 		{
 			if (!It->IsKevin())
 			{
 				continue;
 			}
-			// He may wait at another place, and walk over here while nobody looks
+			bool bComes = false;
 			for (TActorIterator<ARampageSpot> Other(GetWorld()); Other; ++Other)
 			{
 				const double OtherFar = (AStreetPeople::Get(GetWorld())->GetHasanPlace() - Other->GetActorLocation()).Size();
-				if (Other->Kevin.Get() == *It && OtherFar > Far + 500.0 && OtherFar > 2000.0 && !AStreetPeople::Get(GetWorld())->IsInView(It->GetMiddle()))
-				{
-					It->Destroy();
-					break;
-				}
+				bComes = bComes || (Other->Kevin.Get() == *It && OtherFar > Far + 500.0 && OtherFar > 2000.0 && !AStreetPeople::Get(GetWorld())->IsInView(It->GetMiddle()));
 			}
-			return;
+			if (!bComes)
+			{
+				return;
+			}
+			break;
 		}
-		const FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(RampageFloor), /*bTraceComplex*/ false);
-		FHitResult Floor;
-		if (GetWorld()->LineTraceSingleByChannel(Floor, GetActorLocation() + FVector(0.0, 0.0, 150.0), GetActorLocation() - FVector(0.0, 0.0, 150.0), ECC_Visibility, TraceParams))
-		{
-			NeedKevin();
-		}
+		NeedKevin(); // takes him away from there
 		return;
 	}
 	const FVector Him = Kevin->GetMiddle();

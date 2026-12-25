@@ -43,6 +43,8 @@ enum class ECount : uint8
 	CashEarned,
 	/** Metres, over a ramp */
 	LongestJump,
+	/** With a parachute */
+	ChuteJumps,
 	Num
 };
 

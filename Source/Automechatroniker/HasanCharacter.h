@@ -21,6 +21,7 @@ class UHasanInstinctComponent;
 class UHasanStyleComponent;
 class UHasanSwimComponent;
 class UHasanVeloComponent;
+class UHasanChuteComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
@@ -212,6 +213,9 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Velo")
 	TObjectPtr<UHasanVeloComponent> Velo;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parachute")
+	TObjectPtr<UHasanChuteComponent> Chute;
+
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanEarsComponent> Ears;
@@ -374,6 +378,7 @@ private:
 	void Look(const FInputActionValue& Value);
 	void LookStick(const FInputActionValue& Value);
 	void StartJump();
+	void EndJump();
 	void StartSprint();
 	void StopSprint();
 	void Interact();

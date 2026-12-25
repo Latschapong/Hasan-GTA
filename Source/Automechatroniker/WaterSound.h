@@ -17,7 +17,9 @@ enum class EHissingSound : uint8
 	/** The back wheel of a bicycle that rolls by itself */
 	Freewheel,
 	/** The motor of an electric scooter */
-	Motor
+	Motor,
+	/** Around the ears of somebody who falls out of the sky */
+	Wind
 };
 
 /** The rushing of the water, the hissing of a spray can, the world under water, or what a bicycle does */

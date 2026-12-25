@@ -2,6 +2,7 @@
 
 #include "UsePlace.h"
 #include "HasanVelo.h"
+#include "HasanChute.h"
 #include "HasanCharacter.h"
 
 #include "Engine/World.h"
@@ -31,7 +32,7 @@ void UsePlaces::Add(const FUsePlace& Place)
 FString UsePlaces::FindHint(const AHasanCharacter& Hasan, float& OutPart)
 {
 	OutPart = -1.f;
-	if (!Hasan.GetController() || Hasan.IsFrozen() || Hasan.Velo->IsRiding())
+	if (!Hasan.GetController() || Hasan.IsFrozen() || Hasan.Velo->IsRiding() || Hasan.Chute->IsFlying())
 	{
 		return FString(); // sits in a car or on a bicycle, or only watches
 	}
@@ -53,7 +54,7 @@ FString UsePlaces::FindHint(const AHasanCharacter& Hasan, float& OutPart)
 
 bool UsePlaces::Use(AHasanCharacter& Hasan)
 {
-	if (Hasan.Velo->IsRiding())
+	if (Hasan.Velo->IsRiding() || Hasan.Chute->IsFlying())
 	{
 		return false; // first he has to get off
 	}

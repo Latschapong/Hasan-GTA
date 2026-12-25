@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py`, `cut_spray.py`, `cut_tank.py`, `cut_swim.py` and `cut_velo.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py`, `cut_spray.py`, `cut_tank.py`, `cut_swim.py`, `cut_velo.py` and `cut_chute.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -58,3 +58,6 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `VeloCrash*.wav` | [bicycle crash 1.wav](https://freesound.org/people/bouncyballblue/sounds/534159/) | bouncyballblue, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Freewheel.wav` | [Bike wheel, coasting, medium speed.wav](https://freesound.org/people/SpliceSound/sounds/218300/) | SpliceSound, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `ScooterMotor.wav` | [Electric motor](https://freesound.org/people/felix.blume/sounds/414060/) | felix.blume, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Wind.wav` | [Solo Skydive Interior Plane and Freefall](https://freesound.org/people/DangerLaef/sounds/811077/) | DangerLaef, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Wind.wav` | [Wind Loop](https://freesound.org/people/Jakegwizdak/sounds/565491/) | Jakegwizdak, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ChuteOpen*.wav` | [Parachute Opening.wav](https://freesound.org/people/EugeneEverett/sounds/596522/) | EugeneEverett, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
