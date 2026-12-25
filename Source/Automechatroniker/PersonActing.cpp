@@ -614,6 +614,20 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		}
 		break;
 	}
+	case EPersonAct::RubEyes:
+	{
+		// A cough shakes him from time to time
+		const float Rub = FMath::Sin(Time * 13.f);
+		const float Coughs = FMath::Max(0.f, FMath::Sin(Time * 2.1f)) * FMath::Abs(FMath::Sin(Time * 9.f));
+		Pose[EHasanBone::Chest] = Lean(17.f + 13.f * Coughs) * Tip(4.f * FMath::Sin(Time * 1.3f));
+		Pose[EHasanBone::Head] = Lean(15.f + 9.f * Coughs) * Turn(9.f * FMath::Sin(Time * 1.7f));
+		for (const float Side : { -1.f, 1.f })
+		{
+			Pose[Side < 0.f ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = Turn(Side * 9.f) * Spread(32.f, Side) * Swing(106.f + 2.f * Rub * Side);
+			Pose[Side < 0.f ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Turn(-Side * 24.f) * Swing(108.f + 4.f * Rub * Side);
+		}
+		break;
+	}
 	case EPersonAct::Fiddle:
 	{
 		const float Work = FMath::Sin(Time * 7.f) * (0.6f + 0.4f * FMath::Sin(Time * 2.3f));

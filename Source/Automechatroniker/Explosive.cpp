@@ -66,7 +66,7 @@ AExplosive* AExplosive::Launch(UWorld* World, EExplosiveKind Kind, const FVector
 	{
 		return nullptr;
 	}
-	const int32 Models[] = { 4, 5, 6, 10 };
+	const int32 Models[] = { 4, 5, 6, 11 };
 	AutoModels::Build(Bomb->Mesh, AutoModels::Weapon(Models[static_cast<int32>(Kind)]));
 	Bomb->Kind = Kind;
 	Bomb->Speed = Velocity;

@@ -54,7 +54,9 @@ enum class EPersonAct : uint8
 	/** Standing, bent over something at the height of the belly: an engine */
 	BendOver,
 	/** Something large in front of the belly, both hands below it */
-	Haul
+	Haul,
+	/** Both hands in front of the eyes, bent over, coughing */
+	RubEyes
 };
 
 /** A short movement on top of that. */

@@ -64,6 +64,9 @@ enum class EGunSound : uint8
 	/** A mouth full of kebab, and meat close to the fire */
 	Bite,
 	Sizzle,
+	/** The little ball in a spray can, and somebody who has breathed in what comes out of it */
+	Shake,
+	Cough,
 	Num
 };
 

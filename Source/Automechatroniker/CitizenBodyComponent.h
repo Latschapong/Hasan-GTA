@@ -36,6 +36,8 @@ struct FBodyPiece
 	TArray<FVector2D> UVs;
 	TArray<FColor> Colors;
 	TArray<int32> Triangles;
+	/** What somebody has sprayed on it */
+	FLinearColor Paint;
 };
 
 /**
@@ -87,6 +89,8 @@ public:
 	void AddStain(const FVector& Place, float StainSize);
 	/** 0..1 */
 	void Burn(float Amount);
+	/** Somebody sprays paint into the face */
+	void PaintFace(const FLinearColor& Color);
 	/** Takes a part off and hands it over, if it is still there. */
 	bool CutOff(PersonParts::EPart Part, FBodyPiece& OutPiece);
 	bool HasLost(int32 Parts) const { return (LostParts & Parts) != 0; }
@@ -122,6 +126,8 @@ private:
 	TArray<FColor> BloodColors;
 	FBodyWounds Wounds;
 	float Soot = 0.f;
+	float FacePaint = 0.f;
+	FLinearColor FaceColor = FLinearColor(0.42f, 0.012f, 0.01f);
 	bool bPaintNeeded = false;
 	float PaintPause = 0.f;
 	int32 LostParts = 0;

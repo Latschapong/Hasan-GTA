@@ -80,6 +80,9 @@ namespace
 		TEXT("Ich han 21 Wiederholigskürs gmacht!"), TEXT("Das isch s Sturmgwehr vom Vatter Staat!"), TEXT("Im Wald triff ich besser, aber guet!"), TEXT("Waffeschii isch gültig!") };
 	const TCHAR* const BegLines[] = {
 		TEXT("Bitte... nöd..."), TEXT("Rüef d Ambulanz..."), TEXT("Ich... gspür mini Bei nüm..."), TEXT("D Franchise... isch nonig ufbruucht...") };
+	const TCHAR* const BlindLines[] = {
+		TEXT("Mini Auge! MINI AUGE!"), TEXT("Ich gseh nüt me! Bisch eigentli nöd ganz bache?"), TEXT("Hueresiech, das brännt!"), TEXT("Das gaht nie me use us em Bart!"),
+		TEXT("Wer isch da? Wo isch da?") };
 	const TCHAR* const PushedLines[] = {
 		TEXT("Hey, pass doch uf!"), TEXT("Gaht s no?!"), TEXT("Trottoir! Das isch es Trottoir!") };
 	const TCHAR* const HornLines[] = {
@@ -324,6 +327,11 @@ void ACitizen::Tick(float DeltaSeconds)
 	}
 
 	WantedSpeed = 0.f;
+	if (BlindTime > 0.f && IsUpright() && State != ECitizenState::Held)
+	{
+		StumbleBlind(DeltaSeconds);
+		return;
+	}
 	SeeHasan(DeltaSeconds);
 	const bool bOnDuty = Act(DeltaSeconds);
 	const FVector Him = People.IsValid() ? People->GetHasanPlace() : GetActorLocation() + GetActorForwardVector() * 1000.0;
@@ -1857,6 +1865,61 @@ void ACitizen::BurnOn(float DeltaSeconds, AActor* By)
 		const FVector Way = FRotator(0.0, GetActorRotation().Yaw + FMath::FRandRange(-75.f, 75.f), 0.0).Vector();
 		FleeFrom(GetActorLocation() - Way * 500.0, 6.f);
 	}
+}
+
+void ACitizen::SprayFace(const FLinearColor& Color, AActor* By)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	Body->PaintFace(Color);
+	if (!IsUpright() || State == ECitizenState::Held || Body->IsLimp())
+	{
+		return;
+	}
+	if (BlindTime <= 0.f)
+	{
+		Enter(ECitizenState::GetUp);
+		LoseGun();
+		CoughPause = 0.f;
+		PanicTurn = 0.f;
+		Say(AnyOf(BlindLines));
+		AStreetPeople::Report(GetWorld(), EStreetNoise::Fight, GetMiddle(), By);
+	}
+	Enemy = By;
+	SinceHurt = 0.f;
+	BlindTime = FMath::Min(9.f, FMath::Max(4.f, BlindTime + 0.2f));
+}
+
+void ACitizen::StumbleBlind(float DeltaSeconds)
+{
+	BlindTime -= DeltaSeconds;
+	if (BlindTime <= 0.f)
+	{
+		Body->Acting.SetAct(EPersonAct::None);
+		React(Enemy.Get(), false);
+		return;
+	}
+	bFacing = false;
+	Body->StopLooking();
+	Body->Acting.SetAct(EPersonAct::RubEyes);
+	CoughPause -= DeltaSeconds;
+	if (CoughPause <= 0.f)
+	{
+		CoughPause = FMath::FRandRange(1.6f, 3.f);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Cough, GetMiddle(), 0.8f);
+	}
+	// A few steps, somewhere
+	PanicTurn -= DeltaSeconds;
+	if (PanicTurn <= 0.f)
+	{
+		PanicTurn = FMath::FRandRange(0.7f, 1.6f);
+		WantedWay = FRotator(0.0, GetActorRotation().Yaw + FMath::FRandRange(-120.f, 120.f), 0.0).Vector();
+		FreeWayPause = 0.f;
+	}
+	WantedSpeed = 62.f;
+	Walk(DeltaSeconds);
 }
 
 void ACitizen::TakeBlast(const FVector& Location, float Power, double Radius)

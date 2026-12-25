@@ -35,6 +35,9 @@ namespace AutoMaterials
 	/** Glows by itself, see-through at the edges: smoke puffs. The parameter "Color" holds colour and strength. Null if missing. */
 	UMaterialInterface* SoftPuff();
 
+	/** Sprayed paint: lit, a soft round spot on every quad (UV 0..1). The vertex colours hold colour and strength. Null if missing. */
+	UMaterialInterface* Paint();
+
 	/**
 	 * People: a painted texture that can get bloody and burnt. Vertex colours: the red part goes down = blood, the green part goes down = soot.
 	 * White = as painted.

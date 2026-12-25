@@ -82,6 +82,8 @@ namespace AutoModels
 	inline constexpr uint32 GunPumpColor = 0x6e4528;
 	inline constexpr uint32 GunMagazineColor = 0x2a2b30;
 	inline constexpr uint32 GunRocketColor = 0x56603a;
+	/** The label of the spray can: shows the colour that is in it */
+	inline constexpr uint32 SprayLabelColor = 0xb8231d;
 
 	/** Reads one section as arrays the procedural mesh component understands. */
 	void ReadSection(const FAutoModel& Model, int32 SectionIndex, TArray<FVector>& OutPositions, TArray<FVector>& OutNormals);

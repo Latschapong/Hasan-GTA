@@ -21,6 +21,7 @@
 #include "HasanCharacter.h"
 #include "HasanCover.h"
 #include "HasanMelee.h"
+#include "SprayCloud.h"
 #include "StreetFire.h"
 
 #include "Camera/CameraComponent.h"
@@ -39,7 +40,9 @@ enum class EGunKind : uint8
 	Rocket,
 	Thrown,
 	/** A tool: see UHasanMeleeComponent */
-	Melee
+	Melee,
+	/** A cloud: see ASprayCloud */
+	Spray
 };
 
 /** Everything that makes the guns different. The points are in the gun's own space: +X = barrel, 0 = the hand on the grip (cm). */
@@ -102,7 +105,9 @@ namespace
 		{ TEXT("Rosmarie"), EGunSound::Swing, 1, 0.5f, false, 1, 0.f, 0.f, 0.f, 0.f, 1.f, false, 200.f, 0.f, 0.f, 0.f, 62.f,
 			FVector::ZeroVector, FVector::ZeroVector, ToolHold, EGunKind::Melee },
 		{ TEXT("Radschlüssel"), EGunSound::Swing, 1, 0.5f, false, 1, 0.f, 0.f, 0.f, 0.f, 1.f, false, 200.f, 0.f, 0.f, 0.f, 62.f,
-			FVector::ZeroVector, FVector::ZeroVector, ToolHold, EGunKind::Melee }
+			FVector::ZeroVector, FVector::ZeroVector, ToolHold, EGunKind::Melee },
+		{ TEXT("Tüpflischisser 400"), EGunSound::Shake, 240, 0.05f, true, 1, 0.f, 0.f, 0.f, 0.f, 1.1f, false, 380.f, 0.f, 0.f, 0.f, 62.f,
+			FVector(2.4, 0.0, 12.6), FVector::ZeroVector, { false, true, false, false, 0.f, FVector::ZeroVector, FVector::ZeroVector }, EGunKind::Spray }
 	};
 	static_assert(UE_ARRAY_COUNT(Guns) + 1 == UHasanWeaponsComponent::NumSlots);
 
@@ -142,7 +147,7 @@ namespace
 		FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector(14.0, 0.0, 13.0) };
 
 	/** Clockwise from the bottom: tools and small guns on the left, long ones at the top, things to throw on the right */
-	const int32 WheelOrder[] = { 0, 9, 10, 1, 2, 3, 4, 8, 5, 6, 7 };
+	const int32 WheelOrder[] = { 0, 9, 10, 11, 1, 2, 3, 4, 8, 5, 6, 7 };
 	static_assert(UE_ARRAY_COUNT(WheelOrder) == UHasanWeaponsComponent::NumSlots);
 
 	/** 0 -> 1 -> 0 while Time runs from 0 to Length */
@@ -159,7 +164,7 @@ UHasanWeaponsComponent::UHasanWeaponsComponent()
 	{
 		Ammo[Index] = DataOf(Index).Magazine;
 		// The pistol of a village policeman, and what every apprentice has. The rest costs money, see AGunCounter
-		Places[Index] = Index == 1 || IsTool(Index) ? EWeaponPlace::OnHasan : EWeaponPlace::None;
+		Places[Index] = Index == 1 || IsTool(Index) || Index == SpraySlot ? EWeaponPlace::OnHasan : EWeaponPlace::None;
 	}
 }
 
@@ -372,7 +377,8 @@ void UHasanWeaponsComponent::KeepInSaves()
 			constexpr int32 AllParts = (1 << UGunPartsComponent::NumParts) - 1;
 			for (int32 Each = 1; Each < NumSlots; ++Each)
 			{
-				if ((Owned & (1 << Each)) == 0)
+				// The spray can came later: older files do not know it
+				if ((Owned & (1 << Each)) == 0 && Each != SpraySlot)
 				{
 					Self->Places[Each] = EWeaponPlace::None;
 				}
@@ -544,7 +550,7 @@ EArmedLook UHasanWeaponsComponent::GetArmedLook() const
 	{
 		return EArmedLook::LongGun;
 	}
-	return HasGun() ? EArmedLook::WeaponInHand : EArmedLook::Harmless;
+	return HasGun() && Slot != SpraySlot ? EArmedLook::WeaponInHand : EArmedLook::Harmless;
 }
 
 void UHasanWeaponsComponent::UpdateSpareGuns(float DeltaTime)
@@ -753,6 +759,18 @@ void UHasanWeaponsComponent::CloseWheel(bool bTake)
 
 void UHasanWeaponsComponent::Reload()
 {
+	if (IsHoldingSpray() && !bReloading && Draw <= 0.f)
+	{
+		// A full can of the same colour if this one is empty, otherwise the next colour
+		SprayInk = Ammo[Slot] > 0 ? (SprayInk + 1) % ASprayCloud::CountInks() : SprayInk;
+		bReloading = true;
+		bMagazineSwapped = false;
+		ReloadTime = 0.f;
+		ShowInk();
+		Say(ASprayCloud::GetInk(SprayInk).Name);
+		Play(EGunSound::Shake);
+		return;
+	}
 	if (HasGun() && HasMagazine() && !bReloading && Draw <= 0.f && Ammo[Slot] < GetMagazine())
 	{
 		bReloading = true;
@@ -1039,6 +1057,10 @@ void UHasanWeaponsComponent::ShowGun(int32 NewSlot)
 			}
 		}
 	}
+	if (Slot == SpraySlot)
+	{
+		ShowInk();
+	}
 	Body->SetGun(GunMesh, DataOf(Slot).Hold);
 	MagazineMesh->SetVisibility(GunMesh->IsVisible());
 	ShowParts();
@@ -1069,12 +1091,15 @@ void UHasanWeaponsComponent::UpdateReload(float DeltaTime)
 		else
 		{
 			// Hand to the magazine, magazine to the belt, a full one back, and the hand to its place
-			WantedPose = Part < 0.2f ? 1.f : Part < 0.45f ? 2.f : Part < 0.72f ? 1.f : 0.f;
+			WantedPose = Gun.Kind == EGunKind::Spray ? 0.f : Part < 0.2f ? 1.f : Part < 0.45f ? 2.f : Part < 0.72f ? 1.f : 0.f;
 			if (Part >= 0.72f && !bMagazineSwapped)
 			{
 				bMagazineSwapped = true;
 				Ammo[Slot] = GetMagazine();
-				Play(EGunSound::Click);
+				if (Gun.Kind != EGunKind::Spray)
+				{
+					Play(EGunSound::Click);
+				}
 			}
 			if (Part >= 1.f)
 			{
@@ -1094,7 +1119,9 @@ void UHasanWeaponsComponent::UpdateRecoil(float DeltaTime)
 	KickUp *= FMath::Exp(-DeltaTime * 11.f);
 	Bloom *= FMath::Exp(-DeltaTime * 5.f);
 	const float Pump = DataOf(Slot).bShells ? 8.f * ThereAndBack(SinceShot - PumpStart, PumpTime) : 0.f;
-	Body->SetGunKick(KickBack, KickUp, Pump);
+	// The can is shaken: there is a little ball in it
+	const float Shaken = bReloading && DataOf(Slot).Kind == EGunKind::Spray ? 24.f * FMath::Sin(ReloadTime * 34.f) * ThereAndBack(ReloadTime, DataOf(Slot).ReloadTime) : 0.f;
+	Body->SetGunKick(KickBack, KickUp + Shaken, Pump);
 
 	// The camera goes up fast and comes most of the way down again
 	AController* Player = FindPlayer();
@@ -1196,6 +1223,11 @@ void UHasanWeaponsComponent::Fire()
 		ToTarget = Barrel;
 	}
 
+	if (Gun.Kind == EGunKind::Spray)
+	{
+		Spray(Muzzle, ToTarget);
+		return;
+	}
 	OpenWindow(ToTarget);
 	const double Opening = FMath::DegreesToRadians(GetSpread() + (Ride.IsValid() ? 0.7f : 0.f) + (bBlind ? 4.5f : 0.f));
 	const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToTarget).GetSafeNormal();
@@ -1237,6 +1269,28 @@ void UHasanWeaponsComponent::Fire()
 	AHasanCharacter::Rumble(GetWorld(), Gun.bShells ? 0.8f : Gun.Hold.bLong ? 0.4f : 0.3f, Gun.bShells ? 0.2f : 0.09f);
 	RecoilUp += Gun.Recoil * FMath::FRandRange(0.85f, 1.15f);
 	RecoilSide += Gun.Recoil * FMath::FRandRange(-0.4f, 0.4f);
+}
+
+void UHasanWeaponsComponent::Spray(const FVector& Nozzle, const FVector& Way)
+{
+	if (ASprayCloud* Cloud = ASprayCloud::Get(GetWorld()))
+	{
+		Cloud->Puff(*Hasan, Nozzle, Way, SprayInk);
+	}
+	SinceShot = 0.f;
+	KeepRaised = 0.4f;
+}
+
+void UHasanWeaponsComponent::ShowInk()
+{
+	const FAutoModel& Can = AutoModels::Weapon(SpraySlot - 1);
+	for (int32 Section = 0; Section < Can.NumSections; ++Section)
+	{
+		if (Can.Sections[Section].Color == AutoModels::SprayLabelColor)
+		{
+			AutoModels::Paint(GunMesh, Section, ASprayCloud::GetInk(SprayInk).Color);
+		}
+	}
 }
 
 void UHasanWeaponsComponent::Throw()

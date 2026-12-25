@@ -29,6 +29,7 @@
 #include "ModelData/Rocket.inl"
 #include "ModelData/Shotgun.inl"
 #include "ModelData/Smg.inl"
+#include "ModelData/SprayCan.inl"
 #include "ModelData/StickyBomb.inl"
 #include "ModelData/TrafficCone.inl"
 #include "ModelData/WheelBrace.inl"
@@ -70,7 +71,7 @@ namespace AutoModels
 	{
 		static const FAutoModel* const Guns[] = { &AutoData_Pistol::Model, &AutoData_Smg::Model, &AutoData_Shotgun::Model, &AutoData_Rifle::Model,
 			&AutoData_Grenade::Model, &AutoData_Flashbang::Model, &AutoData_StickyBomb::Model, &AutoData_Launcher::Model,
-			&AutoData_Wrench::Model, &AutoData_WheelBrace::Model, &AutoData_Rocket::Model };
+			&AutoData_Wrench::Model, &AutoData_WheelBrace::Model, &AutoData_SprayCan::Model, &AutoData_Rocket::Model };
 		return *Guns[FMath::Clamp(Kind, 0, static_cast<int32>(UE_ARRAY_COUNT(Guns)) - 1)];
 	}
 
