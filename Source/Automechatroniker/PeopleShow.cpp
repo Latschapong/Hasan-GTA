@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "CarElectrics.h"
 #include "Citizen.h"
+#include "Crate.h"
 #include "Explosive.h"
 #include "HasanBalance.h"
 #include "HasanBodyComponent.h"
@@ -383,6 +384,32 @@ void APeopleShow::Plan()
 	Then(1.2f, [this]() { Hasan->Weapons->SetAiming(true); });
 	Picture(0.7f, TEXT("cover-corner-peek"));
 	Then(0.3f, [this]() { Hasan->Cover->Leave(); });
+
+	// ---- Two crates: a burst through the lower one, and the rest under a car ----
+	Scene(TEXT("crates"), FVector(-60.0, -330.0, 90.0), FVector(230.0, 20.0, -20.0));
+	Then(0.1f, [this]()
+	{
+		ACrate::Put(GetWorld(), Home.TransformPosition(FVector(280.0, 0.0, -92.0)), Home.Rotator().Yaw + 14.f);
+		ACrate::Put(GetWorld(), Home.TransformPosition(FVector(284.0, 4.0, -92.0 + ACrate::Height)), Home.Rotator().Yaw - 9.f);
+		Hasan->Weapons->MoveTo(4, EWeaponPlace::OnHasan);
+		Hasan->Weapons->Select(4);
+	});
+	Picture(0.9f, TEXT("crates-whole"));
+	Then(0.2f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Picture(0.55f, TEXT("crates-shot"));
+	Then(0.1f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Then(0.3f, [this]()
+	{
+		for (TActorIterator<ACrate> It(GetWorld()); It; ++It)
+		{
+			if ((It->GetActorLocation() - Hasan->GetActorLocation()).Size() < 500.0 && It->GetActorLocation().Z < Home.GetLocation().Z)
+			{
+				It->FallApart(Hasan->GetActorForwardVector() * 150.0);
+			}
+		}
+	});
+	Picture(0.35f, TEXT("crates-fall"));
+	Picture(1.5f, TEXT("crates-after"));
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

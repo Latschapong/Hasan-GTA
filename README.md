@@ -52,7 +52,7 @@ Crouching he aims better, is a smaller target, and nobody notices him from behin
 Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
 one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
 
-Behind something: the stick moves him along it, aiming makes him look out over it or around the corner, and shooting without aiming is blind, only the hands come out. Pull the stick away from it, or press the button again, to leave. Jump climbs over a low one.
+Behind something: the stick moves him along it, aiming makes him look out over it or around the corner, and shooting without aiming is blind, only the hands come out. Pull the stick away from it, or press the button again, to leave. Jump climbs over a low one. Wooden crates do not last: bullets break one board after the other, and a car or a bomb takes them apart at once.
 
 ### Fists, tools and people
 

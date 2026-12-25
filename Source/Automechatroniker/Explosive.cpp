@@ -4,6 +4,7 @@
 #include "AutoHud.h"
 #include "AutoModel.h"
 #include "CrashEffects.h"
+#include "Crate.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -310,6 +311,20 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		OutAway = (Place - Location).GetSafeNormal();
 		return Power * FMath::Clamp(1.0 - (Place - Location).Size() / BlastRadius, 0.0, 1.0);
 	};
+	TArray<ACrate*> Crates;
+	for (TActorIterator<ACrate> It(World); It; ++It)
+	{
+		Crates.Add(*It);
+	}
+	for (ACrate* Crate : Crates)
+	{
+		FVector Away;
+		const double Push = PushOf(Crate->GetActorLocation(), Away);
+		if (Push > 0.3)
+		{
+			Crate->FallApart(Away * (900.0 * Push) + FVector(0.0, 0.0, 250.0 * Push));
+		}
+	}
 	for (TActorIterator<ALoosePart> It(World); It; ++It)
 	{
 		FVector Away;

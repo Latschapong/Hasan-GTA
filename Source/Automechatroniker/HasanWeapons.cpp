@@ -7,6 +7,7 @@
 #include "CarDamage.h"
 #include "Citizen.h"
 #include "CrashEffects.h"
+#include "Crate.h"
 #include "DemoStreet.h"
 #include "Explosive.h"
 #include "GunSounds.h"
@@ -1114,6 +1115,10 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 	{
 		TraceParams.AddIgnoredActor(*It);
 	}
+	for (TActorIterator<ACrate> It(World); It; ++It)
+	{
+		TraceParams.AddIgnoredActor(*It); // board by board, see below
+	}
 	FCollisionObjectQueryParams Objects(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
@@ -1169,6 +1174,20 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 			Look(*It, Mesh);
 		}
 	}
+	for (TActorIterator<ACrate> It(World); It; ++It)
+	{
+		const FVector ToCrate = It->GetActorLocation() - Start;
+		const double Along = FMath::Clamp(FVector::DotProduct(ToCrate, Way), 0.0, Best.Distance);
+		if ((ToCrate - Way * Along).Size() < 90.0)
+		{
+			TArray<UProceduralMeshComponent*> Meshes;
+			It->GetVisibleMeshes(Meshes);
+			for (UProceduralMeshComponent* Mesh : Meshes)
+			{
+				Look(*It, Mesh);
+			}
+		}
+	}
 	for (TActorIterator<AHelicopter> It(World); It; ++It)
 	{
 		const FVector ToHeli = It->GetActorLocation() - Start;
@@ -1218,6 +1237,10 @@ void UHasanWeaponsComponent::SetSurfaceFinder(const FSurfaceFinder& Finder)
 ESurfaceKind UHasanWeaponsComponent::FindSurface(const FBulletHit& Hit)
 {
 	ESurfaceKind Kind = ESurfaceKind::Stone;
+	if (Hit.Actor && Hit.Actor->IsA<ACrate>())
+	{
+		return ESurfaceKind::Wood;
+	}
 	if (SurfaceFinder() && SurfaceFinder()(Hit, Kind))
 	{
 		return Kind;
@@ -1354,6 +1377,10 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	USceneComponent* Wall = Hit.Section >= 0 || !Hit.Actor ? Hit.Target : Hit.Actor->GetRootComponent();
 	const float MarkSize = Kind == ESurfaceKind::Soil ? 1.5f : Kind == ESurfaceKind::Glass ? 1.3f : Kind == ESurfaceKind::Stone ? 1.1f : 0.8f;
 	UBulletMarksComponent::AddMark(Wall, Hit.Point, Hit.Normal, Kind == ESurfaceKind::Metal || Kind == ESurfaceKind::Glass, MarkSize * (bPellet ? 0.65f : 1.f));
+	if (ACrate* Crate = Cast<ACrate>(Hit.Actor))
+	{
+		Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Way, Gun.Power);
+	}
 	return false;
 }
 
