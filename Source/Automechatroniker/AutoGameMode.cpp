@@ -24,6 +24,7 @@
 #include "Mission.h"
 #include "PetrolStation.h"
 #include "StreetLife.h"
+#include "StreetRace.h"
 #include "StuntRamp.h"
 #include "StyleShop.h"
 #include "Villa.h"
@@ -291,6 +292,11 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	ARampageSpot::Put(World, ERampage::Muscles, Ground + StreetYaw.RotateVector(FVector(4200.0, -200.0, 0.0)), static_cast<float>(StreetYaw.Yaw));
 	ARampageSpot::Put(World, ERampage::Agents, Ground + StreetYaw.RotateVector(FVector(10440.0, -4300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0));
 	ARampageSpot::Put(World, ERampage::Club, Ground + StreetYaw.RotateVector(FVector(1580.0, 2900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0));
+	{
+		const auto At = [&](double X, double Y) { return Ground + StreetYaw.RotateVector(FVector(X, Y, 0.0)); };
+		AStreetRace::Put(World, TEXT("Ringstrasse, two laps"), At(1560.0, 1500.0), static_cast<float>(StreetYaw.Yaw), FTransform(FRotator(0.0, StreetYaw.Yaw - 90.0, 0.0), At(2300.0, 1500.0)),
+			{ At(2300.0, -4500.0), At(6000.0, -5800.0), At(9700.0, 0.0), At(6000.0, 5800.0), At(2300.0, 1500.0) }, 2);
+	}
 	AStuntRamp::Mark(World, TEXT("Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7120.0, 900.0, 140.0)), static_cast<float>(StreetYaw.Yaw), 12.0);
 	AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 }

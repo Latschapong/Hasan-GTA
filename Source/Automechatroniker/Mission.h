@@ -140,6 +140,10 @@ public:
 	void EnterPart(int32 NewPart);
 	void Fail(const TCHAR* NewReason);
 	void Pass(int32 Francs, const TCHAR* Extra = nullptr);
+	/** It ends without a reward and without a question, a lost bet for example */
+	void Leave();
+	/** One huge word for a moment: 3, 2, 1 */
+	void Shout(const FString& Text, float Seconds);
 	/** Large letters across the picture for something that is no mission: a jump, a race */
 	void Announce(const TCHAR* Head, const FString& Title, const FString& Text);
 	/** What he has to do now. Same text = nothing new */
@@ -189,6 +193,9 @@ public:
 	float GetPassedTime() const { return PassedTime; }
 	const FString& GetPassedTitle() const { return PassedTitle; }
 	const FString& GetPassedText() const { return PassedText; }
+	const FString& GetShout() const { return ShoutText; }
+	/** 1 = just now, 0 = over */
+	float GetShoutPart() const { return ShoutTime > 0.f ? ShoutTime / ShoutLength : 0.f; }
 	const FString& GetPassedHead() const { return PassedHead; }
 	const TCHAR* GetTitle() const;
 	void GetMarkers(TArray<FMissionMarker>& OutMarkers) const;
@@ -245,6 +252,9 @@ private:
 	float DarkTime = 0.f;
 
 	float PassedTime = -1.f;
+	FString ShoutText;
+	float ShoutTime = 0.f;
+	float ShoutLength = 1.f;
 	FString PassedHead;
 	FString PassedTitle;
 	FString PassedText;

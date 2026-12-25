@@ -15,6 +15,7 @@
 #include "MissionNightShift.h"
 #include "Police.h"
 #include "Rampage.h"
+#include "StreetRace.h"
 #include "UsePlace.h"
 #include "Villa.h"
 
@@ -65,6 +66,7 @@ void AMissions::BeginPlay()
 	All.Add(MakeShared<FMissionNightShift>());
 	GarageJobs::AddAll(All);
 	Rampages::AddAll(All);
+	StreetRaces::AddAll(All);
 	for (const TSharedRef<FMission>& Each : All)
 	{
 		Each->Missions = this;
@@ -356,6 +358,20 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 		}
 	}
 	Finish(true);
+}
+
+void AMissions::Leave()
+{
+	if (Phase == EMissionPhase::Running)
+	{
+		Finish(false);
+	}
+}
+
+void AMissions::Shout(const FString& Text, float Seconds)
+{
+	ShoutText = Text;
+	ShoutTime = ShoutLength = FMath::Max(0.1f, Seconds);
 }
 
 void AMissions::Announce(const TCHAR* Head, const FString& Title, const FString& Text)
@@ -779,6 +795,7 @@ void AMissions::Tick(float DeltaSeconds)
 	UpdateScene(DeltaSeconds);
 	Talk.Update(*this, DeltaSeconds);
 	GoalNew = FMath::Max(0.f, GoalNew - DeltaSeconds / 6.f);
+	ShoutTime = FMath::Max(0.f, ShoutTime - DeltaSeconds);
 	if (PassedTime >= 0.f)
 	{
 		PassedTime = PassedTime > 7.f ? -1.f : PassedTime + DeltaSeconds;

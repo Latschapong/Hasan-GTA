@@ -292,6 +292,11 @@ void FMissionScreen::DrawFailed(const AMissions& Missions)
 
 void FMissionScreen::DrawPassed(const AMissions& Missions)
 {
+	const float Loud = Missions.GetShoutPart();
+	if (Loud > 0.f)
+	{
+		Write(Missions.GetShout(), Fainter(MissionGold, FMath::Min(1.f, 3.f * Loud)), Middle, 300.f + 40.f * Loud, 130.f + 70.f * Loud);
+	}
 	const float Time = Missions.GetPassedTime();
 	if (Time < 0.f)
 	{
