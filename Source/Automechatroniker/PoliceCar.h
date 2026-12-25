@@ -12,6 +12,16 @@ class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UProceduralMeshComponent;
 
+/** Who sits in it, and who gets out */
+enum class EPoliceUnit : uint8
+{
+	Patrol,
+	/** In black, from five stars on */
+	Special,
+	/** The army, for six */
+	Army
+};
+
 /** A point of the livery: lies on one triangle of the bodywork and follows its dents. */
 struct FLiveryPoint
 {
@@ -39,7 +49,7 @@ class AUTOMECHATRONIKER_API UPoliceCarComponent : public ULiveSoundComponent
 
 public:
 	/** Spawns one. Place: the middle of the car. */
-	static AHasanCar* Make(UWorld* World, const FVector& Place, const FRotator& Turn, bool bSpecial);
+	static AHasanCar* Make(UWorld* World, const FVector& Place, const FRotator& Turn, EPoliceUnit NewUnit);
 	static UPoliceCarComponent* Of(const AHasanCar* Car);
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -47,7 +57,7 @@ public:
 	void SetAlarm(bool bNewLights, bool bNewSiren);
 	bool HasLights() const { return bLights; }
 	/** Black instead of white, with four of the special unit */
-	bool IsSpecial() const { return bSpecial; }
+	EPoliceUnit GetUnit() const { return Unit; }
 	/** How many sit in it: they are really there, one can see them. */
 	void SetCrew(int32 Num);
 	int32 GetCrew() const { return Crew.Num(); }
@@ -85,7 +95,7 @@ private:
 	FRandomStream Dice;
 	float BlinkTime = 0.f;
 	float LastDamage = 0.f;
-	bool bSpecial = false;
+	EPoliceUnit Unit = EPoliceUnit::Patrol;
 	bool bLights = false;
 	bool bSiren = false;
 	int32 ShownLamp = -1;

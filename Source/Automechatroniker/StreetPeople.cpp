@@ -562,7 +562,7 @@ void AStreetPeople::ReportBullet(UWorld* World, const FVector& From, const FVect
 	}
 }
 
-void AStreetPeople::ReportBlast(UWorld* World, const FVector& Location, float Power, double Radius)
+void AStreetPeople::ReportBlast(UWorld* World, const FVector& Location, float Power, double Radius, bool bByArmy)
 {
 	AStreetPeople* People = World ? Find(World) : nullptr;
 	if (!People)
@@ -576,7 +576,7 @@ void AStreetPeople::ReportBlast(UWorld* World, const FVector& Location, float Po
 			Somebody->TakeBlast(Location, Power, Radius);
 		}
 	}
-	Report(World, EStreetNoise::Explosion, Location, People->Hasan.Get());
+	Report(World, EStreetNoise::Explosion, Location, bByArmy ? nullptr : People->Hasan.Get());
 }
 
 void AStreetPeople::ReportCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim)

@@ -65,8 +65,8 @@ public:
 	static void ReportAlarm(UWorld* World, const FVector& Place);
 	/** A bullet flew from here to there. */
 	static void ReportBullet(UWorld* World, const FVector& From, const FVector& To, AActor* By);
-	/** Everybody near an explosion */
-	static void ReportBlast(UWorld* World, const FVector& Location, float Power, double Radius);
+	/** Everybody near an explosion. bByArmy: nobody blames Hasan for this one */
+	static void ReportBlast(UWorld* World, const FVector& Location, float Power, double Radius, bool bByArmy = false);
 
 	/** Hasan did something that the police should not know: see APolice::NoteCrime. */
 	void ReportCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim);

@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "HasanWeapons.h"
+#include "ArmyTank.h"
 #include "Helicopter.h"
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
@@ -1498,7 +1499,7 @@ ESurfaceKind UHasanWeaponsComponent::FindSurface(const FBulletHit& Hit)
 	{
 		return ESurfaceKind::Wood;
 	}
-	if (Hit.Actor && (Hit.Actor->IsA<ASpeedCamera>() || Hit.Actor->IsA<APetrolStation>()))
+	if (Hit.Actor && (Hit.Actor->IsA<ASpeedCamera>() || Hit.Actor->IsA<APetrolStation>() || Hit.Actor->IsA<AArmyTank>()))
 	{
 		return ESurfaceKind::Metal;
 	}

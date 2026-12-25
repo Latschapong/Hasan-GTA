@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "Explosive.h"
+#include "ArmyTank.h"
 #include "Bank.h"
 #include "AutoHud.h"
 #include "AutoModel.h"
@@ -311,6 +312,14 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		}
 	}
 
+	for (TActorIterator<AArmyTank> It(World); It; ++It)
+	{
+		if (*It != Source)
+		{
+			It->TakeBlast(Location, Power, BlastRadius);
+		}
+	}
+
 	auto PushOf = [&Location, Power](const FVector& Place, FVector& OutAway)
 	{
 		OutAway = (Place - Location).GetSafeNormal();
@@ -375,7 +384,7 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->ShakeCamera(static_cast<float>(FMath::Clamp(1.2 - (It->GetActorLocation() - Location).Size() / 3500.0, 0.0, 1.0)) * Power);
 		It->Ears->Stun(Power * static_cast<float>(FMath::Clamp(1.25 - (It->GetActorLocation() - Location).Size() / 1100.0, 0.0, 1.0)));
 	}
-	AStreetPeople::ReportBlast(World, Location, Power, BlastRadius);
+	AStreetPeople::ReportBlast(World, Location, Power, BlastRadius, Source && Source->IsA<AArmyTank>());
 	if (AStreetFire* Fire = AStreetFire::Find(World))
 	{
 		Fire->Ignite(Location, 330.f * Power, Source);

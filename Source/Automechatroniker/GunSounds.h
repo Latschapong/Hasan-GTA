@@ -67,6 +67,8 @@ enum class EGunSound : uint8
 	/** The little ball in a spray can, and somebody who has breathed in what comes out of it */
 	Shake,
 	Cough,
+	/** The gun of a tank */
+	Cannon,
 	Num
 };
 

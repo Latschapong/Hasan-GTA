@@ -115,7 +115,7 @@ namespace
 	}
 }
 
-AHasanCar* UPoliceCarComponent::Make(UWorld* World, const FVector& Place, const FRotator& Turn, bool bSpecial)
+AHasanCar* UPoliceCarComponent::Make(UWorld* World, const FVector& Place, const FRotator& Turn, EPoliceUnit NewUnit)
 {
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -123,7 +123,7 @@ AHasanCar* UPoliceCarComponent::Make(UWorld* World, const FVector& Place, const 
 	if (Car)
 	{
 		UPoliceCarComponent* Police = NewObject<UPoliceCarComponent>(Car);
-		Police->bSpecial = bSpecial;
+		Police->Unit = NewUnit;
 		Police->RegisterComponent();
 		Police->Dress();
 		Car->PoliceKit = Police;
@@ -141,7 +141,8 @@ void UPoliceCarComponent::Dress()
 	AHasanCar* Car = CastChecked<AHasanCar>(GetOwner());
 	Dice.Initialize(static_cast<int32>(Car->GetUniqueID()));
 	Loop.At = Dice.FRandRange(0.f, 50000.f);
-	Car->SetBodyColor(bSpecial ? FLinearColor(0.012f, 0.014f, 0.017f) : FLinearColor(0.72f, 0.73f, 0.72f));
+	const FLinearColor Coat = Unit == EPoliceUnit::Special ? FLinearColor(0.012f, 0.014f, 0.017f) : Unit == EPoliceUnit::Army ? FLinearColor(0.072f, 0.084f, 0.037f) : FLinearColor(0.72f, 0.73f, 0.72f);
+	Car->SetBodyColor(Coat);
 
 	// The state pays for a fender in the right colour, and for new sheet metal instead of rust
 	const FAutoModel& Model = AutoModels::CarBody();
@@ -149,7 +150,7 @@ void UPoliceCarComponent::Dress()
 	{
 		if (Model.Sections[Section].Color == FenderColor)
 		{
-			AutoModels::Paint(Car->BodyMesh, Section, bSpecial ? FLinearColor(0.012f, 0.014f, 0.017f) : FLinearColor(0.72f, 0.73f, 0.72f));
+			AutoModels::Paint(Car->BodyMesh, Section, Coat);
 		}
 		else if (Model.Sections[Section].Color == RustColor)
 		{
@@ -167,7 +168,7 @@ void UPoliceCarComponent::Dress()
 		}
 	}
 
-	if (!bSpecial)
+	if (Unit == EPoliceUnit::Patrol)
 	{
 		for (const double Side : { -1.0, 1.0 })
 		{
@@ -469,7 +470,7 @@ void UPoliceCarComponent::SetCrew(int32 Num)
 		Body->SetGenerateOverlapEvents(false);
 		Body->PrimaryComponentTick.TickInterval = 0.1f; // sits still
 		Body->RegisterComponent();
-		const int32 Kind = bSpecial ? PersonModels::Special : (Car->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
+		const int32 Kind = Unit == EPoliceUnit::Special ? PersonModels::Special : Unit == EPoliceUnit::Army ? PersonModels::Soldier : (Car->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
 		Body->SetPerson(Kind, (Car->GetUniqueID() / 2 + Seat) % PersonModels::Get(Kind).NumLooks, 0.94f);
 		Body->Acting.SetAct(EPersonAct::Sit);
 		Crew.Add(Body);

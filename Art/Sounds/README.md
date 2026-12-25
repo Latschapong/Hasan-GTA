@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py` and `cut_spray.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py`, `cut_spray.py` and `cut_tank.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -44,5 +44,8 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `Bite*.wav` | [Bite Chew Crunch Gulp.wav](https://freesound.org/people/D.jones/sounds/527780/) | D.jones, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Sizzle*.wav` | [Frying Pan Sizzle](https://freesound.org/people/BenjaminNelan/sounds/353124/) | BenjaminNelan, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Spray.wav`, `Shake*.wav` | [Spray Can Sound Effects (Shaking, Spraying)](https://freesound.org/people/BorzSounds/sounds/842753/) | BorzSounds, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `TankEngine.wav` | [Driving Tank Engine.flac](https://freesound.org/people/qubodup/sounds/187676/) | qubodup, freesound.org (from a video of a US government agency, public domain) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `TankTracks.wav` | [tracked vehicle.wav](https://freesound.org/people/cognito%20perceptu/sounds/121531/) | cognito perceptu, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Cannon*.wav` | [Cannon Shot](https://freesound.org/people/qubodup/sounds/187767/) | qubodup, freesound.org (from a video of a US government agency, public domain) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Cough1.wav`, `Cough3.wav` | [Strong Double Cough](https://freesound.org/people/qubodup/sounds/743360/) | qubodup, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Cough2.wav` | [Coughing.wav](https://freesound.org/people/georgisound/sounds/369295/) | georgisound, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

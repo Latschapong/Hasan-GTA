@@ -12,6 +12,7 @@ class AHasanCharacter;
 class AOfficer;
 class ASpikes;
 class AHelicopter;
+class AArmyTank;
 
 enum class ECrime : uint8
 {
@@ -103,6 +104,9 @@ public:
 	/** Others may ask too: see FPoliceFindPlace. False: nobody knows the roads here, or there is no free place */
 	bool FindRoad(const FVector& Near, double Nearest, double Furthest, FTransform& Out) const { return FindPlace && FindPlace(Near, Nearest, Furthest, Out); }
 
+	/** The way along the roads, see FPoliceFindRoute */
+	bool FindWay(const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces) const { return FindRoute && FindRoute(From, Facing, To, OutPoints, OutPaces); }
+
 	/** Whoever has trees tells where they are. Roofs and tunnels are found without it. */
 	void SetCover(const FPoliceIsCovered& NewIsCovered) { IsCovered = NewIsCovered; }
 
@@ -142,6 +146,8 @@ public:
 	bool MayShoot() const;
 	/** Would they know him from here? Knows about the car they look for, crouching, and walls. */
 	bool Recognises(const FVector& Eye, const FVector& Way, double Reach) const;
+	/** Where he really is: only ask this while somebody sees him */
+	const FVector& GetHisPlace() const { return HisPlace; }
 	const FVector& GetHisSpeed() const { return HisSpeed; }
 	/** The car he sits in, or null */
 	AHasanCar* GetHisCar() const { return HisCar.Get(); }
@@ -156,6 +162,7 @@ private:
 	void UpdateSearch(float DeltaSeconds);
 	void UpdatePatrols(float DeltaSeconds);
 	void UpdateHelicopter(float DeltaSeconds);
+	void UpdateTanks(float DeltaSeconds);
 	void SendPatrol();
 	/** Two cars and a strip of nails across the road, somewhere in front of him. False: found no place */
 	bool BuildRoadblock();
@@ -217,6 +224,10 @@ private:
 	TWeakObjectPtr<AHelicopter> Helicopter;
 	float HelicopterPause = 0.f;
 	bool bHelicopterSees = false;
+
+	// ---- The army ----
+	TArray<TWeakObjectPtr<AArmyTank>> Tanks;
+	float TankPause = 5.f;
 
 	FPoliceFindPlace FindPlace;
 	FPoliceFindRoute FindRoute;
