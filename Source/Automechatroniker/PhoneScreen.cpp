@@ -845,7 +845,7 @@ void FPhoneScreen::DrawCarCheck(const UHasanPhoneComponent& Phone)
 	const AHasanCar* Car = Phone.GetChecked();
 	float Y = Top + HeaderHigh + 18.f;
 	DrawHeader(TEXT("OccasionCheck"), Orange);
-	DrawFooter(Phone.CanPullTracker() ? TEXT("A / click: pull out     B / right click: back") : TEXT("B / right click: back"));
+	DrawFooter(TEXT("B / right click: back"));
 	if (!Car)
 	{
 		const TArray<FString> Lines = Wrap(TEXT("Point the phone at a car. The app tells you what the seller does not."), PhoneInside, 22.f);
@@ -897,9 +897,11 @@ void FPhoneScreen::DrawCarCheck(const UHasanPhoneComponent& Phone)
 	const bool bWreck = Car->IsWrecked();
 	DrawFact(TEXT("Body"), bWreck ? TEXT("scrap") : Facts.Damage > 0.6f ? TEXT("very bent") : Facts.Damage > 0.25f ? TEXT("bent") : Facts.Damage > 0.04f ? TEXT("scratched") : TEXT("good"), Facts.Damage > 0.25f ? Bad : Good, Y);
 	DrawFact(TEXT("Tyres"), Facts.FlatTyres > 0 ? FString::Printf(TEXT("%d of 4 flat"), Facts.FlatTyres) : FString(TEXT("good")), Facts.FlatTyres > 0 ? Bad : Good, Y + 38.f);
-	DrawFact(TEXT("Doors"), Facts.bLocked ? TEXT("locked") : TEXT("open"), Facts.bLocked ? Bad : Good, Y + 76.f);
+	const TCHAR* const Locks[] = { TEXT("open"), TEXT("locked, old glass"), TEXT("locked, slim tool"), Phone.HasCloner() ? TEXT("locked, key cloned") : TEXT("needs a key cloner") };
+	const bool bLocked = Facts.Lock != ECarLock::Open;
+	DrawFact(TEXT("Doors"), Locks[static_cast<int32>(Facts.Lock)], bLocked ? Bad : Good, Y + 76.f);
 	DrawFact(TEXT("Alarm"), Facts.bAlarm ? TEXT("yes, a loud one") : TEXT("no"), Facts.bAlarm ? Bad : Good, Y + 114.f);
-	DrawFact(TEXT("Tracker"), Facts.bTracker ? TEXT("yes, it is sending") : Facts.bTrackerPulled ? TEXT("in the bin") : TEXT("no"), Facts.bTracker ? Bad : Good, Y + 152.f);
+	DrawFact(TEXT("Tracker"), Facts.bTracker ? TEXT("yes, Edi pays less") : TEXT("no"), Facts.bTracker ? Bad : Good, Y + 152.f);
 	Y += 206.f;
 
 	const TCHAR* Verdict = Car->IsOwnedByHasan() ? TEXT("Yours. The app offers its condolences.")
@@ -908,26 +910,10 @@ void FPhoneScreen::DrawCarCheck(const UHasanPhoneComponent& Phone)
 		: Facts.Kilometres > 300000 ? TEXT("The odometer has been to the moon. Almost.")
 		: Facts.Kilometres < 100000 ? TEXT("Only driven to church. By a pensioner. In second gear.")
 		: TEXT("Well looked after. By somebody else than Garage Bünzli.");
-	const float Pull = Phone.GetPullPart();
-	const TArray<FString> Lines = Wrap(Phone.GetAnswer().IsEmpty() ? FString(Verdict) : Phone.GetAnswer(), PhoneInside, 20.f);
+	const TArray<FString> Lines = Wrap(Verdict, PhoneInside, 20.f);
 	for (const FString& Line : Lines)
 	{
 		Write(Line, PhoneGrey, Left + PhoneMargin, Y, 20.f);
 		Y += 25.f;
-	}
-	const float Button = Top + GlassHigh - FooterHigh - 62.f;
-	if (Pull > 0.f)
-	{
-		Write(TEXT("Looking for the box under the dashboard"), PhoneWhite, Left + 0.5f * GlassWide, Button, 18.f, EAlign::Middle);
-		Box(PhoneRow, Left + PhoneMargin, Button + 30.f, PhoneInside, 10.f);
-		Box(PhoneGold, Left + PhoneMargin, Button + 30.f, PhoneInside * Pull, 10.f);
-	}
-	else if (Phone.CanPullTracker())
-	{
-		DrawButton(TEXT("Pull out the tracker"), Button, true);
-	}
-	else if (Facts.bTracker)
-	{
-		Write(TEXT("Go up to it to pull out the tracker"), PhoneGrey, Left + 0.5f * GlassWide, Button + 12.f, 19.f, EAlign::Middle);
 	}
 }

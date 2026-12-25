@@ -19,6 +19,7 @@
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
 #include "HasanPhone.h"
+#include "PersonActing.h"
 #include "Police.h"
 #include "StreetPeople.h"
 #include "AutoPlayerSettings.h"
@@ -533,7 +534,13 @@ void AHasanCar::Tick(float DeltaSeconds)
 	if (!bPlatesDone)
 	{
 		bPlatesDone = true;
-		if (!bHasansCar)
+		if (bHasansCar)
+		{
+			// Both broken since 2019
+			Damage->RollWindowDown(0);
+			Damage->RollWindowDown(1);
+		}
+		else
 		{
 			WritePlates();
 		}
@@ -545,7 +552,6 @@ void AHasanCar::Tick(float DeltaSeconds)
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
-	UpdateTracker(DeltaSeconds);
 	if (!ThrownOut.IsZero())
 	{
 		if (Driver && CanDrive() && Driver->GetDownTime() < 0.f && GetController())
@@ -1830,6 +1836,11 @@ namespace
 	/** The first time; later he knows how */
 	constexpr float HotwireTime = 2.6f;
 	constexpr float PullOutTime = 1.25f;
+	/** An elbow through the window, a slim tool (the first time), Edi's box, and nothing of it */
+	constexpr float ElbowTime = 2.f;
+	constexpr float SlimTime = 4.4f;
+	constexpr float ClonerTime = 1.9f;
+	constexpr float RattleTime = 1.35f;
 	constexpr float PushOutTime = 0.85f;
 	/** Part of it after which he lets go */
 	constexpr float PullLetGo = 0.62f;
@@ -1840,6 +1851,9 @@ namespace
 	const FVector DoorHandle(-92.0, -5.5, 77.0);
 	const FVector DoorEdge(-101.0, -2.0, 86.0);
 	const FVector DoorArmRest(-37.0, 12.0, 66.0);
+	/** Between glass and door, above the lock; and the button of the lock inside, through the broken window */
+	const FVector DoorSlit(-72.0, 4.0, 95.0);
+	const FVector DoorButton(-88.0, 13.0, 90.0);
 	/** Two wires below the steering wheel */
 	const FVector UnderTheWheel(-13.0, 42.0, 58.0);
 
@@ -1901,6 +1915,8 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 		return;
 	}
 
+	Opening = Seated.IsValid() || Passenger.IsValid() ? ECarLock::Open : GetFacts().Lock;
+	bQuietly = false;
 	Driver = NewDriver;
 	bRollingOn = false;
 	if (bTrafficDriver)
@@ -2004,6 +2020,7 @@ void AHasanCar::StartDoorAction(EDoorAction NewAction)
 {
 	DoorAction = NewAction;
 	DoorTime = 0.f;
+	OpenStep = 0;
 	if (!Driver)
 	{
 		return;
@@ -2130,7 +2147,40 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		if (WalkIndex >= WalkPath.Num())
 		{
 			Body->SetScriptedSpeed(0.f);
-			StartDoorAction(EDoorAction::OpenFromOutside);
+			if (Damage->IsDoorWindowOpen(Door))
+			{
+				Opening = ECarLock::Open; // his arm fits through
+			}
+			StartDoorAction(Opening == ECarLock::Open ? EDoorAction::OpenFromOutside
+				: Opening == ECarLock::Clever && !Driver->Phone->HasCloner() ? EDoorAction::Rattle : EDoorAction::BreakIn);
+		}
+		break;
+	}
+
+	case EDoorAction::BreakIn:
+		BreakOpen(DeltaSeconds);
+		break;
+
+	case EDoorAction::Rattle:
+	{
+		// Pulls, pulls harder, and gives up
+		const float Progress = DoorTime / RattleTime;
+		const float Holding = Ease(Progress / 0.22f) * (1.f - Ease((Progress - 0.8f) / 0.2f));
+		const float Tug = Progress > 0.3f && Progress < 0.78f ? FMath::Abs(FMath::Sin((Progress - 0.3f) / 0.48f * 3.f * UE_PI)) : 0.f;
+		WalkYaw += static_cast<float>(FRotator::NormalizeAxis(84.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
+		HoldDoor(DoorHandle, Holding);
+		PlaceDriver(DoorStandOffset - StepBack * (1.6f * Tug), StandHeight, WalkYaw - 10.f * Tug);
+		if (OpenStep < 3 && Progress > 0.38f + 0.16f * OpenStep)
+		{
+			++OpenStep;
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, GetActorTransform().TransformPosition(FVector(-40.0, 85.0 * DoorSide, 16.0)), 0.7f);
+		}
+		if (Progress >= 1.f)
+		{
+			AHasanCharacter* Hasan = Driver;
+			ReleaseDriver();
+			Hasan->Weapons->Say(TEXT("Locked. This one only listens to its own key"));
+			Hasan->Phone->OfferCloner();
 		}
 		break;
 	}
@@ -2385,44 +2435,115 @@ FCarFacts AHasanCar::GetFacts() const
 	const float Whole = 2600.f + 820.f * (Facts.Year - 1996) - 0.012f * Facts.Kilometres;
 	Facts.Value = PoliceKit ? 0 : bWrecked ? 120 : 50 * FMath::RoundToInt32(FMath::Max(400.f, Whole * (1.f - 0.8f * Facts.Damage) - 180.f * Facts.FlatTyres) / 50.f);
 	Facts.bAlarm = Electrics->HasAlarm();
-	const bool bHasTracker = !bHasansCar && !bWrecked && (PoliceKit || (Facts.Year > 2006 && Dice.FRand() < 0.6f));
-	Facts.bTracker = bHasTracker && !bTrackerPulled;
-	Facts.bTrackerPulled = bHasTracker && bTrackerPulled;
-	Facts.bLocked = !bHasansCar && !bHotwired && !bWrecked && !Driver && !bTrafficDriver;
+	Facts.bTracker = !bHasansCar && !bWrecked && (PoliceKit || (Facts.Year > 2006 && Dice.FRand() < 0.6f));
+	// Some people trust their neighbours
+	const bool bTrusting = Dice.FRand() < 0.12f;
+	if (!bHasansCar && !bHotwired && !bUnlocked && !bWrecked && !PoliceKit && !Driver && !bTrafficDriver && !bTrusting)
+	{
+		Facts.Lock = Facts.Year < 2006 ? ECarLock::Old : Facts.Year < 2013 ? ECarLock::Newer : ECarLock::Clever;
+	}
 	return Facts;
 }
 
-void AHasanCar::UpdateTracker(float DeltaSeconds)
+void AHasanCar::OpenForGun()
 {
-	if (!bStolen || bTrackerPulled || !Driver || !CanDrive())
+	if (!Damage->IsDoorWindowOpen(0))
 	{
-		return;
+		Damage->SmashDoorWindow(0);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitGlass, GetSeatPlace(-1.f), 0.8f);
 	}
-	TrackerTime -= DeltaSeconds;
-	if (TrackerTime > 0.f || !GetFacts().bTracker)
+}
+
+void AHasanCar::BreakOpen(float DeltaSeconds)
+{
+	UHasanBodyComponent* Body = Driver->Body;
+	const int32 Door = GetDoor();
+	const float Length = Opening == ECarLock::Old ? ElbowTime : Opening == ECarLock::Clever ? ClonerTime : FMath::Max(2.4f, SlimTime - 0.3f * Driver->GetCarsStarted());
+	const float Progress = DoorTime / Length;
+	const FVector Outside = GetActorTransform().TransformPosition(FVector(0.0, 85.0 * DoorSide, 30.0));
+	const auto Sound = [this, &Outside](EGunSound Kind, float Volume) { UHasanWeaponsComponent::PlayAt(GetWorld(), Kind, Outside, Volume); };
+	const auto Reached = [this, Progress](int32 Step, float At)
 	{
-		return;
-	}
-	// He has looked, and he has a phone
-	APolice* Police = APolice::Get(GetWorld());
-	if (!Police)
-	{
-		return;
-	}
-	if (Police->GetStars() == 0)
-	{
-		TrackerTime = 25.f;
-		Police->TakeAlarm(GetActorLocation());
-		if (!bTrackerTold)
+		if (OpenStep != Step || Progress < At)
 		{
-			bTrackerTold = true;
-			Driver->Phone->Bring(EContact::Edi, TEXT("Why is a dot with your driving style on the internet? That car has a tracker. Pull it out. You have an app for that."));
+			return false;
+		}
+		++OpenStep;
+		return true;
+	};
+	WalkYaw += static_cast<float>(FRotator::NormalizeAxis(84.f - WalkYaw)) * FMath::Min(1.f, DeltaSeconds * 14.f);
+
+	if (Opening == ECarLock::Old)
+	{
+		constexpr float BlowStart = 0.16f;
+		constexpr float BlowLength = 0.5f;
+		const float Lands = BlowStart + BlowLength * FPersonActing::GetHitPart(EPersonMove::Elbow);
+		if (Reached(0, BlowStart))
+		{
+			// The elbow on the side where he keeps an eye on the street
+			Body->Acting->Start(EPersonMove::Elbow, BlowLength * Length, DoorSide > 0.f);
+		}
+		if (Reached(1, Lands))
+		{
+			Damage->SmashDoorWindow(Door);
+			Sound(EGunSound::HitGlass, 1.f);
+			Sound(EGunSound::ToolHit, 0.5f);
+			Driver->ShakeCamera(0.12f);
+			Electrics->StartAlarm();
+			if (AStreetPeople* People = AStreetPeople::Find(GetWorld()))
+			{
+				People->ReportCrime(ECrime::Theft, GetActorLocation(), nullptr);
+			}
+		}
+		// Steps into it, and then through the hole to the button
+		const float Into = Ease((Progress - 0.06f) / (Lands - 0.06f)) * (1.f - Ease((Progress - Lands - 0.04f) / 0.24f));
+		const float Leans = Ease((Progress - 0.6f) / 0.12f) * (1.f - Ease((Progress - 0.86f) / 0.14f));
+		PlaceDriver(DoorStandOffset + FVector2D(40.0, 21.0) * Into + FVector2D(0.0, 13.0) * Leans, StandHeight, WalkYaw);
+		Body->SetScriptedSpeed(Progress < Lands ? 0.f : Into > 0.02f && Progress < Lands + 0.28f ? 60.f : 0.f);
+		HoldDoor(DoorButton, Ease((Progress - 0.66f) / 0.14f) * (1.f - Ease((Progress - 0.9f) / 0.1f)));
+	}
+	else if (Opening == ECarLock::Newer)
+	{
+		// Up and down beside the glass until something clicks. Looks as if he has lost his key
+		const float Holding = Ease(Progress / 0.14f) * (1.f - Ease((Progress - 0.9f) / 0.1f));
+		const float Search = 2.6f * FMath::Sin(DoorTime * 7.f) + 1.6f * FMath::Sin(DoorTime * 11.3f);
+		HoldDoor(DoorSlit + FVector(3.0 * FMath::Sin(DoorTime * 2.3f), 0.0, Search), Holding);
+		PlaceDriver(DoorStandOffset + FVector2D(0.0, 14.0) * Holding, StandHeight, WalkYaw + 5.f * FMath::Sin(DoorTime * 1.9f) * Holding);
+		if (Reached(0, 0.3f) || Reached(1, 0.62f))
+		{
+			Sound(EGunSound::Click, 0.25f);
+		}
+		if (Reached(2, 0.88f))
+		{
+			Sound(EGunSound::Click, 0.6f);
+			bQuietly = true;
 		}
 	}
 	else
 	{
-		TrackerTime = 14.f;
-		Police->TakeTip(GetActorLocation());
+		// Holds the box against the door. It thinks, and then the car greets its owner
+		HoldDoor(DoorHandle + FVector(6.0, -7.0, 9.0), Ease(Progress / 0.2f) * (1.f - Ease((Progress - 0.88f) / 0.12f)));
+		PlaceDriver(DoorStandOffset, StandHeight, WalkYaw);
+		if (Reached(0, 0.4f))
+		{
+			Sound(EGunSound::Beep, 0.3f);
+		}
+		if (Reached(1, 0.82f))
+		{
+			Sound(EGunSound::Beep, 0.6f);
+			Sound(EGunSound::Click, 0.6f);
+			Electrics->Greet();
+			// It believes him, all of it
+			bQuietly = true;
+			bHotwired = true;
+			bStolen = true;
+			Driver->NoteCarStarted();
+		}
+	}
+	if (Progress >= 1.f)
+	{
+		bUnlocked = true;
+		StartDoorAction(EDoorAction::OpenFromOutside);
 	}
 }
 
@@ -2432,7 +2553,10 @@ void AHasanCar::SitReady()
 	if (!bHasansCar && !bHotwired)
 	{
 		HotwireStep = 0;
-		Electrics->StartAlarm();
+		if (!bQuietly)
+		{
+			Electrics->StartAlarm();
+		}
 		StartDoorAction(EDoorAction::Hotwire);
 		return;
 	}

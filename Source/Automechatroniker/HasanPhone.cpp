@@ -39,11 +39,14 @@ namespace
 	constexpr float FamilyPatience = 12.f;
 	/** From this step on the family is in the chat */
 	constexpr int32 FamilyStep = 5;
-	/** How far the phone can look at a car (cm), and from how near he gets at its cables */
+	/** How far the phone can look at a car (cm) */
 	constexpr double CheckReach = 1500.0;
-	constexpr double PullReach = 360.0;
 
 	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::CarCheck, EPhoneApp::Save, EPhoneApp::Settings };
+	constexpr int32 ClonerPrice = 900;
+	const FPhoneReply ClonerOffer = { EContact::Edi, TEXT("One key cloner. CHF 900."), TEXT("Done. It is in your jacket. No, I will not say since when.") };
+	const TCHAR* const ClonerTooPoor = TEXT("Cousin. 900 francs. Not 900 feelings. Come back with money.");
+
 	const double MapWidths[] = { 300.0, 600.0, 1500.0, 7424.0 };
 
 	FPhoneMapDrawer& PhoneMapDrawer()
@@ -294,11 +297,29 @@ void UHasanPhoneComponent::UpdateMama(float DeltaTime)
 	}
 }
 
+void UHasanPhoneComponent::AddClonerOffer(EContact Who, TArray<const FPhoneReply*>& Out) const
+{
+	if (Who == EContact::Edi && bClonerOffered && !bCloner)
+	{
+		Out.Add(&ClonerOffer);
+	}
+}
+
+void UHasanPhoneComponent::OfferCloner()
+{
+	if (!bClonerOffered)
+	{
+		bClonerOffered = true;
+		Bring(EContact::Edi, TEXT("You pull at a car that is smarter than you. I have a box that tells it you are its key. CHF 900, family price. Write me."));
+	}
+}
+
 void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& Out) const
 {
 	Out.Reset();
 	if (!GetChat(Who).bOpen)
 	{
+		AddClonerOffer(Who, Out);
 		return;
 	}
 	for (const FPhoneReply& Reply : PhoneLines::GetReplies())
@@ -308,6 +329,7 @@ void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& 
 			Out.Add(&Reply);
 		}
 	}
+	AddClonerOffer(Who, Out);
 }
 
 void UHasanPhoneComponent::ReplyTo(int32 Index)
@@ -319,9 +341,15 @@ void UHasanPhoneComponent::ReplyTo(int32 Index)
 		return;
 	}
 	FPhoneChat& Chat = Chats[static_cast<int32>(Partner)];
-	Chat.bOpen = false;
+	const bool bBuys = Replies[Index] == &ClonerOffer;
+	Chat.bOpen = Chat.bOpen && bBuys;
 	Chat.Messages.Add({ Replies[Index]->Text, GetHourText(GetWorld()), true });
 	const TCHAR* Back = Replies[Index]->Back;
+	if (bBuys)
+	{
+		bCloner = GetHasan()->Wallet->Pay(ClonerPrice);
+		Back = bCloner ? Back : ClonerTooPoor;
+	}
 	if (Partner == EContact::Mama)
 	{
 		// She is only at ease again if he has let her wait
@@ -410,7 +438,6 @@ void UHasanPhoneComponent::Enter(EPhoneApp NewApp)
 	Row = 0;
 	Checked = nullptr;
 	CheckTime = 0.f;
-	PullTime = 0.f;
 	if (App == EPhoneApp::Chat)
 	{
 		Chats[static_cast<int32>(Partner)].Unread = 0;
@@ -519,11 +546,6 @@ void UHasanPhoneComponent::Confirm()
 		break;
 
 	case EPhoneApp::CarCheck:
-		if (CanPullTracker() && PullTime <= 0.f)
-		{
-			PullTime = 0.001f;
-			Answer.Reset();
-		}
 		break;
 
 	case EPhoneApp::Map:
@@ -558,12 +580,6 @@ void UHasanPhoneComponent::GoBack()
 	}
 }
 
-bool UHasanPhoneComponent::CanPullTracker() const
-{
-	const AHasanCar* Car = Checked.Get();
-	return Car && CheckTime >= CheckLength && Car->GetFacts().bTracker && FVector::Dist2D(Car->GetActorLocation(), GetOwner()->GetActorLocation()) < PullReach && Car->GetVelocity().Size() < 30.0;
-}
-
 void UHasanPhoneComponent::UpdateCheck(float DeltaTime)
 {
 	// ---- What he points at: the car closest to the middle of the picture ----
@@ -589,7 +605,6 @@ void UHasanPhoneComponent::UpdateCheck(float DeltaTime)
 	{
 		Checked = Best;
 		CheckTime = 0.f;
-		PullTime = 0.f;
 		Answer.Reset();
 	}
 	const bool bKnew = CheckTime >= CheckLength;
@@ -597,19 +612,6 @@ void UHasanPhoneComponent::UpdateCheck(float DeltaTime)
 	if (!bKnew && CheckTime >= CheckLength)
 	{
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, Hasan->GetActorLocation(), 0.4f);
-	}
-
-	// ---- The box with the red light under the dashboard ----
-	if (PullTime > 0.f)
-	{
-		PullTime = CanPullTracker() ? PullTime + DeltaTime : 0.f;
-		if (PullTime >= PullLength)
-		{
-			PullTime = 0.f;
-			Checked->PullTracker();
-			Answer = TEXT("Out. It sends its last position from the next bin.");
-			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Zap, Checked->GetActorLocation(), 0.5f);
-		}
 	}
 }
 
@@ -728,6 +730,7 @@ void UHasanPhoneComponent::Write(UAutoSaveGame& Game) const
 		Game.Numbers.Add(FString::Printf(TEXT("Phone.Open%d"), Who), Chats[Who].bOpen ? 1.0 : 0.0);
 	}
 	Game.Numbers.Add(TEXT("Phone.Mama"), MamaStep);
+	Game.Numbers.Add(TEXT("Phone.Cloner"), bCloner ? 2.0 : bClonerOffered ? 1.0 : 0.0);
 }
 
 void UHasanPhoneComponent::Read(const UAutoSaveGame& Game)
@@ -768,5 +771,8 @@ void UHasanPhoneComponent::Read(const UAutoSaveGame& Game)
 	}
 	const double* Mama = Game.Numbers.Find(TEXT("Phone.Mama"));
 	MamaStep = Mama ? FMath::RoundToInt32(*Mama) : 0;
+	const double* Cloner = Game.Numbers.Find(TEXT("Phone.Cloner"));
+	bCloner = Cloner && *Cloner > 1.5;
+	bClonerOffered = Cloner && *Cloner > 0.5;
 	MamaTime = 0.f;
 }

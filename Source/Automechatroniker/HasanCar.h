@@ -72,7 +72,11 @@ enum class EDoorAction : uint8
 	/** The same from the passenger seat */
 	PushOut,
 	/** Not his car: two wires under the wheel */
-	Hotwire
+	Hotwire,
+	/** Not his car either: through the window, or with a tool. See ECarLock */
+	BreakIn,
+	/** Pulls at the handle, and that is all */
+	Rattle
 };
 
 /** Something hard touched the car during the last physics step. */
@@ -81,6 +85,18 @@ struct FCarHit
 	TWeakObjectPtr<const UBoxComponent> Other;
 	FVector Point = FVector::ZeroVector;
 	FVector Normal = FVector::ZeroVector;
+};
+
+/** How somebody without a key gets into a parked car */
+enum class ECarLock : uint8
+{
+	Open,
+	/** An old car: an elbow through the window. Fast and loud */
+	Old,
+	/** A slim tool beside the window. Nobody hears it, but it takes a while */
+	Newer,
+	/** Only opens to its own key, or to something that says it is the key: see UHasanPhoneComponent::HasCloner */
+	Clever
 };
 
 /** See AHasanCar::GetFacts. The same car always answers the same, apart from what has happened to it. */
@@ -93,11 +109,10 @@ struct FCarFacts
 	/** 0..1 */
 	float Damage = 0.f;
 	int32 FlatTyres = 0;
-	bool bLocked = false;
+	ECarLock Lock = ECarLock::Open;
 	bool bAlarm = false;
-	/** There is one, and it still works */
+	/** Its owner can look where it is. Whoever buys it has to take that out first */
 	bool bTracker = false;
-	bool bTrackerPulled = false;
 };
 
 /**
@@ -148,12 +163,14 @@ public:
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	/** Somebody has lent it to him: no wires, no alarm, and nobody phones the police */
 	void GiveKey() { bHotwired = true; }
+	/** The doors are not locked (any more) */
+	void Unlock() { bUnlocked = true; }
+	/** He shoots out of the driver's window */
+	void OpenForGun();
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
 
 	/** What a mechanic with a phone finds out about it */
 	FCarFacts GetFacts() const;
-	/** Tells its owner where it is. Quiet from now on. */
-	void PullTracker() { bTrackerPulled = true; }
 	/** Where he stands to open it (in the world, on the road) */
 	FVector GetTrunkPlace() const;
 	/** Puts these weapons on the floor of the trunk (slots of UHasanWeaponsComponent). */
@@ -574,11 +591,14 @@ private:
 	bool bBelt = false;
 	/** He took it from somebody, and nobody has lent it to him */
 	bool bStolen = false;
-	bool bTrackerPulled = false;
-	bool bTrackerTold = false;
-	/** Seconds until its owner looks where it is */
-	float TrackerTime = 70.f;
-	void UpdateTracker(float DeltaSeconds);
+	/** He has opened it once */
+	bool bUnlocked = false;
+	/** Without noise: then the alarm has not noticed anything */
+	bool bQuietly = false;
+	ECarLock Opening = ECarLock::Open;
+	int32 OpenStep = 0;
+	/** One picture of EDoorAction::BreakIn */
+	void BreakOpen(float DeltaSeconds);
 	bool bCarAim = false;
 	bool bCarFire = false;
 	int32 HotwireStep = 0;

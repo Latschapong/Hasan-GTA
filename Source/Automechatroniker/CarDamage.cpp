@@ -121,9 +121,10 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 		BodyMesh->SetMaterial(Speck, Cracks);
 	}
 
-	const FVector Middles[NumWindows] = { FVector(52.0, 0.0, 50.0), FVector(-164.0, 0.0, 48.0), FVector(-105.0, -67.0, 48.0), FVector(-105.0, 67.0, 48.0) };
+	const FVector Middles[NumWindows] = { FVector(52.0, 0.0, 50.0), FVector(-164.0, 0.0, 48.0), FVector(-105.0, -67.0, 48.0), FVector(-105.0, 67.0, 48.0),
+		FVector(0.0, -67.0, 48.0), FVector(0.0, 67.0, 48.0) };
 	Windows.SetNum(NumWindows);
-	for (const ECarPart Kind : { ECarPart::Body, ECarPart::Hatch })
+	for (const ECarPart Kind : { ECarPart::Body, ECarPart::Hatch, ECarPart::DoorLeft, ECarPart::DoorRight })
 	{
 		const FAutoModel& Model = *Parts[static_cast<int32>(Kind)].Model;
 		for (int32 Section = 0; Section < Model.NumSections; ++Section)
@@ -852,6 +853,26 @@ void UCarDamageComponent::SmashWindow(const FVector& Point)
 	}
 }
 
+void UCarDamageComponent::RollWindowDown(int32 Door)
+{
+	FCarWindow& Window = Windows[FirstDoorWindow + Door];
+	if (Window.Section >= 0 && !Window.bGone)
+	{
+		Window.bGone = true;
+		GetMesh(Window.Part)->SetMeshSectionVisible(Window.Section, false);
+	}
+}
+
+void UCarDamageComponent::SmashDoorWindow(int32 Door)
+{
+	FCarWindow& Window = Windows[FirstDoorWindow + Door];
+	if (Window.Section >= 0 && !Window.bGone)
+	{
+		ReadModels();
+		BreakWindow(Window);
+	}
+}
+
 void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& Point)
 {
 	if (!Cracks)
@@ -869,8 +890,9 @@ void UCarDamageComponent::CrackWindow(const FCarWindow& Window, const FVector& P
 		: FMath::Clamp(Point.Y, -Reach, Reach);
 	const FDentedSection& Section = Parts[static_cast<int32>(Window.Part)].Sections[Window.Section];
 	TArray<FVector2D> UVs;
-	for (const FVector& Position : Section.RestPositions)
+	for (const FVector& Rest : Section.RestPositions)
 	{
+		const FVector Position = Rest + Parts[static_cast<int32>(Window.Part)].Offset;
 		const double Across = (bSideWindow ? Position.X : Position.Y) - Middle;
 		UVs.Add(FVector2D(0.5 + Across / 230.0, 0.5 - (Position.Z - Window.Middle.Z + 6.0) / 230.0));
 	}

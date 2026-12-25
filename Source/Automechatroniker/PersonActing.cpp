@@ -90,6 +90,21 @@ namespace
 			Hit[EHasanBone::UpperArmR] = Spread(16.f, 1.f) * Turn(4.f) * Swing(84.f);
 			Hit[EHasanBone::ForearmR] = Turn(-52.f) * Swing(34.f);
 			break;
+		case EPersonMove::Elbow:
+			// The forearm folded, the whole back behind it
+			Keys.WindAt = 0.4f;
+			Keys.HitAt = 0.56f;
+			Keys.HoldTo = 0.68f;
+			Wind[EHasanBone::Chest] = Turn(30.f) * Lean(2.f);
+			Wind[EHasanBone::Head] = Turn(-44.f) * Lean(4.f);
+			Wind[EHasanBone::UpperArmR] = Spread(40.f, 1.f) * Swing(-10.f);
+			Wind[EHasanBone::ForearmR] = Turn(-30.f) * Swing(128.f);
+			Hit[EHasanBone::Pelvis] = Turn(-14.f) * Lean(6.f);
+			Hit[EHasanBone::Chest] = Turn(-62.f) * Lean(12.f);
+			Hit[EHasanBone::Head] = Turn(70.f) * Tip(-8.f) * Lean(14.f);
+			Hit[EHasanBone::UpperArmR] = Turn(-8.f) * Spread(88.f, 1.f);
+			Hit[EHasanBone::ForearmR] = Turn(-78.f) * Swing(118.f);
+			break;
 		case EPersonMove::Kick:
 			Keys.WindAt = 0.3f;
 			Keys.HitAt = 0.5f;
@@ -689,5 +704,5 @@ float FPersonActing::GetFists() const
 {
 	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab ? 1.f : Of == EPersonAct::Eat ? 0.55f : Of == EPersonAct::Read ? 0.35f : 0.f; };
 	const float Acted = FMath::Lerp(Closed(LastAct), Closed(Act), ActAlpha);
-	return Move >= EPersonMove::Jab && Move <= EPersonMove::BellyPush ? 1.f : Acted;
+	return (Move >= EPersonMove::Jab && Move <= EPersonMove::BellyPush) || Move == EPersonMove::Elbow ? 1.f : Acted;
 }

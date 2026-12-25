@@ -67,7 +67,9 @@ enum class EPersonMove : uint8
 	Takedown,
 	Throw, PickUp,
 	FlinchHigh, FlinchLow, FlinchBack,
-	DodgeLeft, DodgeRight, DodgeBack
+	DodgeLeft, DodgeRight, DodgeBack,
+	/** Through a window */
+	Elbow
 };
 
 /** Mixes these poses over standing, walking and running. The same for Hasan and for everybody else. */

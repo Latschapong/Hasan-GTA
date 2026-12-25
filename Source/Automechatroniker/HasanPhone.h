@@ -111,10 +111,10 @@ public:
 	/** The car he points the phone at, or null, and how much of it is read (0..1) */
 	const AHasanCar* GetChecked() const { return Checked.Get(); }
 	float GetCheckPart() const { return FMath::Min(1.f, CheckTime / CheckLength); }
-	/** He stands beside a car that tells somebody where it is */
-	bool CanPullTracker() const;
-	/** 0..1, or 0 if he does not do it */
-	float GetPullPart() const { return PullTime / PullLength; }
+	/** Edi's little box that says it is the key */
+	bool HasCloner() const { return bCloner; }
+	/** He would have needed it: now Edi has one for sale */
+	void OfferCloner();
 	/** Metres across the screen of the map */
 	double GetMapWidth() const;
 	/** A new message, for a few seconds. Null if there is none. */
@@ -154,6 +154,7 @@ private:
 	void Enter(EPhoneApp NewApp);
 	int32 CountRows() const;
 	void ReplyTo(int32 Index);
+	void AddClonerOffer(EContact Who, TArray<const FPhoneReply*>& Out) const;
 	AHasanCharacter* GetHasan() const;
 
 	UPROPERTY(Transient)
@@ -166,13 +167,13 @@ private:
 	EContact Partner = EContact::Mama;
 	FString Answer;
 	int32 MapZoom = 1;
+	bool bCloner = false;
+	bool bClonerOffered = false;
 
-	/** Seconds until the phone knows everything about a car, and until a tracker is out */
+	/** Seconds until the phone knows everything about a car */
 	static constexpr float CheckLength = 1.1f;
-	static constexpr float PullLength = 2.8f;
 	TWeakObjectPtr<AHasanCar> Checked;
 	float CheckTime = 0.f;
-	float PullTime = 0.f;
 
 	FPhoneChat Chats[PhoneLines::NumContacts];
 	TArray<FComing> Coming;

@@ -88,7 +88,7 @@ namespace AutoModels
 
 	/** The windows of the car are see-through; each has its own colour in the model (front, rear, left, right). */
 	inline constexpr uint32 FirstWindowColor = 0x1c2a33;
-	inline constexpr int32 NumWindows = 4;
+	inline constexpr int32 NumWindows = 6;
 
 	/** Head lamps, tail lamps and indicators, always left and right: each has its own colour too, so it can break by itself. */
 	inline constexpr int32 NumLamps = 6;
