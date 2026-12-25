@@ -11,6 +11,7 @@
 #include "HasanPhone.h"
 #include "HasanWeapons.h"
 #include "ImpoundYard.h"
+#include "JobBoard.h"
 #include "Mission.h"
 
 #include "Engine/Engine.h"
@@ -59,6 +60,8 @@ void AAutoGameMode::StartPlay()
 		BuildDemoStreet(StartTransform);
 	}
 
+	const FRotator YardTurn(0.0, StartTransform.Rotator().Yaw, 0.0);
+	AJobBoard::Put(World, FTransform(YardTurn, StartTransform.GetLocation()));
 	AMissions::Get(World);
 
 	if (GEngine)

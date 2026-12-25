@@ -100,6 +100,8 @@ public:
 
 	/** Whoever knows the roads tells how to find a way. bOnlyIfNone: does not replace somebody else's. */
 	void SetRoads(const FPoliceFindPlace& NewFindPlace, const FPoliceFindRoute& NewFindRoute, bool bOnlyIfNone = false);
+	/** Others may ask too: see FPoliceFindPlace. False: nobody knows the roads here, or there is no free place */
+	bool FindRoad(const FVector& Near, double Nearest, double Furthest, FTransform& Out) const { return FindPlace && FindPlace(Near, Nearest, Furthest, Out); }
 
 	/** Whoever has trees tells where they are. Roofs and tunnels are found without it. */
 	void SetCover(const FPoliceIsCovered& NewIsCovered) { IsCovered = NewIsCovered; }

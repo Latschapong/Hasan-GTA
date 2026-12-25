@@ -135,7 +135,7 @@ void FMissionScreen::DrawMarkers(const AMissions& Missions)
 	for (const FMissionMarker& Marker : Markers)
 	{
 		const double Metres = (Marker.Place - Hasan->GetActorLocation()).Size() / 100.0;
-		if (Marker.bStart && Metres > 60.0)
+		if (Marker.bStart && Metres > (Marker.bJob ? 14.0 : 60.0))
 		{
 			continue; // the map shows it
 		}

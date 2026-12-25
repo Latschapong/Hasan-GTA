@@ -11,6 +11,7 @@
 #include "CrashEffects.h"
 #include "Explosive.h"
 #include "GunSounds.h"
+#include "TowCrane.h"
 #include "TyreSound.h"
 #include "EngineSound.h"
 #include "HasanBodyComponent.h"
@@ -286,6 +287,13 @@ void AHasanCar::WakeUp(float Seconds)
 	}
 }
 
+void AHasanCar::SetTowed(bool bNewTowed, float Braking)
+{
+	bTowed = bNewTowed;
+	TowBraking = bTowed ? Braking : 0.f;
+	WakeUp(bTowed ? 0.5f : 2.f);
+}
+
 void AHasanCar::PushUp(double Upwards, const FVector& Where)
 {
 	WakeUp(1.f);
@@ -429,6 +437,21 @@ void AHasanCar::BurstTyre(int32 Wheel)
 		Effects->AddChips(Place + Out * 12.0, Out + FVector(0.0, 0.0, 0.4), GetVelocity(), FLinearColor(0.012f, 0.012f, 0.013f), 9, 2.6f);
 		Effects->AddDust(Place + Out * 14.0 - FVector(0.0, 0.0, 12.0), Out, 20.f);
 	}
+}
+
+void AHasanCar::SetFlatTyre(int32 WheelIndex, bool bFlat)
+{
+	FCarWheel& Wheel = Wheels[WheelIndex];
+	Wheel.bBurst = bFlat;
+	Wheel.Flat = bFlat ? 1.f : 0.f;
+	Wheel.FlatWay = 0.f;
+	Wheel.bRubberGone = false;
+	if (TyreSection >= 0)
+	{
+		WheelMeshes[WheelIndex]->SetMeshSectionVisible(TyreSection, true);
+	}
+	SquashTyre(WheelIndex);
+	WakeUp(1.5f);
 }
 
 float AHasanCar::GetTyreRadius(int32 Wheel) const
@@ -706,9 +729,10 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float MaxReverse = FMath::Max(MaxReverseKmh / 0.036f, 1.f);
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
-	const bool bParked = !IsDriven() && !bRollingOn;
-	const float ThrottleNow = bParked ? 0.f : ThrottleInput;
-	const float BrakeNow = bParked ? 0.f : BrakeInput;
+	const bool bAlone = !IsDriven() && !bRollingOn;
+	const float ThrottleNow = bAlone ? 0.f : ThrottleInput;
+	const float BrakeNow = bAlone ? 0.f : BrakeInput;
+	const bool bParked = bAlone && !bTowed;
 
 	// ---- What the pedals ask for (acceleration in cm/s^2) ----
 	const float GearFactor = UpdateGears(DeltaSeconds, ForwardSpeed, ThrottleNow);
@@ -740,7 +764,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 	// Coasting slows the car quickly; with a foot on the pedal only a little air drag is left,
 	// otherwise the car would never get past 50 km/h
-	const float Resistance = (ThrottleNow > 0.01f || BrakeNow > 0.01f) ? 0.02f : RollingResistance;
+	const float Resistance = (ThrottleNow > 0.01f || BrakeNow > 0.01f || bTowed) ? 0.02f : RollingResistance;
 
 	const float SteerRatio = FMath::Clamp(FMath::Abs(ForwardSpeed) * 0.036f / FMath::Max(CalmSteerKmh, 1.f), 0.f, 1.f);
 	// Both pedals at once: the front brakes hold the car and the rear wheels spin on the spot
@@ -769,7 +793,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	const float TailOut = Ease((FMath::Abs(TailAngle) - 3.f) / FMath::Lerp(DriftAngle, DriftAngleInDrift, Drifting));
 
 	// The handbrake starts a drift, and it is over when the car points where it goes again
-	if (bHandbrake && !bParked && FMath::Abs(ForwardSpeed) > 400.f)
+	if (bHandbrake && !bAlone && FMath::Abs(ForwardSpeed) > 400.f)
 	{
 		Drifting = 1.f;
 	}
@@ -814,7 +838,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		// Braked hard, a wheel turns slower than the road runs by
 		const bool bSkids = BrakeAccel > BrakeDeceleration * 0.85f && FMath::Abs(ForwardSpeed) > 500.f && !(bBurnout && !bFront);
 		const float RimSpeed = ForwardSpeed * (bSkids ? 0.35f : 1.f) + Wheel.Spin;
-		if (WheelMeshes.IsValidIndex(WheelIndex) && WheelMeshes[WheelIndex] && (bFront || !bHandbrake) && RimSpeed != 0.f)
+		if (WheelMeshes.IsValidIndex(WheelIndex) && WheelMeshes[WheelIndex] && (bFront || !bHandbrake || bTowed) && RimSpeed != 0.f)
 		{
 			Wheel.Turned = FMath::Fmod(Wheel.Turned + RimSpeed / FMath::Max(TyreRadius, 1.f) * DeltaSeconds, UE_TWO_PI);
 			WheelMeshes[WheelIndex]->SetRelativeRotation(FQuat(FVector(0.0, 1.0, 0.0), Wheel.Turned));
@@ -869,7 +893,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const FVector WheelRight = bFront ? RightDir.RotateAngleAxis(SteerDeg, Up) : RightDir;
 
 		// 2) Side grip: cancel sideways sliding (less at the back with the handbrake = drift)
-		const bool bRearLocked = !bFront && (bHandbrake || bParked);
+		const bool bRearLocked = !bFront && !bTowed && (bHandbrake || bParked);
 		const float Grip = bRearLocked ? HandbrakeRearGrip : SideGrip;
 		const float SideVelocity = FVector::DotProduct(PointVelocity, WheelRight);
 		// The rear tyres let go a little earlier than the front ones, more so when they spin. The further the tail
@@ -887,6 +911,10 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		if (bRearLocked || bParked)
 		{
 			WheelBrake = FMath::Max(WheelBrake, BrakeDeceleration);
+		}
+		else if (bTowed)
+		{
+			WheelBrake = FMath::Max(WheelBrake, 0.8f * BrakeDeceleration * TowBraking);
 		}
 		if (WheelBrake > 0.f)
 		{

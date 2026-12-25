@@ -21,6 +21,8 @@ enum class ESpeaker : uint8
 	/** On the phone of the police */
 	Dispatcher,
 	Radio,
+	/** Whoever he works for in a job of the garage */
+	Customer,
 	Num
 };
 

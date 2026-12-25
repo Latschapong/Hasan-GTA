@@ -3,6 +3,7 @@
 #include "Mission.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
+#include "GarageJobs.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -57,6 +58,7 @@ void AMissions::BeginPlay()
 	Super::BeginPlay();
 
 	All.Add(MakeShared<FMissionNightShift>());
+	GarageJobs::AddAll(All);
 	for (const TSharedRef<FMission>& Each : All)
 	{
 		Each->Missions = this;
@@ -200,15 +202,19 @@ int32 AMissions::FindStartHere(const AHasanCharacter& Hasan) const
 	{
 		return INDEX_NONE;
 	}
+	int32 Best = INDEX_NONE;
+	double Nearest = MissionReach;
 	for (int32 Index = 0; Index < All.Num(); ++Index)
 	{
 		FVector Place;
-		if (!IsDone(All[Index]->GetName()) && All[Index]->FindStart(*GetWorld(), Place) && (Place - Hasan.GetActorLocation()).Size() < MissionReach)
+		const double Far = !IsDone(All[Index]->GetName()) && All[Index]->FindStart(*GetWorld(), Place) ? (Place - Hasan.GetActorLocation()).Size() : MissionReach;
+		if (Far < Nearest)
 		{
-			return Index;
+			Nearest = Far;
+			Best = Index;
 		}
 	}
-	return INDEX_NONE;
+	return Best;
 }
 
 bool AMissions::StartMission(int32 Index)
@@ -318,7 +324,11 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 	{
 		return;
 	}
-	Done.AddUnique(All[Current]->GetName());
+	const bool bJob = All[Current]->IsJob();
+	if (!bJob)
+	{
+		Done.AddUnique(All[Current]->GetName());
+	}
 	PassedTitle = All[Current]->GetTitle();
 	PassedText = UHasanWalletComponent::ToText(Francs);
 	if (Extra)
@@ -328,7 +338,14 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 	PassedTime = 0.f;
 	if (AHasanCharacter* Hasan = GetHasan())
 	{
-		Hasan->Wallet->AddCash(Francs);
+		if (bJob)
+		{
+			Hasan->Wallet->AddToAccount(Francs);
+		}
+		else
+		{
+			Hasan->Wallet->AddCash(Francs);
+		}
 	}
 	Finish(true);
 }
@@ -390,13 +407,17 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	{
 		return;
 	}
+	bool bJobs = false;
 	for (const TSharedRef<FMission>& Each : All)
 	{
 		FVector Place;
-		if (!IsDone(Each->GetName()) && Each->FindStart(*GetWorld(), Place))
+		if (IsDone(Each->GetName()) || (Each->IsJob() && bJobs) || !Each->FindStart(*GetWorld(), Place))
 		{
-			OutMarkers.Add({ Place, Each->GetTitle(), true });
+			continue;
 		}
+		// One arrow for the whole board
+		bJobs |= Each->IsJob();
+		OutMarkers.Add({ Place, Each->IsJob() ? FString(TEXT("Jobs")) : FString(Each->GetTitle()), true, Each->IsJob() });
 	}
 }
 

@@ -376,7 +376,7 @@ void FPersonActing::Update(float DeltaTime)
 
 bool FPersonActing::KeepsLegs(EPersonAct OfAct)
 {
-	return OfAct != EPersonAct::Cower && OfAct != EPersonAct::Kneel && OfAct != EPersonAct::LieOnBack && OfAct != EPersonAct::Crawl && OfAct != EPersonAct::Sit && OfAct != EPersonAct::Lounge && OfAct != EPersonAct::Sleep;
+	return OfAct != EPersonAct::Cower && OfAct != EPersonAct::Kneel && OfAct != EPersonAct::Wrench && OfAct != EPersonAct::LieOnBack && OfAct != EPersonAct::Crawl && OfAct != EPersonAct::Sit && OfAct != EPersonAct::Lounge && OfAct != EPersonAct::Sleep;
 }
 
 float FPersonActing::GetLying() const
@@ -554,6 +554,37 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::ForearmR] = Turn(16.f) * Spread(-15.f, 1.f) * Swing(135.f);
 		Pose[EHasanBone::UpperArmL] = Spread(10.f, -1.f) * Swing(20.f + 16.f * Talk);
 		Pose[EHasanBone::ForearmL] = Turn(14.f) * Swing(58.f + 26.f * Talk);
+		break;
+	}
+	case EPersonAct::Wrench:
+	{
+		// Pulls slowly, and quickly back with the ratchet
+		const float Beat = FMath::Fmod(Time * 1.7f, 1.f);
+		const float Work = Beat < 0.7f ? FMath::SmoothStep(0.f, 1.f, Beat / 0.7f) : 1.f - FMath::SmoothStep(0.f, 1.f, (Beat - 0.7f) / 0.3f);
+		Pose[EHasanBone::Pelvis] = Lean(9.f);
+		Pose[EHasanBone::Chest] = Lean(17.f - 5.f * Work) * Turn(-5.f + 9.f * Work);
+		Pose[EHasanBone::Head] = Lean(12.f) * Turn(4.f * FMath::Sin(Time * 0.6f));
+		Pose[EHasanBone::ThighL] = Turn(-14.f) * Swing(104.f);
+		Pose[EHasanBone::ShinL] = Swing(-95.f);
+		Pose[EHasanBone::FootL] = Swing(-4.f);
+		Pose[EHasanBone::ThighR] = Turn(12.f) * Swing(2.f);
+		Pose[EHasanBone::ShinR] = Swing(-94.f);
+		Pose[EHasanBone::FootR] = Swing(-38.f);
+		Pose[EHasanBone::UpperArmR] = Turn(-12.f) * Spread(10.f, 1.f) * Swing(44.f - 9.f * Work);
+		Pose[EHasanBone::ForearmR] = Turn(-14.f) * Swing(30.f + 24.f * Work);
+		Pose[EHasanBone::UpperArmL] = Turn(10.f) * Spread(8.f, -1.f) * Swing(50.f);
+		Pose[EHasanBone::ForearmL] = Turn(14.f) * Swing(24.f);
+		break;
+	}
+	case EPersonAct::BendOver:
+	{
+		const float Work = FMath::Sin(Time * 5.f) * (0.6f + 0.4f * FMath::Sin(Time * 1.9f));
+		Pose[EHasanBone::Chest] = Lean(47.f + 2.f * Work) * Turn(4.f * Work);
+		Pose[EHasanBone::Head] = Lean(-6.f) * Turn(6.f * FMath::Sin(Time * 0.7f));
+		Pose[EHasanBone::UpperArmR] = Turn(-6.f) * Spread(11.f, 1.f) * Swing(52.f + 5.f * Work);
+		Pose[EHasanBone::ForearmR] = Turn(-14.f) * Swing(42.f + 9.f * Work);
+		Pose[EHasanBone::UpperArmL] = Turn(6.f) * Spread(11.f, -1.f) * Swing(58.f);
+		Pose[EHasanBone::ForearmL] = Turn(14.f) * Swing(36.f - 4.f * Work);
 		break;
 	}
 	case EPersonAct::Fiddle:

@@ -27,7 +27,7 @@ namespace
 
 const TCHAR* FMissionTalk::GetName(ESpeaker Who)
 {
-	static const TCHAR* const Names[] = { TEXT("Hasan"), TEXT("Kevin"), TEXT("Herr Bünzli"), TEXT("Edi"), TEXT("Frau Hufschmid"), TEXT("Wachtmeister Brändli"), TEXT("Police, on the phone"), TEXT("Radio") };
+	static const TCHAR* const Names[] = { TEXT("Hasan"), TEXT("Kevin"), TEXT("Herr Bünzli"), TEXT("Edi"), TEXT("Frau Hufschmid"), TEXT("Wachtmeister Brändli"), TEXT("Police, on the phone"), TEXT("Radio"), TEXT("Customer") };
 	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(ESpeaker::Num));
 	return Names[static_cast<int32>(Who)];
 }

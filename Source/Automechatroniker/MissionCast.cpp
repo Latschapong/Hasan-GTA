@@ -24,7 +24,7 @@
 namespace
 {
 	/** Through the door of a car (s) */
-	constexpr float MateDoorTime = 0.85f;
+	constexpr float MateDoorTime = 1.05f;
 	/** Middle of the body above the ground */
 	constexpr double MateHalfHeight = 92.0;
 	/** Front end of the weed burner, measured from the hand */
@@ -137,6 +137,16 @@ void AMate::PutInCar(AHasanCar* Car)
 	Car->SetPassenger(this);
 	RideTime = -1.f;
 	SitIn(Car, Car->GetSeatPlace(1.f));
+}
+
+void AMate::GetOut()
+{
+	if (IsRiding() && Ride.IsValid())
+	{
+		bGetsOut = true;
+		RideTime = 0.f;
+		Ride->ThrowDoorOpen(1);
+	}
 }
 
 void AMate::Talk(float Seconds, bool bLoud)
@@ -254,13 +264,14 @@ void AMate::MoveThroughDoor(float DeltaSeconds)
 	}
 	const float Part = FMath::Clamp(RideTime / MateDoorTime, 0.f, 1.f);
 	const float In = bGetsOut ? 1.f - Part : Part;
-	// Down under the roof while beside the car, then across onto the seat
+	// Down under the roof while beside the car, then across onto the seat, and the legs come in last
 	const FVector Seat = Car->GetSeatPlace(1.f);
 	const FVector Outside(MateDoorPlace.X, MateDoorPlace.Y, HasanCarShape::GroundHeight + MateHalfHeight);
-	const double Aside = FMath::SmoothStep(0.f, 1.f, In);
-	const double Down = FMath::SmoothStep(0.15f, 0.75f, In);
+	const double Aside = FMath::SmoothStep(0.f, 0.72f, In);
+	const double Down = FMath::SmoothStep(0.1f, 0.62f, In);
+	const double LegsIn = FMath::SmoothStep(0.62f, 1.f, In);
 	SetActorRelativeLocation(FVector(FMath::Lerp(Outside.X, Seat.X, Aside), FMath::Lerp(Outside.Y, Seat.Y, Aside), FMath::Lerp(Outside.Z, Seat.Z, Down)));
-	SetActorRelativeRotation(FRotator(0.0, 70.0 * (1.0 - Aside), 0.0));
+	SetActorRelativeRotation(FRotator(0.0, 86.0 * (1.0 - LegsIn), 0.0));
 	Body->Acting.SetAct(In > 0.55f ? EPersonAct::Sit : EPersonAct::None);
 	if (Part >= 1.f)
 	{

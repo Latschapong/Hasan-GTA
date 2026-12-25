@@ -403,6 +403,8 @@ private:
 	EPersonAct SceneAct = {};
 	bool bSurrendered = false;
 	float WorkTime = 0.f;
+	/** How high it is, from the middle of his body: kneels, bends over it or stands (cm) */
+	double WorkHigh = 0.0;
 	bool bArrested = false;
 	bool bSprinting = false;
 	bool bTumbling = false;

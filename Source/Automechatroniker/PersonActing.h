@@ -48,7 +48,11 @@ enum class EPersonAct : uint8
 	/** Both hands in the hair, under a shower */
 	Wash,
 	/** Something in the right hand goes to the mouth again and again */
-	Eat
+	Eat,
+	/** On one knee, both hands at something low in front: turns a bolt */
+	Wrench,
+	/** Standing, bent over something at the height of the belly: an engine */
+	BendOver
 };
 
 /** A short movement on top of that. */

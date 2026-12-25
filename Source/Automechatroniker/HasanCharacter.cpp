@@ -1516,6 +1516,7 @@ void AHasanCharacter::SwitchSurrender()
 void AHasanCharacter::WorkOn(const FVector& Thing)
 {
 	WorkTime = 0.12f;
+	WorkHigh = Thing.Z - GetActorLocation().Z;
 	const float Wanted = static_cast<float>((Thing - GetActorLocation()).Rotation().Yaw);
 	const FRotator Now = GetActorRotation();
 	SetActorRotation(FRotator(0.0, FMath::FixedTurn(static_cast<float>(Now.Yaw), Wanted, 300.f * GetWorld()->GetDeltaSeconds()), 0.0));
@@ -1532,7 +1533,7 @@ void AHasanCharacter::UpdateSurrender()
 	{
 		WorkTime -= GetWorld()->GetDeltaSeconds();
 		Weapons->PutAwayFor(0.4f);
-		Body->Acting->SetAct(EPersonAct::Fiddle);
+		Body->Acting->SetAct(WorkHigh < -45.0 ? EPersonAct::Wrench : WorkHigh < -4.0 ? EPersonAct::BendOver : EPersonAct::Fiddle);
 	}
 	if (Phone->IsOpen())
 	{

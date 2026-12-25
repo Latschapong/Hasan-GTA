@@ -24,6 +24,7 @@ class UInputMappingContext;
 class AHasanCharacter;
 class ACitizen;
 class UPoliceCarComponent;
+class UTowCraneComponent;
 struct FInputActionValue;
 struct FHitResult;
 
@@ -163,6 +164,13 @@ public:
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	/** Somebody has lent it to him: no wires, no alarm, and nobody phones the police */
 	void GiveKey() { bHotwired = true; }
+	/** His own car, a borrowed one, or one that he has started already */
+	bool HasKey() const { return bHasansCar || bHotwired; }
+	/** Hangs on the hook of a crane: one axle rolls freely, the other one is in the air. See UTowCraneComponent */
+	void SetTowed(bool bNewTowed, float Braking = 0.f);
+	bool IsTowed() const { return bTowed; }
+	/** 0..1, only if it slows the car down */
+	float GetBraking() const { return IsDriven() && GetSpeedKmh() > 2.f ? FMath::Max(BrakeInput, bHandbrake ? 1.f : 0.f) : 0.f; }
 	/** The doors are not locked (any more) */
 	void Unlock() { bUnlocked = true; }
 	/** He shoots out of the driver's window */
@@ -182,6 +190,8 @@ public:
 
 	/** Shot or blown up: the air goes out. Wheel: 0 front left, 1 front right, 2 rear left, 3 rear right. */
 	void BurstTyre(int32 Wheel);
+	/** The same without a bang, and back again: somebody has put on a new one */
+	void SetFlatTyre(int32 Wheel, bool bFlat);
 	/** 0 = full of air, 1 = flat */
 	float GetFlat(int32 Wheel) const { return Wheels[Wheel].Flat; }
 	/** How much a wheel slides or spins over the road: 0 = it rolls, 1 = smoke */
@@ -272,6 +282,10 @@ public:
 	/** Only in patrol cars: see UPoliceCarComponent::Make */
 	UPROPERTY(Transient)
 	TObjectPtr<UPoliceCarComponent> PoliceKit;
+
+	/** Only on the tow car: see UTowCraneComponent::Make */
+	UPROPERTY(Transient)
+	TObjectPtr<UTowCraneComponent> Crane;
 
 	/** The paint. Later the tuning menu in the garage changes this. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look")
@@ -580,6 +594,9 @@ private:
 	TObjectPtr<AHasanCharacter> Driver;
 
 	bool bTrafficDriver = false;
+	bool bTowed = false;
+	/** Brakes together with the car in front of it, 0..1 */
+	float TowBraking = 0.f;
 	/** Sits in his way */
 	TWeakObjectPtr<ACitizen> Seated;
 	TWeakObjectPtr<ACitizen> Passenger;

@@ -54,6 +54,8 @@ struct FMissionMarker
 	FString Name;
 	/** A mission begins there. Otherwise it is where he has to go now */
 	bool bStart = false;
+	/** Only a job at the garage: no need to see it from far away */
+	bool bJob = false;
 };
 
 /**
@@ -68,6 +70,8 @@ public:
 	virtual const TCHAR* GetName() const = 0;
 	virtual const TCHAR* GetTitle() const = 0;
 	virtual int32 GetNumParts() const = 0;
+	/** Work at the garage: can be done again and again, and goes to the wage account */
+	virtual bool IsJob() const { return false; }
 	/** Does this world have everything it needs? OutPlace: where it begins */
 	virtual bool FindStart(UWorld& World, FVector& OutPlace) const = 0;
 
