@@ -174,4 +174,6 @@ private:
 	/** Free metres in front of the car until the next thing on its line, and how fast that goes away from us. */
 	float FindGap(int32 Index, const TArray<FTrafficThing>& Things, float Reach, float Shift, float& OutSpeed, int32& OutThing) const;
 	void Drive(int32 Index, const TArray<FTrafficThing>& Things, float DeltaSeconds);
+	/** Would it bump into something within the next metres if the front wheels stay like this? */
+	static bool Touches(const FTrafficDriver& Me, const TArray<FTrafficThing>& Things, float SteerDegrees);
 };

@@ -924,7 +924,9 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 			}
 		}
 	}
-	const float SwerveStep = DeltaSeconds * FMath::Clamp(Me.Speed * 0.45f, 0.5f, 2.2f);
+	// Around something that stands there: the line jumps aside at once, and the car creeps over to it
+	const bool bAround = Me.WantedSwerve != 0.f && Me.Overtakes == INDEX_NONE;
+	const float SwerveStep = bAround ? 10.f : DeltaSeconds * FMath::Clamp(Me.Speed * 0.45f, 0.5f, 2.2f);
 	if (Me.WantedSwerve != 0.f && Me.Along > Me.SwerveUntil)
 	{
 		Me.WantedSwerve = 0.f;
@@ -932,7 +934,7 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	Me.Swerve += FMath::Clamp(Me.WantedSwerve - Me.Swerve, -SwerveStep, SwerveStep);
 
 	// ---- Steering: at a point of the line some metres ahead ----
-	const float LookAhead = FMath::Clamp(2.6f + Me.Speed * 0.5f, 3.6f, 20.f);
+	const float LookAhead = bAround ? 2.6f : FMath::Clamp(2.6f + Me.Speed * 0.5f, 3.6f, 20.f);
 	const FVector Target = PlaceAt(Me, Me.Along + LookAhead);
 	const FVector2D There(Target.X - Me.Place.X, Target.Y - Me.Place.Y);
 	const double Distance = FMath::Max(There.Size(), 1.0);
@@ -942,6 +944,10 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	// ---- How fast? ----
 	Me.Indicator = Me.WantedSwerve > 0.f ? -1 : 0;
 	float Wanted = PointAt(Points, Me.Along + Me.Speed * 0.4f).Pace * Me.Style;
+	if (bAround)
+	{
+		Wanted = FMath::Min(Wanted, 2.2f);
+	}
 	float Stop = 1.e6f;
 	for (const FTrafficCrossing& Crossing : Me.Way.Crossings)
 	{
@@ -976,7 +982,7 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	if (InTheWay != INDEX_NONE)
 	{
 		// Something that does not move by itself: leaves room to drive around it
-		const float Room = Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || ItsSpeed > 1.f ? 2.f - Me.Anger : 4.8f;
+		const float Room = bAround && ItsSpeed < 1.f ? 0.4f : Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || ItsSpeed > 1.f ? 2.f - Me.Anger : 5.8f;
 		Acceleration = FMath::Min(Acceleration, Strong * (1.f - Pressure(Gap, FMath::Max(ItsSpeed, 0.f), Room, 1.1f - 0.7f * Me.Anger)));
 	}
 	if (Stop < 60.f)
@@ -1002,14 +1008,14 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	if (Me.Blocked > 3.f && Me.WantedSwerve == 0.f && (!Things[InTheWay].bPerson || Me.Blocked > 6.f))
 	{
 		// Room on the left, and nobody is coming?
-		for (const float Shift : { 1.2f, 2.2f, 3.2f })
+		for (const float Shift : { 1.5f, 2.6f, 3.6f, 4.2f })
 		{
 			float Speed = 0.f;
 			int32 Thing = INDEX_NONE;
-			if (FindGap(Index, Things, 38.f, Shift, Speed, Thing) >= 37.f)
+			if (FindGap(Index, Things, 38.f, Shift - 0.35f, Speed, Thing) >= 37.f && FindGap(Index, Things, 38.f, Shift, Speed, Thing) >= 37.f)
 			{
 				Me.WantedSwerve = Shift;
-				Me.SwerveUntil = Me.Along + Gap + 10.5f;
+				Me.SwerveUntil = Me.Along + Gap + 11.5f;
 				break;
 			}
 		}
@@ -1034,19 +1040,60 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 			Me.Overtakes = InTheWay;
 		}
 	}
-	if (Me.WantedSwerve != 0.f && Me.Overtakes == INDEX_NONE && Me.Speed < 1.f && FMath::Abs(Me.WantedSwerve - Me.Swerve) > 0.05f && !Me.bResting)
+	if (bAround && !Me.bResting)
 	{
-		// Creeps out to the left; the gap in front only opens while it does
-		float Speed = 0.f;
-		int32 Thing = INDEX_NONE;
-		if (FindGap(Index, Things, 12.f, Me.WantedSwerve - Me.Swerve, Speed, Thing) >= 11.f && Gap > 0.7f)
+		// Does its corner clear the thing? If not, it turns harder; and if that does not help either, it waits
+		if (Touches(Me, Things, Me.SteerDegrees))
 		{
-			Me.bHold = false;
-			Me.Throttle = 0.12f;
-			Me.Brake = 0.f;
-			Me.SteerDegrees = -30.f;
+			Me.SteerDegrees = -34.f;
+			if (Touches(Me, Things, Me.SteerDegrees))
+			{
+				Me.Throttle = 0.f;
+				Me.Brake = Me.Speed > 0.6f ? 0.6f : 0.f;
+				Me.bHold = Me.Speed <= 0.6f;
+			}
 		}
 	}
+}
+
+bool FTrafficDrivers::Touches(const FTrafficDriver& Me, const TArray<FTrafficThing>& Things, float SteerDegrees)
+{
+	// The next metres on the arc that the front wheels show
+	constexpr double Step = 0.5;
+	const double Turn = -FMath::Tan(FMath::DegreesToRadians(static_cast<double>(SteerDegrees))) / TrafficWheelBase * Step;
+	for (const FTrafficThing& Thing : Things)
+	{
+		const FVector2D There(Thing.Place.X - Me.Place.X, Thing.Place.Y - Me.Place.Y);
+		if (There.Size() > 9.0 || There.Size() < 0.5 || FMath::Abs(Thing.Place.Z - Me.Place.Z) > 3.5)
+		{
+			continue;
+		}
+		const double Side = Thing.bPerson ? TrafficCarHalfWidth + 0.4 : TrafficCarHalfWidth * 2 + 0.05;
+		FVector2D At(0.0, 0.0), Facing = Me.Facing;
+		double Before = 0.0;
+		for (int32 Number = 0; Number <= 5; ++Number)
+		{
+			double Closest = 1.e9;
+			for (int32 Mine = -1; Mine <= 1; ++Mine)
+			{
+				for (int32 Its = -1; Its <= (Thing.bPerson ? -1 : 1); ++Its)
+				{
+					const FVector2D Circle = At + Facing * (1.3 * Mine), Other = There + Thing.Way * (Thing.bPerson ? 0.0 : 1.3 * Its);
+					Closest = FMath::Min(Closest, (Circle - Other).Size());
+				}
+			}
+			// Whoever stands too close already may still drive away from it
+			if (Number > 0 && Closest < Side && Closest < Before - 0.02)
+			{
+				return true;
+			}
+			Before = Closest;
+			At = At + Facing * Step;
+			Facing = FVector2D(Facing.X - Facing.Y * Turn, Facing.Y + Facing.X * Turn);
+			Facing = Facing * (1.0 / FMath::Max(Facing.Size(), 0.01));
+		}
+	}
+	return false;
 }
 
 void FTrafficDrivers::Update(const FTrafficLanes& Lanes, const TArray<FTrafficThing>& Things, float DeltaSeconds, FRandomStream& Dice)

@@ -155,8 +155,8 @@ LANDMARKS = [
 
 
 # The wooden bridge with a roof, past the Wasserturm. Its bend is where the tower stands
-# x, y, and the floor of the piece that ends there: the northern bank is higher, two steps lead up to it
-KAPELLBRUECKE = [(1161.0, 1604.0, 0), (1155.0, 1637.0, 36.05), (1148.94, 1696.0, 36.05), (1148.43, 1701.0, 36.3), (1147.91, 1706.0, 36.55)]
+# x, y, and the floor of the piece that ends there: the northern bank is higher, three steps lead up to it and under the edge of its pavement
+KAPELLBRUECKE = [(1161.0, 1604.0, 0), (1155.0, 1637.0, 36.05), (1148.94, 1696.0, 36.05), (1148.52, 1700.1, 36.3), (1148.13, 1703.9, 36.58), (1147.75, 1707.6, 36.85)]
 
 
 def landmarks(town):
