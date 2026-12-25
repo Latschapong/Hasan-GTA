@@ -23,7 +23,7 @@ WALK = 2.0         # width of a pavement
 TILE = 64 * CELL   # see IslandData.h
 SNAP = 0.01
 SLOPE = 1.4        # soft edge between road and grass
-SOFT = 3.0 * np.array([[0, 0]] + [[np.cos(a), np.sin(a)] for a in np.arange(6) * np.pi / 3])
+SOFT = 3.0 * np.array([[np.cos(a), np.sin(a)] for a in np.arange(6) * np.pi / 3])
 WORKERS = -1
 BEND = 0.025       # a triangle may miss the real height of the road by this much
 PAVED = ("primary", "secondary", "tertiary", "street", "ring", "trunk")
@@ -74,10 +74,12 @@ class Heights:
         edge = away - self.half[i]
         return n, np.where(beyond > 0, np.maximum(edge, 0) + beyond, edge), self.z[i] + climb
 
-    def __call__(self, q, own=None, count=200, reach=24.0):
+    def __call__(self, q, own=None, about=None, count=200, reach=24.0):
         """All points of all roads nearby count, the close ones most. Taking only the closest point of each road would
         make a ledge wherever that point changes over from one arm of a bend to the other.
-        own: the heights of one level (see Level); other roads only count where they are about as high as that."""
+        own: the heights of one level (see Level); other roads only count where they are about as high as that.
+        about: roughly the height to expect. Roads far above or below it do not count: next to a motorway that can be
+        the road that comes down from the bridge over it."""
         out = np.zeros(len(q))
         for s in range(0, len(q), 50000):
             part = q[s:s + 50000]
@@ -89,18 +91,23 @@ class Heights:
             z = self.z[i] + np.clip(on, -8, 8) * self.climb[i]
             w = (1 - (d / reach) ** 2) ** 2 / (np.maximum(d - self.half[i], 0) + 2.5) ** 4
             if own is not None:
-                mine = w * own.has[self.who[i]]
+                has = own.has[self.who[i]]
+                if about is None:
+                    rough = np.bincount(n, w * w * has * z, len(part)) / np.maximum(np.bincount(n, w * w * has, len(part)), 1e-15)
+                else:
+                    rough = about[s:s + 50000]
+                mine = w * has * np.clip((3.5 - np.abs(z - rough[n])) / 2, 0, 1)
                 weight = np.bincount(n, mine, len(part))
                 first = np.bincount(n, mine * z, len(part)) / np.maximum(weight, 1e-12)
                 if (weight < 1e-9).any():
-                    first[weight < 1e-9] = own(part[weight < 1e-9])
+                    first[weight < 1e-9] = own(part[weight < 1e-9]) if about is None else rough[weight < 1e-9]
                 first = first[n]
-                w *= np.where(own.has[self.who[i]], 1, np.clip((1.5 - np.abs(z - first)) / .9, 0, 1))
+                w = np.where(has, mine, w * np.clip((1.5 - np.abs(z - first)) / .9, 0, 1))
             total = np.bincount(n, w, len(part))
             z = np.bincount(n, w * z, len(part)) / np.maximum(total, 1e-12)
             lost = total < 1e-9
             if lost.any():
-                z[lost] = self.z[self.tree.query(part[lost])[1]]
+                z[lost] = self.z[self.tree.query(part[lost])[1]] if about is None else about[s:s + 50000][lost]
             out[s:s + 50000] = z
         return out
 
@@ -110,15 +117,26 @@ class Level:
     def __init__(self, field, start, crossings):
         self.own, self.start, self.crossings = Heights(field), start, crossings
         self.every = None  # all roads of all levels: see join
+        self.steps = None  # for bridges: how much the road on the ground is higher at places where the two meet
 
     def join(self, every, count):
         self.every = every
         self.own.has = np.zeros(count, bool)
         self.own.has[self.start:self.start + self.own.who.max() + 1] = True
 
+    def meet(self, places, ground):
+        step = ground(places) - self(places)
+        self.places, self.steps = cKDTree(places), np.where(np.abs(step) < .3, step, 0)
+
     def __call__(self, q):
         # the middle of a small circle: so a slope goes over into the next one softly, and the car does not hit the ground there
-        z = self.every(np.concatenate([q + r for r in SOFT]), self.own).reshape(len(SOFT), len(q)).mean(0)
+        z = self.every(q, self.own)
+        z = (z + self.every(np.concatenate([q + r for r in SOFT]), self.own, np.tile(z, len(SOFT))).reshape(len(SOFT), len(q)).sum(0)) / (len(SOFT) + 1)
+        if self.steps is not None:  # exactly as high as the road on the ground where the two meet
+            d, i = self.places.query(q, k=6)
+            share = np.clip((14 - d[:, 0]) / 12, 0, 1)
+            w = 1 / (d + .3) ** 3
+            z = z + (w * self.steps[i]).sum(1) / w.sum(1) * share * share * (3 - 2 * share)
         d, tracks = self.crossings(q)
         flat = np.clip((7 - d) / 5.4, 0, 1)  # the road lies flat across the rails
         return z + np.where(np.abs(tracks - z) < 1.5, (tracks - z) * flat * flat * (3 - 2 * flat), 0)
@@ -338,8 +356,11 @@ def mesh(shape_, height, lift, out, layer):
             out[ty * side + tx][layer].append((c, height, lift))
 
 
-def border(shape_, skip, height, out, layer, lift=0.0, drop=0.55, wide=SLOPE):
-    """The outline as pieces (start, end, and the same two points further out and lower). Outside is on the right."""
+def border(shape_, skip, height, out, layer, lift=0.0, drop=0.55, wide=SLOPE, ground=None):
+    """The outline as pieces (start, end, and the same two points further out and lower). Outside is on the right.
+    ground: (shape, height) of the roads on the ground. No border where the shape runs into them, but there is one where it passes above."""
+    if ground is not None:
+        shapely.prepare(ground[0])
     if skip is not None:
         shapely.prepare(skip)
     for part in polygons(shape_):
@@ -365,6 +386,10 @@ def border(shape_, skip, height, out, layer, lift=0.0, drop=0.55, wide=SLOPE):
             ok = np.ones(len(p), bool)
             if skip is not None:
                 ok &= ~shapely.intersects(shapely.points(middle), skip)
+            if ground is not None:
+                k = np.flatnonzero(ok & shapely.intersects(shapely.points(middle), ground[0]))
+                if len(k):
+                    ok[k] = np.abs(ground[1](middle[k]) - height(middle[k])) > 2
             for i in np.flatnonzero(ok):
                 j = b[i]
                 tx, ty = ((middle[i] + BORDER) // TILE).astype(int)
@@ -632,6 +657,17 @@ def build():
     every_road = Heights(sum(fields, []))
     for h in heights + [height]:
         h.join(every_road, sum(map(len, fields)))
+    across = []  # five places across the road wherever it goes over to a bridge
+    for e, _, half, s, stop in level_runs[True]:
+        for k in (s, stop):
+            d, i = height.own.tree.query(e["p"][k])
+            if d > 1.5 or abs(height.own.z[i] - e["z"][k]) > 1:
+                continue  # goes on as a bridge
+            u = e["p"][min(k + 1, len(e["p"]) - 1)] - e["p"][max(k - 1, 0)]
+            side = np.array([-u[1], u[0]]) / np.hypot(*u) * half[k]
+            across += [e["p"][k] + side * o for o in (-.9, -.45, 0, .45, .9)]
+    for h in heights:
+        h.meet(np.array(across), height)
     settle_tracks(g.edges, road_ends(g.edges)[0], height, crossings)
     # the lines take over the height of the finished surface: the game paints the markings along them
     top = {}
@@ -647,8 +683,18 @@ def build():
     # where a bridge meets the ground, no pavement of one runs across the lanes of the other
     gates = shapely.union_all([shapely.buffer(shapely.Point(x, y), 14) for x, y, _ in joins])
     lanes = shapely.intersection(asphalt, gates)
-    walk = without(walk, shapely.intersection(shapely.union_all([d[0] for d in decks]), gates))
-    decks = [(a, w and without(w, lanes), i, h) for a, w, i, h in decks]
+    # ... which does not go for a road that passes below the bridge right there
+    strips = [ribbon(e["p"][s:stop + 1], half[s:stop + 1] + WALK + .2) for e, _, half, s, stop in level_runs[False]]
+    middles = np.vstack([(e["p"][s:stop] + e["p"][s + 1:stop + 1]) / 2 for e, _, _, s, stop in level_runs[False]])
+    tops = np.concatenate([(e["z"][s:stop] + e["z"][s + 1:stop + 1]) / 2 for e, _, _, s, stop in level_runs[False]])
+    strips = np.concatenate(strips)
+    tree = shapely.STRtree(strips)
+    crossed = []
+    for a, w, i, h in decks:
+        k = tree.query(a, predicate="intersects")
+        crossed.append(shapely.union_all(strips[k[h(middles[k]) - tops[k] > 2.2]]) if len(k) else shapely.Polygon())
+    walk = without(walk, shapely.intersection(shapely.union_all([shapely.difference(d[0], c) for d, c in zip(decks, crossed)]), gates))
+    decks = [(a, w and without(w, shapely.difference(lanes, c)), i, h) for (a, w, i, h), c in zip(decks, crossed)]
 
     def field_of(q):
         return np.full(len(q), AIRPORT_Z)
@@ -674,7 +720,7 @@ def build():
     whole = shapely.union_all([asphalt, walk] + green, grid_size=SNAP)
     border(whole, shapely.union_all([shapely.buffer(pad, .06)] + list(np.concatenate(seams))), height, out, edges_)
     print("ground cut", round(time.time() - clock), "s")
-    nearly = shapely.union_all([shapely.buffer(whole, .06), shapely.buffer(shapely.union_all(np.concatenate(seams)), .3)] + meet)  # never across the end of a bridge
+    nearly = shapely.union_all([shapely.buffer(shapely.union_all(np.concatenate(seams)), .3)] + meet)  # never across the end of a bridge
     for a, w, islands, h in decks:
         mesh(a, h, 0.0, out, 3)
         if w is not None:
@@ -688,7 +734,7 @@ def build():
         level = [(q, o[3]) for o in decks if o[0] is not a for q in polygons(shapely.intersection(o[0], near))]
         level = [shapely.buffer(q, .06) for q, other in level
                  if np.ptp([f(np.array(q.representative_point().coords)[:, :2])[0] for f in (h, other)]) < 1.2]
-        border(both, shapely.union_all([nearly] + level), h, out, edges_ + 1, drop=0.0, wide=0.24)
+        border(both, shapely.union_all([nearly] + level), h, out, edges_ + 1, drop=0.0, wide=0.24, ground=(shapely.buffer(whole, .06), height))
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     clear(new, out, np.array(joins))
     np.save(f"{DATA}/ground2.npy", new)

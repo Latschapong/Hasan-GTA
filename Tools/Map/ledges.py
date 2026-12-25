@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 
 import roads
-from regions import DATA, in_airport, in_pad
+from regions import DATA, in_airport, in_pad, sample
 
 STEP = 0.25
 HALF, RUN = 2, 6  # steps: half a ledge's length, and the stretch before and behind it that gives the slope
@@ -84,6 +84,39 @@ def blocked(made):
     return found
 
 
+def open_sides(made):
+    """Places on bridges where a car could drive off the side: (x, y, name), and how many metres that is in all."""
+    surface = Surface(made["tiles"])
+    rails = np.vstack([layers[7] for _, layers in made["tiles"].values() if len(layers[7])])
+    tree = shapely.STRtree(shapely.linestrings(rails[:, :2, :2]))
+    inner, outer, height, name = [], [], [], []
+    for e in made["edges"]:
+        far = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(e["p"], axis=0).T))])
+        s = np.arange(.5, far[-1], 1.0)
+        if e["kind"] == "rail" or len(s) < 3 or not e["deck"].any():
+            continue
+        s = s[np.interp(s, far, e["deck"].astype(float)) > .99]
+        q, ahead = (np.column_stack([np.interp(s + a, far, e["p"][:, k]) - b * np.interp(s - a, far, e["p"][:, k]) for k in (0, 1)]) for a, b in ((0, 0), (1, 1)))
+        side = np.column_stack([-ahead[:, 1], ahead[:, 0]]) / (np.hypot(*ahead.T)[:, None] + 1e-9)
+        for way in (-1, 1):
+            inner.append(q + way * side * .5)
+            outer.append(q + way * side * (roads.KINDS[e["kind"]][1] / 2 + 2.9))
+            height.append(np.interp(s, far, e["z"]))
+            name += [e["name"] or e["kind"]] * len(s)
+    inner, outer, height = np.vstack(inner), np.vstack(outer), np.concatenate(height)
+    safe = ~np.isnan(surface.top(outer, height)[0])
+    a, b = tree.query(shapely.linestrings(np.stack([inner, outer], 1)), predicate="intersects")
+    safe[a[np.abs(rails[b, :2, 2].mean(1) - height[a]) < 1.5]] = True
+    # next to the ends of a bridge the ground is still as high as the road
+    safe |= height - sample(np.load(f"{DATA}/ground2.npy"), outer[:, 0], outer[:, 1]) < 1.5
+    spots = np.flatnonzero(~safe)
+    found = []
+    for i in spots:
+        if all(np.hypot(*(outer[i] - f[:2])) > 12 for f in found):
+            found.append((*outer[i], name[i]))
+    return found, len(spots)
+
+
 def find(made):
     """All ledges, highest first: (x, y, height, name, layer before, layer behind)."""
     edges = [e for e in made["edges"] if e["kind"] != "rail"]
@@ -116,6 +149,10 @@ if __name__ == "__main__":
     print(f"railings across a lane: {sum(r[2] == 'railing' for r in shut)}, holes: {sum(r[2] == 'hole' for r in shut)}")
     for x, y, what_, name in shut[:60]:
         print(f"  {what_} at {x:.1f} {y:.1f} {name}")
+    gaps, metres = open_sides(made_)
+    print(f"bridge sides without a railing: {metres} m at {len(gaps)} places")
+    for x, y, name in gaps[:20]:
+        print(f"  open at {x:.0f} {y:.0f} {name}")
     for low in (.3, .15, .07, LIMIT):
         print(f"ledges over {low * 100:.0f} cm: {sum(r[2] > low for r in l)}")
     for x, y, size_, name, a_, b_ in l[:int(sys.argv[1]) if len(sys.argv) > 1 else 40]:
