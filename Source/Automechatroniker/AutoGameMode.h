@@ -49,6 +49,9 @@ private:
 	FTransform GetStartPlace() const;
 	/** Seconds since his car burnt out */
 	float WithoutCar = 0.f;
+	/** Real seconds until the game saves itself. At the start: until it goes on where it was saved */
+	float SavePause = 0.3f;
+	bool bContinued = false;
 
 	/** Swaps the template map's small floor for the demo street. */
 	void BuildDemoStreet(const FTransform& StartTransform);

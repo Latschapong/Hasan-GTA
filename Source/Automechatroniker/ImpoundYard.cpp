@@ -164,7 +164,7 @@ void AImpoundYard::TakeIn(AHasanCar* Car)
 		return;
 	}
 	// Whatever stood there has been sold
-	const FVector Place = ToWorld(FVector(YardPlaceX, YardPlaces[HasansYardPlace], 2.0 - HasanCarShape::GroundHeight));
+	const FVector Place = ToWorld(FVector(YardPlaceX, YardPlaces[HasansYardPlace], 1.0 - HasanCarShape::GroundHeight));
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
 		if (*It != Car && FVector::Dist2D(It->GetActorLocation(), Place) < 250.0)
@@ -172,12 +172,7 @@ void AImpoundYard::TakeIn(AHasanCar* Car)
 			It->Destroy();
 		}
 	}
-	Car->SetActorLocationAndRotation(Place, FRotator(0.0, GetActorRotation().Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
-	if (Car->Chassis->IsSimulatingPhysics())
-	{
-		Car->Chassis->SetPhysicsLinearVelocity(FVector::ZeroVector);
-		Car->Chassis->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
-	}
+	Car->Park(FTransform(FRotator(0.0, GetActorRotation().Yaw, 0.0), Place));
 	Held = Car;
 	bPaid = false;
 	bShallOpen = false;

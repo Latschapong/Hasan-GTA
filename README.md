@@ -76,6 +76,8 @@ His money shows at the top right after every change and beside the weapon wheel:
 
 If the police catch him near his car, it stands in their yard afterwards, with everything in the trunk. By day somebody is at the window: E / D-pad right pays CHF 380. At night the lock box beside the gate opens without a key (E / D-pad right, then stand still for five seconds). Climbing over the fence works too, and so does driving through the gate, but that sets off the alarm.
 
+The game saves itself every few minutes when nobody is after him, and goes on there the next time. In the console: `auto.Save`, `auto.Load`, and `auto.NewGame` to forget everything (or start with `-NewGame`).
+
 Shot tyres go flat: the car sags, pulls to that side and slides more. Tyres and engine are recordings of real cars (sources and licences: `Art/Sounds/README.md`).
 The engine (`UEngineSoundComponent`) starts when he sits, and follows the gears, the gas pedal and spinning wheels.
 

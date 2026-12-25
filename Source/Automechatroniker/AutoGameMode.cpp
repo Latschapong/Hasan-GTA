@@ -3,6 +3,7 @@
 #include "AutoGameMode.h"
 #include "AutoHud.h"
 #include "Automechatroniker.h"
+#include "AutoSave.h"
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -16,6 +17,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/PlayerStart.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 AAutoGameMode::AAutoGameMode()
 {
@@ -153,6 +156,26 @@ void AAutoGameMode::BringCarHome()
 void AAutoGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	// ---- Go on where he was, then save every few minutes ----
+	SavePause -= DeltaSeconds;
+	if (SavePause <= 0.f)
+	{
+		constexpr float Every = 150.f;
+		SavePause = Every;
+		if (!bContinued)
+		{
+			bContinued = true;
+			if (!AutoSaves::IsForbidden() && !FParse::Param(FCommandLine::Get(), TEXT("NewGame")))
+			{
+				AutoSaves::Load(GetWorld());
+			}
+		}
+		else if (!AutoSaves::Save(GetWorld(), /*bAuto*/ true))
+		{
+			SavePause = 5.f; // a better moment will come
+		}
+	}
 
 	// Somebody has to drive him to the next mission: a while after his car burnt out there is another one
 	WithoutCar = !bSpawnTestCar || FindHasansCar() ? 0.f : WithoutCar + DeltaSeconds;

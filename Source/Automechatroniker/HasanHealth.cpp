@@ -42,6 +42,13 @@ void UHasanHealthComponent::Hurt(float Damage, float VestTakes)
 	UE_LOG(LogAuto, Log, TEXT("Hasan is hurt: -%d, %d left"), FMath::RoundToInt32(Damage), FMath::RoundToInt32(Health));
 }
 
+void UHasanHealthComponent::Restore(float NewHealth, float NewVest)
+{
+	Heal();
+	Health = HealthBefore = FMath::Clamp(NewHealth, 10.f, 100.f);
+	Vest = FMath::Clamp(NewVest, 0.f, 100.f);
+}
+
 void UHasanHealthComponent::Heal()
 {
 	Health = 100.f;

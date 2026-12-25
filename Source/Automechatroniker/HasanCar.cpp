@@ -262,6 +262,19 @@ ECarSurface AHasanCar::TakeBullet(UProceduralMeshComponent* Mesh, int32 Section,
 	return Damage->Shoot(Mesh, Section, BodyMesh->GetComponentTransform().InverseTransformPosition(Point), Power);
 }
 
+void AHasanCar::Park(const FTransform& Place)
+{
+	if (Chassis->IsSimulatingPhysics())
+	{
+		Chassis->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Chassis->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+		Chassis->SetSimulatePhysics(false);
+	}
+	AwakeUntil = 0.f;
+	VelocityBefore = FVector::ZeroVector;
+	SetActorLocationAndRotation(Place.GetLocation(), Place.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
 void AHasanCar::WakeUp(float Seconds)
 {
 	AwakeUntil = FMath::Max(AwakeUntil, GetWorld()->GetTimeSeconds() + Seconds);

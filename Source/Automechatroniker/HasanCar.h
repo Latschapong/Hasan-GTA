@@ -110,6 +110,9 @@ public:
 	void ExitCar();
 
 	void SetBodyColor(const FLinearColor& NewColor);
+	const FLinearColor& GetBodyColor() const { return BodyColor; }
+	/** Stands there, asleep, until somebody needs it. Works even where there is no ground yet. */
+	void Park(const FTransform& Place);
 
 	/** Forward speed, negative when reversing. */
 	UFUNCTION(BlueprintPure, Category = "Car")

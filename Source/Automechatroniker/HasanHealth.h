@@ -30,6 +30,8 @@ public:
 	bool HasVest() const { return Vest > 0.f; }
 	/** 1 = new, 0 = none. */
 	float GetVest() const { return Vest / 100.f; }
+	/** As it was when the game was saved, 0..100 */
+	void Restore(float NewHealth, float NewVest);
 	/** Like new. */
 	void Heal();
 
