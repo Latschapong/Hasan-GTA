@@ -22,6 +22,7 @@
 #include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
+#include "WaterJet.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -418,6 +419,18 @@ void APeopleShow::Plan()
 	Then(0.1f, [this]() { Hasan->Health->PutOnVest(); });
 	Picture(1.f, TEXT("vest-with"));
 	Then(0.1f, [this]() { Hasan->Health->TakeOffVest(); });
+
+	// ---- A broken hydrant under a parked car ----
+	Scene(TEXT("hydrant"), FVector(-420.0, -560.0, 130.0), FVector(330.0, 0.0, 90.0));
+	Then(0.1f, [this]()
+	{
+		Hasan->SetActorLocation(Home.TransformPosition(FVector(-250.0, 260.0, 0.0)), false, nullptr, ETeleportType::TeleportPhysics);
+		AWaterJet::Start(GetWorld(), Home.TransformPosition(FVector(400.0, 0.0, -92.0)), 9.f);
+	});
+	Picture(1.6f, TEXT("hydrant-free"));
+	Then(0.1f, [this]() { PutCar(340.0, 20.0, 80.f); });
+	Picture(0.7f, TEXT("hydrant-car-1"));
+	Picture(1.f, TEXT("hydrant-car-2"));
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

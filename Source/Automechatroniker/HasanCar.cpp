@@ -271,6 +271,12 @@ void AHasanCar::WakeUp(float Seconds)
 	}
 }
 
+void AHasanCar::PushUp(double Upwards, const FVector& Where)
+{
+	WakeUp(1.f);
+	Chassis->AddForceAtLocation(FVector(0.0, 0.0, MassKg * Upwards), Where);
+}
+
 void AHasanCar::TakeBlast(const FVector& Location, float Power, double Radius)
 {
 	// The nearest place on the car

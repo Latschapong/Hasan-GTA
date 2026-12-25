@@ -163,6 +163,8 @@ public:
 	/** Where the middle of somebody on a front seat is, and one push at a door: it swings open and shut again by itself. Side: -1 left, 1 right */
 	FVector GetSeatPlace(float Side) const;
 	void ThrowDoorOpen(int32 Door) { SetDoorAngle(Door, DoorOpenAngle); DoorHold[Door] = 0.65f; }
+	/** Something lifts the car: water, an explosion. Upwards: acceleration in cm/s2, Where: a point in the world. */
+	void PushUp(double Upwards, const FVector& Where);
 	/** The hardest crash since the last question: speed lost in cm/s. */
 	float TakeKnock();
 

@@ -1814,6 +1814,18 @@ void ACitizen::TakeDown(AActor* By)
 	Die(By);
 }
 
+void ACitizen::Toss(const FVector& Velocity)
+{
+	if (Body->IsLimp())
+	{
+		Body->GetRagdoll().PushAll(Velocity);
+	}
+	else if (!bInSeat)
+	{
+		Collapse(Velocity);
+	}
+}
+
 void ACitizen::Collapse(const FVector& Velocity)
 {
 	if (State == ECitizenState::Held)
