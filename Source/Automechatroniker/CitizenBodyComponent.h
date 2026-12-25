@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "BodyWounds.h"
 #include "HasanBodyComponent.h"
 #include "PersonActing.h"
 #include "PersonRagdoll.h"
@@ -100,17 +101,6 @@ public:
 	int32 GetStepCount() const { return StepCount; }
 
 private:
-	struct FWound
-	{
-		/** Where it is on the body as it was drawn */
-		FVector Place;
-		float Size;
-		/** How far the blood has run down (cm) */
-		float Run;
-		float MostRun;
-		bool bStain;
-	};
-
 	void BuildMesh();
 	void MakeBones(const FHasanPose& Pose, FQuat* OutRotation, FVector* OutPosition) const;
 	void PointArm(FQuat* InOutRotation, FVector* InOutPosition) const;
@@ -130,7 +120,7 @@ private:
 	TArray<FVector> BentPositions;
 	TArray<FVector> BentNormals;
 	TArray<FColor> BloodColors;
-	TArray<FWound> Wounds;
+	FBodyWounds Wounds;
 	float Soot = 0.f;
 	bool bPaintNeeded = false;
 	float PaintPause = 0.f;

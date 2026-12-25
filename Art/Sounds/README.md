@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py` and `cut_engine.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py` and `cut_people.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -15,3 +15,13 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `EngineIdle.wav` (deep part) | [WRX - Exhaust sounds](https://freesound.org/people/ulose2piranha/sounds/273334/) | ulose2piranha, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `EngineIdle.wav` (ticking) | [Car Engine Idling.wav](https://freesound.org/people/jpkweli/sounds/154758/) | jpkweli, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `EngineStart.wav` | [Honda Engine Start and Rev.wav](https://freesound.org/people/thepodcastdoctor/sounds/487553/) | thepodcastdoctor, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Punch*.wav`, `PunchHeavy*.wav`, `ToolHit*.wav` | [Face Punch, Body Impact, 4x](https://freesound.org/people/Kinoton/sounds/503277/) | Kinoton, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ToolHit*.wav` (metal part) | [hit - metallic - metal pipe 02.wav](https://freesound.org/people/Anthousai/sounds/406555/) | Anthousai, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Thud*.wav`, `PunchHeavy*.wav` (deep part) | [BODY FALL - V HVY - DIRT](https://freesound.org/people/leonelmail/sounds/504626/) | leonelmail, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Splat1.wav`, `Splat3.wav`, `Flesh1.wav`, `Flesh3.wav` | [Gore Impact - "LOT OF HEART"](https://freesound.org/people/magnuswaker/sounds/641046/) | magnuswaker, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Splat2.wav`, `Flesh2.wav` | [Squelching SFX (15)](https://freesound.org/people/SoundDesignForYou/sounds/649971/) | SoundDesignForYou, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Crack*.wav` | [Thud / Falling on wooden floor / Snapping, breaking neck](https://freesound.org/people/Breviceps/sounds/447922/) | Breviceps, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Swing*.wav` | [Whoosh](https://freesound.org/people/qubodup/sounds/60013/) | qubodup, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ScreamMale*.wav` | [Male Screams (1)](https://freesound.org/people/marc3122/sounds/556976/) | marc3122, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `PainMale*.wav` | [male_hurt7.ogg](https://freesound.org/people/micahlg/sounds/413183/) | micahlg, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ScreamFemale*.wav` | [woman screaming of fear .wav](https://freesound.org/people/The_Sound_Side/sounds/319258/) | The_Sound_Side, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

@@ -103,14 +103,7 @@ void UCitizenBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 
 	// ---- Wounds: the blood runs down and soaks the clothes ----
 	PaintPause -= DeltaTime;
-	for (FWound& Wound : Wounds)
-	{
-		if (Wound.Run < Wound.MostRun)
-		{
-			Wound.Run = FMath::Min(Wound.MostRun, Wound.Run + DeltaTime * 7.f * (1.05f - Wound.Run / Wound.MostRun));
-			bPaintNeeded = true;
-		}
-	}
+	bPaintNeeded |= Wounds.Update(DeltaTime);
 	const bool bPainted = bPaintNeeded && PaintPause <= 0.f;
 	if (bPainted)
 	{
@@ -461,17 +454,7 @@ void UCitizenBodyComponent::AddWound(const FVector& Place, float WoundSize)
 	{
 		return;
 	}
-	if (Wounds.Num() >= 24)
-	{
-		Wounds.RemoveAt(0);
-	}
-	FWound Wound;
-	Wound.Place = RestPositions[Vertex];
-	Wound.Size = WoundSize;
-	Wound.Run = 0.f;
-	Wound.MostRun = WoundSize * FMath::FRandRange(3.5f, 7.5f);
-	Wound.bStain = false;
-	Wounds.Add(Wound);
+	Wounds.Add(RestPositions[Vertex], WoundSize, /*bStain*/ false);
 	bPaintNeeded = true;
 	PaintPause = 0.f;
 }
@@ -479,17 +462,11 @@ void UCitizenBodyComponent::AddWound(const FVector& Place, float WoundSize)
 void UCitizenBodyComponent::AddStain(const FVector& Place, float StainSize)
 {
 	const int32 Vertex = FindVertex(Place);
-	if (Vertex < 0 || Wounds.Num() >= 24)
+	if (Vertex < 0)
 	{
 		return;
 	}
-	FWound Wound;
-	Wound.Place = RestPositions[Vertex];
-	Wound.Size = StainSize;
-	Wound.Run = 0.f;
-	Wound.MostRun = 0.f;
-	Wound.bStain = true;
-	Wounds.Add(Wound);
+	Wounds.Add(RestPositions[Vertex], StainSize, /*bStain*/ true);
 	bPaintNeeded = true;
 }
 
@@ -507,17 +484,8 @@ void UCitizenBodyComponent::PaintBlood()
 	for (int32 Index = 0; Index < RestPositions.Num(); ++Index)
 	{
 		const FVector& P = RestPositions[Index];
-		const float Rough = 0.72f + 0.56f * static_cast<float>((Index * 37 % 101) / 101.0);
-		float Blood = 0.f;
-		for (const FWound& Wound : Wounds)
-		{
-			const FVector Way = P - Wound.Place;
-			// Runs down in a tongue that gets narrower
-			const double Below = FMath::Clamp(-Way.Z, 0.0, static_cast<double>(Wound.Run));
-			const double Wide = Wound.Size * (1.0 - 0.55 * Below / FMath::Max(1.f, Wound.MostRun));
-			const double Far = FVector(Way.X, Way.Y, Way.Z + Below).Size() / Wide;
-			Blood = FMath::Max(Blood, FMath::Clamp(static_cast<float>(1.75 - Far) * Rough, 0.f, 1.f) * (Wound.bStain ? 0.72f : 1.f));
-		}
+		const float Rough = FBodyWounds::GetRoughness(Index);
+		float Blood = Wounds.GetBlood(P, Index);
 		if (LostBones != 0)
 		{
 			const uint8* Skin = Model.Skin + Index * 3;

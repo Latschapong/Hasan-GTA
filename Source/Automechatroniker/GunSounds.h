@@ -29,12 +29,28 @@ enum class EGunSound : uint8
 	Ringing,
 	/** A tyre is shot */
 	TyreBang,
+	/** A fist, a fist with the whole body behind it, a tool, and the arm on its way */
+	Punch,
+	PunchHeavy,
+	ToolHit,
+	Swing,
+	/** A bullet in a body */
+	Flesh,
+	/** Something comes off */
+	Splat,
+	/** A body hits the ground */
+	Thud,
+	/** A neck */
+	Crack,
+	ScreamMale,
+	ScreamFemale,
+	PainMale,
 	Num
 };
 
 /**
  * The sounds of the guns and other short ones, calculated from noise and falling tones when they are needed for the first time.
- * Only the tyres and the engine are recordings, see Art/Sounds/README.md.
+ * Tyres, engine, blows and voices are recordings, see Art/Sounds/README.md.
  */
 namespace GunSounds
 {

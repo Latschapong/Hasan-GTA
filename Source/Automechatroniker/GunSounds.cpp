@@ -55,7 +55,8 @@ namespace
 		{ 3.20f, 0.00f, 0.010f, 0.00f, 0.010f, 100.f, 100.f, 0.0f, 0.01f, 0.35f, 1.100f, 3900.f, 1.00f, 0.22f, 0.f },  // ringing
 		{ 1.10f, 0.80f, 0.022f, 1.10f, 0.055f, 140.f, 55.f, 0.40f, 0.30f, 0.00f, 0.01f, 0.f, 0.45f, 0.58f, 0.f }       // tyre bang, and the air
 	};
-	static_assert(UE_ARRAY_COUNT(Recipes) == static_cast<int32>(EGunSound::Num));
+	// Everything from Punch on is a recording
+	static_assert(UE_ARRAY_COUNT(Recipes) == static_cast<int32>(EGunSound::Punch));
 
 	void AddLayer(TArray<float>& Mix, const FSoundRecipe& Recipe, int32 FirstSample, float Loudness, FRandomStream& Random)
 	{
@@ -90,7 +91,8 @@ namespace
 
 	TArray<uint8> MakeSound(EGunSound Sound, int32 Version)
 	{
-		const FSoundRecipe& Recipe = Recipes[static_cast<int32>(Sound)];
+		// A missing recording: just a rush of air
+		const FSoundRecipe& Recipe = Recipes[static_cast<int32>(Sound >= EGunSound::Punch ? EGunSound::Throw : Sound)];
 		FRandomStream Random(1000 + static_cast<int32>(Sound) * 10 + Version);
 		TArray<float> Mix;
 		Mix.Init(0.f, FMath::RoundToInt32(Recipe.Length * GunSounds::SampleRate));
@@ -156,6 +158,13 @@ const TArray<uint8>& GunSounds::Get(EGunSound Sound, int32 Version)
 		if (Sound == EGunSound::TyreBang)
 		{
 			Bytes = ReadRecording(TEXT("TyreBurst"));
+		}
+		else if (Sound >= EGunSound::Punch)
+		{
+			// Three recordings of each
+			static const TCHAR* const Names[] = { TEXT("Punch"), TEXT("PunchHeavy"), TEXT("ToolHit"), TEXT("Swing"), TEXT("Flesh"), TEXT("Splat"), TEXT("Thud"), TEXT("Crack"), TEXT("ScreamMale"), TEXT("ScreamFemale"), TEXT("PainMale") };
+			static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(EGunSound::Num) - static_cast<int32>(EGunSound::Punch));
+			Bytes = ReadRecording(*FString::Printf(TEXT("%s%d"), Names[static_cast<int32>(Sound) - static_cast<int32>(EGunSound::Punch)], Index + 1));
 		}
 		if (Bytes.Num() == 0)
 		{

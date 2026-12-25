@@ -199,8 +199,77 @@ def launcher():
     return m
 
 
+# ---- Tools and things from the street: held in the fist, so they stand up along +Z ----
+def wrench():
+    """A big old pipe wrench."""
+    m = Model("Wrench")
+    m.rbeam((0, 0, -9), (0, 0, 21), 1.7, 3.4, RED, up=(1, 0, 0), end=(1.5, 3.0), n=12)
+    m.rbox((0, 0, -9.4), (3.8, 2.0, 2.2), RED, .8)
+    m.rbox((0, 0, 4), (1.2, 1.9, 16), "#8d1d17", .4)
+    # the fixed jaw at the end of the handle, the hook around it, the nut
+    m.rbox((1.2, 0, 23.5), (6.4, 2.4, 5.0), STEEL, .7)
+    m.rbeam((-2.3, 0, 19.5), (-2.3, 0, 33.0), 2.0, 2.2, STEEL, up=(1, 0, 0), n=10)
+    m.rbox((1.0, 0, 32.4), (8.2, 2.2, 3.4), STEEL, .8)
+    for i in range(6):
+        m.box((-.6 + i * .8, 0, 30.5), (.35, 2.1, .7), DARK)
+        m.box((-.6 + i * .8, 0, 26.2), (.35, 2.1, .7), DARK)
+    turned(m, "z", (-2.3, 0, 0), [(20.6, 2.0), (20.9, 2.3), (22.6, 2.3), (22.9, 2.0)], METAL, 12)
+    return m
+
+
+def brace():
+    """A wheel brace, bent at the end, with the socket for the nuts."""
+    m = Model("WheelBrace")
+    pts = [(0, 0, -11), (0, 0, 27), (1.6, 0, 30.6), (5.2, 0, 32.4), (11.0, 0, 33.2)]
+    for a, b in zip(pts, pts[1:]):
+        m.rbeam(a, b, 1.9, 1.9, METAL, up=(0, 1, 0), n=10)
+    m.rbeam((10.4, 0, 33.1), (15.4, 0, 33.9), 3.4, 3.4, STEEL, up=(0, 1, 0), n=12)
+    m.quad(tube_ring((15.5, 0, 33.92), (1, 0, .16), 1.15, 1.15, 6), DARK, (1, 0, 0))
+    m.rbeam((0, 0, -5), (0, 0, 7), 2.6, 2.6, "#1f4f9c", up=(0, 1, 0), n=12)
+    m.rbeam((0, 0, -11), (0, 0, -14), 1.9, .7, METAL, up=(0, 1, 0), end=(2.6, .4), n=8)
+    return m
+
+
+def bottle():
+    m = Model("Bottle")
+    glass = "#3b2413"
+    turned(m, "z", (0, 0, 0), [(-6, 2.9), (-5.6, 3.2), (6.5, 3.2), (9.5, 2.3), (11.5, 1.45), (17.0, 1.3)], glass, 18)
+    turned(m, "z", (0, 0, 0), [(-3.6, 3.28), (4.2, 3.28)], "#e7dfc6", 18)
+    turned(m, "z", (0, 0, 0), [(-.6, 3.33), (1.4, 3.33)], RED, 18)
+    turned(m, "z", (0, 0, 0), [(16.4, 1.6), (17.4, 1.6), (17.7, 1.2)], YELLOW, 14)
+    return m
+
+
+def brick():
+    m = Model("Brick")
+    m.rbox((0, 0, 0), (12, 6.5, 25), "#9a4a32", .5)
+    for z in (-7, 0, 7):
+        m.box((0, 0, z), (7, 6.7, 3.6), "#5f2b1c")
+    return m
+
+
+def cone():
+    """Origin: near the top, where a hand holds it."""
+    m = Model("TrafficCone")
+    orange, white = "#d9531c", "#e9e6dc"
+    m.rbox((0, 0, -39), (30, 30, 3), "#33291f", 1.0)
+    def at(z):
+        return 2.4 + (5 - z) * .205
+    for z0, z1, color in ((-37.5, -26, orange), (-26, -17, white), (-17, -9, orange), (-9, -2, white), (-2, 7, orange)):
+        turned(m, "z", (0, 0, 0), [(z0, at(z0)), (z1, at(z1))], color, 18)
+    return m
+
+
+def tools():
+    return [wrench(), brace()]
+
+
+def things():
+    return [bottle(), brick(), cone()]
+
+
 def build():
-    return [pistol(), smg(), shotgun(), rifle(), grenade(), flashbang(), sticky(), launcher(), rocket()]
+    return [pistol(), smg(), shotgun(), rifle(), grenade(), flashbang(), sticky(), launcher(), *tools(), rocket(), *things()]
 
 
 if __name__ == "__main__":
@@ -209,7 +278,8 @@ if __name__ == "__main__":
     import preview
 
     preview.reset()
-    places = [(0, 40, 62), (0, 30, 40), (0, 30, 12), (0, -45, 45), (60, -20, 6), (60, -34, 8), (60, -52, 5), (0, -60, 14), (0, -70, 74)]
+    places = [(0, 40, 62), (0, 30, 40), (0, 30, 12), (0, -45, 45), (60, -20, 6), (60, -34, 8), (60, -52, 5), (0, -60, 14), (70, 10, 14), (70, 35, 14), (0, -70, 74),
+              (95, -10, 8), (95, 8, 14), (95, 50, 42)]
     for model, place in zip(build(), places):
         preview.show(model, place)
     preview.render(sys.argv[1] if len(sys.argv) > 1 else "weapons.png", (190, -170, 90), (8, -15, 32), (1400, 900), 50, 16)

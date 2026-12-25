@@ -7,7 +7,11 @@
 #include "HasanCar.h"
 #include "CarRadio.h"
 #include "HasanHealth.h"
+#include "HasanMelee.h"
 #include "HasanWeapons.h"
+#include "PersonActing.h"
+#include "PersonHit.h"
+#include "GunSounds.h"
 #include "AutoPlayerSettings.h"
 
 #include "Camera/CameraComponent.h"
@@ -113,6 +117,7 @@ AHasanCharacter::AHasanCharacter()
 	Body->SetRelativeLocation(FVector(0.f, 0.f, -92.f));
 
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
+	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
@@ -242,7 +247,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	// The trunk of his car: E / D-pad right
 	Context->MapKey(TrunkAction, EKeys::E);
 	Context->MapKey(TrunkAction, EKeys::Gamepad_DPad_Right);
-	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+	const FKey Numbers[] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine, EKeys::Zero, EKeys::Hyphen };
 	static_assert(UE_ARRAY_COUNT(Numbers) == UHasanWeaponsComponent::NumSlots);
 	for (int32 Index = 0; Index < UHasanWeaponsComponent::NumSlots; ++Index)
 	{
@@ -451,6 +456,11 @@ void AHasanCharacter::StartJump()
 			StartRoll();
 			return;
 		}
+		if (Melee->IsGuarding() || Melee->IsHolding())
+		{
+			Melee->Dodge();
+			return;
+		}
 		// Bend the knees first. Short, so the button still feels direct, and shorter in a run
 		JumpCountdown = GetVelocity().Size2D() > 260.0 ? 0.05f : 0.12f;
 		Body->SetAboutToJump(true);
@@ -554,6 +564,78 @@ void AHasanCharacter::TakeBlast(const FVector& Away, float Push)
 	Tumble(Flat * (420.0 + 620.0 * Push) + FVector(0.0, 0.0, 230.0 + 330.0 * Push));
 }
 
+bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
+{
+	if (DownTime >= 0.f || Body->IsSitting())
+	{
+		return false;
+	}
+	const bool bShot = Hit.Kind == EHitKind::Bullet || Hit.Kind == EHitKind::Pellet;
+	if (!bShot && IsRolling())
+	{
+		return false;
+	}
+	const float Through = Melee->Defend(Hit);
+	if (Through <= 0.f)
+	{
+		return false;
+	}
+	Health->Hurt(Hit.Damage * Through);
+	ShakeCamera(bShot ? 0.3f : 0.15f + 0.02f * Hit.Damage * Through);
+	if (AGore* Gore = AGore::Get(GetWorld()))
+	{
+		if (bShot)
+		{
+			Gore->Hit(Hit.Point, Hit.Way, 0.9f, this);
+		}
+		else if (Hit.Damage * Through > 5.f)
+		{
+			Gore->Drip(Hit.Point, Hit.Way * 120.0 + FVector(0.0, 0.0, 60.0), 3, 0.7f);
+		}
+	}
+	if (bShot || Hit.Damage * Through > 9.f)
+	{
+		Body->AddWound(Hit.Point, bShot ? 3.4f : 1.8f);
+	}
+	UHasanWeaponsComponent::PlayAt(GetWorld(), bShot ? EGunSound::Flesh : Hit.bHeavy ? EGunSound::PunchHeavy : EGunSound::Punch, Hit.Point, Through < 1.f ? 0.5f : 0.9f);
+	if (FMath::FRand() < 0.4f)
+	{
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::PainMale, Hit.Point, 0.6f);
+	}
+	if (bTumbling || Body->IsBusyWithCar())
+	{
+		return true;
+	}
+	if (Hit.bHeavy && Through >= 1.f && FMath::FRand() < 0.22f)
+	{
+		Tumble(Hit.Way.GetSafeNormal2D() * 260.0 + FVector(0.0, 0.0, 170.0));
+		return true;
+	}
+	if (!Melee->IsStriking() && !Weapons->IsFacingAim())
+	{
+		Body->Acting->Start(Through < 1.f ? EPersonMove::FlinchBack : bShot || Hit.bHeavy ? EPersonMove::FlinchLow : EPersonMove::FlinchHigh, 0.36f, FMath::RandBool());
+	}
+	if (!bShot && GetCharacterMovement()->IsMovingOnGround())
+	{
+		GetCharacterMovement()->Velocity += Hit.Way.GetSafeNormal2D() * (Hit.Push * 0.7f * Through);
+	}
+	return true;
+}
+
+void AHasanCharacter::UpdateSteps()
+{
+	if (LastStep == Body->GetStepCount())
+	{
+		return;
+	}
+	LastStep = Body->GetStepCount();
+	if (AGore* Gore = AGore::Find(GetWorld()))
+	{
+		const bool bLeft = LastStep % 2 == 0;
+		Gore->Step(Feet[bLeft ? 0 : 1], Body->GetFootPlace(bLeft), GetActorForwardVector(), bLeft);
+	}
+}
+
 void AHasanCharacter::StartCameraFrom(const FVector& Place, const FVector& Velocity, float ArmLength, float Rise, float FieldOfView, float Blur)
 {
 	CameraArm = ArmLength;
@@ -635,6 +717,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	UpdateSteps();
 	UpdateTrunk(DeltaSeconds);
 	UpdateHealth(DeltaSeconds);
 	UpdateFacing(DeltaSeconds);
@@ -715,6 +798,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	Body->SetCollapsed(false);
 	Health->Heal();
 	Health->Protect(2.f);
+	Body->Wash();
 	DownTime = -1.f;
 	WakingUp = 1.f;
 }
@@ -842,14 +926,14 @@ void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 	{
 		return;
 	}
-	const bool bFacing = Weapons->IsFacingAim();
+	const bool bFacing = Weapons->IsFacingAim() || Melee->IsFacing();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = bFacing ? AimWalkSpeed : !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
+	MoveComp->MaxWalkSpeed = Melee->IsFacing() ? Melee->GetSpeedLimit() : bFacing ? AimWalkSpeed : !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;
-		const double Turn = FRotator::NormalizeAxis(Controller->GetControlRotation().Yaw - Now);
+		const double Turn = FRotator::NormalizeAxis((Weapons->IsFacingAim() ? Controller->GetControlRotation().Yaw : static_cast<double>(Melee->GetFacingYaw())) - Now);
 		SetActorRotation(FRotator(0.0, Now + Turn * (1.0 - FMath::Exp(-15.0 * DeltaSeconds)), 0.0));
 	}
 }
@@ -928,11 +1012,13 @@ void AHasanCharacter::StartAiming()
 		return;
 	}
 	Weapons->SetAiming(true);
+	Melee->SetGuard(true);
 }
 
 void AHasanCharacter::StopAiming()
 {
 	Weapons->SetAiming(false);
+	Melee->SetGuard(false);
 }
 
 void AHasanCharacter::StartFiring()
@@ -946,11 +1032,17 @@ void AHasanCharacter::StartFiring()
 	{
 		return;
 	}
+	if (Melee->IsInCharge())
+	{
+		Melee->Press();
+		return;
+	}
 	Weapons->SetTrigger(true);
 }
 
 void AHasanCharacter::StopFiring()
 {
+	Melee->Release();
 	Weapons->SetTrigger(false);
 }
 
@@ -1017,6 +1109,10 @@ void AHasanCharacter::Interact()
 		return;
 	}
 	if (!GetWorld() || bTumbling || IsRolling() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	{
+		return;
+	}
+	if (Melee->UseHands())
 	{
 		return;
 	}

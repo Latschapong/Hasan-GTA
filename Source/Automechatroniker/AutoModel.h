@@ -70,8 +70,10 @@ namespace AutoModels
 	/** End: 0 = front, 1 = back */
 	const FAutoModel& CarBumper(int32 End);
 	const FAutoModel& CarWheel();
-	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle, 4 grenade, 5 flashbang, 6 sticky bomb, 7 rocket launcher, 8 its rocket in flight */
+	/** Kind: 0 pistol, 1 SMG, 2 shotgun, 3 assault rifle, 4 grenade, 5 flashbang, 6 sticky bomb, 7 rocket launcher, 8 pipe wrench, 9 wheel brace, 10 a rocket in flight */
 	const FAutoModel& Weapon(int32 Kind);
+	/** Kind: 0 bottle, 1 brick, 2 traffic cone */
+	const FAutoModel& Throwable(int32 Kind);
 
 	/** Parts of a gun with a job: the slide or the pump moves back with every shot, and the magazine comes out to reload. */
 	inline constexpr uint32 GunSlideColor = 0x474b52;

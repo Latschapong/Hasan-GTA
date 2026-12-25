@@ -37,6 +37,8 @@ public:
 
 	/** The one of this world. Made when it is needed for the first time. */
 	static AGore* Get(UWorld* World);
+	/** The same, or null if nothing has happened yet. */
+	static AGore* Find(const UWorld* World);
 
 	/** A bullet or a blow goes in here. Way: where it flies. Power: 0.3 = a fist, 1 = a pistol, 2 = a shotgun. Behind the body it splashes on the wall. */
 	void Hit(const FVector& Place, const FVector& Way, float Power, const AActor* Body);

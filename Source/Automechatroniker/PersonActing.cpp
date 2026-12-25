@@ -567,3 +567,10 @@ void FPersonActing::Apply(FHasanPose& Pose, float MoveAlpha, float StepPhase) co
 	Now2.Blend(Keys.Hit, ToHit);
 	MixIn(Pose, bMirrored ? Now2.Mirrored() : Now2, Amount, Amount * FMath::Max(Keys.Legs, 1.f - MoveAlpha));
 }
+
+float FPersonActing::GetFists() const
+{
+	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab ? 1.f : 0.f; };
+	const float Acted = FMath::Lerp(Closed(LastAct), Closed(Act), ActAlpha);
+	return Move >= EPersonMove::Jab && Move <= EPersonMove::BellyPush ? 1.f : Acted;
+}

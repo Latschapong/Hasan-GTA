@@ -76,6 +76,9 @@ struct FPersonActing
 	/** MoveAlpha: 0 = standing, 1 = walking or running: then the legs go on with their steps. Crawling: StepPhase is its rhythm. */
 	void Apply(FHasanPose& Pose, float MoveAlpha, float StepPhase) const;
 
+	/** 0..1: how far the hands are closed */
+	float GetFists() const;
+
 	/** 0..1: how much of the body lies on the ground, so that the feet do not decide the height alone */
 	float GetLying() const;
 

@@ -53,15 +53,24 @@ AGore::AGore()
 	MistMesh->SetCastShadow(false);
 }
 
+AGore* AGore::Find(const UWorld* World)
+{
+	for (TActorIterator<AGore> It(World); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
 AGore* AGore::Get(UWorld* World)
 {
 	if (!World)
 	{
 		return nullptr;
 	}
-	for (TActorIterator<AGore> It(World); It; ++It)
+	if (AGore* Already = Find(World))
 	{
-		return *It;
+		return Already;
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

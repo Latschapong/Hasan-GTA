@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Gore.h"
 #include "HasanCharacter.generated.h"
 
 class USpringArmComponent;
@@ -11,11 +12,13 @@ class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
 class UHasanHealthComponent;
+class UHasanMeleeComponent;
 class UCarRadioComponent;
 class UHasanWeaponsComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+struct FPersonHit;
 
 /**
  * Hasan on foot: walk, sprint, jump, GTA San Andreas style camera.
@@ -41,6 +44,8 @@ public:
 
 	/** An explosion. Away: from it to him. Push: 0 = far away, 1 = right next to it. */
 	void TakeBlast(const FVector& Away, float Push);
+	/** Somebody hits him or shoots at him. False if it went past him. */
+	bool TakeHit(const FPersonHit& Hit);
 	void ShakeCamera(float Strength) { CameraShake = FMath::Min(1.2f, CameraShake + Strength); }
 
 	/** The car whose trunk he is looking into, or null. */
@@ -81,6 +86,10 @@ public:
 	/** Pistol, SMG, shotgun and assault rifle */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanWeaponsComponent> Weapons;
+
+	/** Fists, tools, and everything else he does with his hands */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanMeleeComponent> Melee;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
@@ -139,7 +148,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LastWeaponAction;
 
-	/** 1 to 9: empty hands, pistol, SMG, shotgun, assault rifle, grenade, flashbang, sticky bomb, rocket launcher */
+	/** 1 to 0 and the key beside it: empty hands, pistol, SMG, shotgun, assault rifle, grenade, flashbang, sticky bomb, rocket launcher, pipe wrench, wheel brace */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SelectWeaponAction;
 
@@ -231,6 +240,11 @@ private:
 	void UpdateFacing(float DeltaSeconds);
 	/** Puts together the camera from its normal place and the place over his shoulder. */
 	void UpdateCamera(float DeltaSeconds);
+
+	/** Red footprints */
+	void UpdateSteps();
+	FBloodyFoot Feet[2];
+	int32 LastStep = 0;
 
 	TWeakObjectPtr<AHasanCar> Trunk;
 	int32 TrunkSlot = 1;
