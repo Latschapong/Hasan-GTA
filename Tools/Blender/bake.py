@@ -123,6 +123,9 @@ def sculpture(module, size, others=()):
     A = np.einsum('ij,ij->i', w, ao[F[t]])
     painters = [module.PAINTERS] + [other.PAINTERS for other in others]
     cols = [np.zeros((len(t), 3)) for _ in painters]
+    regions = np.zeros((size, size), np.uint8)
+    regions[mask] = owner[t]
+    regions = spread(regions, mask)[::-1]
     for i, part in enumerate(parts):
         k = owner[t] == i
         p = P[k]
@@ -138,4 +141,4 @@ def sculpture(module, size, others=()):
         img = np.zeros((size, size, 3))
         img[mask] = np.nan_to_num(col, nan=0.5)
         looks.append((spread(img, mask)[::-1] * 255 + 0.5).astype(np.uint8))    # v = 0 is the bottom row in Blender
-    return dict(V=V, N=N, F=F, S=S, uv=uv, img=looks[0], looks=looks)
+    return dict(V=V, N=N, F=F, S=S, uv=uv, img=looks[0], looks=looks, regions=regions, parts=[p["name"] for p in parts], counts=counts)

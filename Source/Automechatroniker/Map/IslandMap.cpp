@@ -18,6 +18,7 @@
 #include "Laedeli.h"
 #include "Police.h"
 #include "StreetLife.h"
+#include "StyleShop.h"
 #include "Traffic.h"
 #include "Trains.h"
 #include "StreetPeople.h"
@@ -718,6 +719,10 @@ void AIslandMap::PutPlots()
 	{
 		ALaedeli::Put(GetWorld(), Shop.GetLocation(), static_cast<float>(Shop.Rotator().Yaw));
 	}
+	const FTransform Clothes = Find(3464.21, 4670.68, -0.666, -0.746);   // Loewenstrasse, Zuerich
+	AStyleShop::Put(GetWorld(), Clothes.GetLocation(), static_cast<float>(Clothes.Rotator().Yaw), EStyleShop::Clothes);
+	const FTransform Barber = Find(372.63, 5593.11, -0.736, 0.677);      // Weiningerstrasse, Dietikon
+	AStyleShop::Put(GetWorld(), Barber.GetLocation(), static_cast<float>(Barber.Rotator().Yaw), EStyleShop::Barber);
 }
 
 bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)

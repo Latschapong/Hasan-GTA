@@ -57,7 +57,6 @@ private:
 	void Snack(bool bDrink);
 	void Shower();
 	void ChangeClothes();
-	void AddMirrorShot(TArray<FSceneShot>& Shots);
 
 	FVector At(double X, double Y, double Z) const;
 	float GetYaw(float Local) const;
@@ -80,8 +79,6 @@ private:
 	bool bShowers = false;
 	bool bSleeps = false;
 	float WaterAge = 0.f;
-	/** What he wore when he opened the wardrobe */
-	int32 OldOutfit = 0;
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> Water;

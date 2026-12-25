@@ -387,7 +387,31 @@ def head_space(p):
     return HEAD_PIVOT + (p - HEAD_PIVOT) / HEAD_SCALE
 
 
-def paint_head(p, n):
+def trimmed(style, m, edge, beard, tache, stubble, skin):
+    """What the barber leaves of it. own = as he always wears it: chin, a thin moustache, stubble"""
+    x, y, z = m[..., 0], m[..., 1], m[..., 2]
+    if style == "own":
+        return beard, tache, stubble
+    if style == "shaved":
+        return 0 * beard, 0 * tache, 0.10 * stubble
+    if style == "schnauz":          # thick, down to the corners of the mouth
+        bar = ramp(np.abs(z - (162.0 - 0.10 * y ** 2) + 0.35 * edge), 1.45, 0.6) * ramp(y, 5.2, 4.2) * ramp(x, 5.5, 7)
+        return 0 * beard, np.maximum(1.25 * tache, 1.2 * bar * skin), 0.18 * stubble
+    # the edge of a full beard: over the cheek from the ear to the corner of the mouth
+    top = 160.8 + 0.42 * np.maximum(y - 3.6, 0) + 0.10 * np.maximum(y - 5.5, 0) ** 2
+    cheek = ramp(z + 0.7 * edge, top + 0.8, top - 0.6) * ramp(x, -1.6, 0.4) * ramp(z, 149.5, 152.5) * skin
+    if style == "strap":            # a line along the jaw, drawn with a ruler
+        low = 155.4 + 0.10 * y ** 2
+        line = ramp(np.abs(z - low - 0.6), 1.2, 0.8) * ramp(x, -1.4, 0) * skin
+        return 1.2 * line, 0 * tache, 0.12 * stubble
+    full = np.maximum(beard, cheek)
+    if style == "wild":             # higher up, and nobody has combed it
+        high = ramp(z + 1.4 * edge, top + 2.4, top + 0.4) * ramp(x, -2.0, 0.2) * ramp(z, 149.0, 151.5) * skin
+        full = np.maximum(full, high)
+    return full, np.maximum(1.3 * tache, 1.1 * ramp(np.abs(z - (161.95 - 0.115 * y ** 2)), 1.25, 0.5) * ramp(y, 4.6, 3.4) * ramp(x, 6, 7.5) * skin), stubble
+
+
+def paint_head(p, n, beard_style="own"):
     p = head_space(p)
     m = mirror(p)
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
@@ -443,6 +467,7 @@ def paint_head(p, n):
     beard = np.maximum(beard, 0.8 * ramp(y, 0.9, 0.4) * ramp(z, 159.0, 158.4) * ramp(x, 7, 8))
     tache = ramp(np.abs(z - (161.85 - 0.115 * y ** 2) + 0.4 * edge), 0.95, 0.15) * ramp(y, 3.7, 2.7) * ramp(x, 7, 8) * (0.55 + 0.45 * ramp(y, 0.1, 0.8))
     stubble = ramp(z + edge, 163.0 - 0.25 * np.maximum(4 - y, 0), 158.5) * ramp(y, 8.6, 6.5) * ramp(x, -1.5, 1.5) * ramp(z, 149, 153) * (1 - lip)
+    beard, tache, stubble = trimmed(beard_style, m, edge, beard, tache, stubble, 1 - lip)
     col = lay(col, rgb("#7c5240"), np.clip(stubble * (0.30 + 0.45 * fine), 0, .7))
     col = lay(col, ginger, np.clip(beard * (0.95 + 0.6 * fine), 0, 0.96))
     col = lay(col, ginger, np.clip(tache * (0.70 + 0.7 * fine), 0, 0.9))
@@ -452,12 +477,17 @@ def paint_head(p, n):
     return lay(col, rgb("#341a15"), ramp(np.linalg.norm((m - V(10.3, 0.72, 163.4)) / V(1.0, .42, .42), axis=-1), 1.25, 0.7))
 
 
-def paint_hair(p, n):
+# dark strands, light strands, tips
+DYES = [("#2f2017", "#7d5d42", "#b8926a"), ("#0b0b0d", "#2a2a30", "#5a5b66"), ("#8a6a34", "#d9bf7c", "#f6ebc4"), ("#5a1c0a", "#b8501c", "#e88a42"),
+        ("#0a3f47", "#1fa3a0", "#8ce8d8"), ("#5c1240", "#d8428e", "#f7a6cf"), ("#3c3d40", "#8f9196", "#d5d7da"), ("#173a12", "#4f9a2c", "#b5e070")]
+
+
+def paint_hair(p, n, dye=DYES[0]):
     p = head_space(p)
     wide, thin, hairline = strands(p, 1.5, 0, n), strands(p, 0.45, 3, n), strands(p, 0.16, 6, n)
     t = 0.46 + 0.30 * strands(p, 2.6, 9, n) + 0.36 * wide + 0.34 * thin + 0.24 * hairline + 0.08 * noise(p, 5, 13)
-    col = lay(np.broadcast_to(rgb("#2f2017"), p.shape), rgb("#7d5d42"), t)
-    col = lay(col, rgb("#b8926a"), 0.62 * ramp(t, 0.68, 1.05) * ramp(p[..., 2], 160, 175))
+    col = lay(np.broadcast_to(rgb(dye[0]), p.shape), rgb(dye[1]), t)
+    col = lay(col, rgb(dye[2]), 0.62 * ramp(t, 0.68, 1.05) * ramp(p[..., 2], 160, 175))
     # thin at the hairline: the skin shows between the strands
     m = mirror(p)
     behind = hair_line(m) - p[..., 0]
@@ -480,21 +510,144 @@ def segment(y, z, a, b):
     return np.linalg.norm(q - t[..., None] * d, axis=-1)
 
 
-# What hangs in his wardrobe. The first one is what he always wears
-OUTFITS = [
-    dict(cloth="#34373f", ridge="#5a5c62", fold="#16171b", rib="#24262c", print="#d6a53a", jeans="#3d5069", worn="#8495a8", crease="#1b2536", stitch="#b98645"),
-    dict(cloth="#27405f", ridge="#4d6787", fold="#101c2c", rib="#1c2f47", print="#dfe3e4", jeans="#34363b", worn="#6b6e75", crease="#141519", stitch="#8d9096"),
-    dict(cloth="#6b2f2f", ridge="#935652", fold="#331314", rib="#4b2021", print="#e6d9b8", jeans="#23252a", worn="#54575e", crease="#0f1013", stitch="#5a5d63"),
-    dict(cloth="#b5af9f", ridge="#d3cebf", fold="#787263", rib="#98917f", print="#b0201c", jeans="#4f6684", worn="#9fb1c4", crease="#26344a", stitch="#b98645"),
+# The tops. The first four are the hoodies from home, the others hang in the shop
+TOPS = [
+    dict(cloth="#34373f", ridge="#5a5c62", fold="#16171b", rib="#24262c", print="#d6a53a"),
+    dict(cloth="#27405f", ridge="#4d6787", fold="#101c2c", rib="#1c2f47", print="#dfe3e4"),
+    dict(cloth="#6b2f2f", ridge="#935652", fold="#331314", rib="#4b2021", print="#e6d9b8"),
+    dict(cloth="#b5af9f", ridge="#d3cebf", fold="#787263", rib="#98917f", print="#b0201c"),
+    dict(cloth="#157f86", ridge="#4db3b4", fold="#0a4247", rib="#4a1f63", pattern="track"),
+    dict(cloth="#8fb2da", ridge="#bdd3ec", fold="#55769d", rib="#a2262b", pattern="edelweiss"),
+    dict(cloth="#ee6a1a", ridge="#ff9a4e", fold="#97380a", rib="#c24d0c", pattern="roadworks"),
+    dict(cloth="#c8954c", ridge="#e3bd7e", fold="#7d5422", rib="#1b1613", pattern="leopard"),
 ]
+TROUSERS = [
+    dict(jeans="#3d5069", worn="#8495a8", crease="#1b2536", stitch="#b98645"),
+    dict(jeans="#34363b", worn="#6b6e75", crease="#141519", stitch="#8d9096"),
+    dict(jeans="#23252a", worn="#54575e", crease="#0f1013", stitch="#5a5d63"),
+    dict(jeans="#4f6684", worn="#9fb1c4", crease="#26344a", stitch="#b98645"),
+    dict(jeans="#1c1d24", worn="#383a45", crease="#0c0c10", stitch="#1c1d24", pattern="track"),
+    dict(jeans="#5d6338", worn="#7f8558", crease="#24270f", stitch="#5d6338", pattern="army"),
+    dict(jeans="#6a4526", worn="#99693d", crease="#33200f", stitch="#7fae4a"),
+    dict(jeans="#dcd9cf", worn="#f3f1ea", crease="#8f8c82", stitch="#c2beb2", pattern="painter"),
+]
+# upper, stripe at the side, laces, sole
+SHOES = [("#d9d5ca", "#8f2f28", "#f0ede4", "#bdb8ab"), ("#1d1e22", "#3a3c44", "#1a1a1d", "#e3e1da"), ("#7a4f2a", "#5e3a1c", "#c9a24a", "#2a2320"), ("#24478f", "#f2c521", "#f0ede4", "#ece9df"),
+         ("#e8e6e0", "#1aa0a0", "#d8428e", "#4a1f63"), ("#232019", "#232019", "#2c2922", "#14120f"), ("#4c8f3a", "#f0ede4", "#f0ede4", "#a8703a"), ("#d8a92c", "#f8e08a", "#8a6412", "#f4efe0")]
+BEARDS = ["own", "shaved", "schnauz", "full", "wild", "strap", "own", "own"]
 
 
-def paint_hoodie(p, n, wear=OUTFITS[0]):
+def zigzag(t, length, height):
+    return height * (np.abs((t / length) % 1 - 0.5) * 4 - 1)
+
+
+def spanner(p, col, color):
+    """Garage Buenzli merch"""
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    a, b = np.array([-9.0, 118.4]), np.array([9.0, 125.6])
+    d = segment(y, z, a, b) - 1.15
+    u = (b - a) / np.linalg.norm(b - a)
+    for end, s in ((a, -1), (b, 1)):
+        c = end + u * s * 1.6
+        q = np.stack([y, z], -1) - c
+        along, across = q @ u * s, q @ np.array([-u[1], u[0]])
+        jaw = np.maximum(np.hypot(along, across) - 3.3, -np.maximum(np.abs(across) - 1.25, -along - 0.3))
+        d = np.minimum(d, jaw)
+    worn = 0.92 - 0.35 * ramp(noise(p, 1.3, 41), 0.35, 0.8)
+    return lay(col, rgb(color) * (1 + 0.10 * noise(p, 3, 42))[..., None], (x > 5) * ramp(d, 0.12, -0.12) * worn)
+
+
+def cells(p, scale, seed):
+    """Distance to the nearest point of a jittered grid, and the way to it. Works on the surface as it is"""
+    q = p / scale
+    base = np.floor(q)
+    best, way = np.full(p.shape[:-1], 9.0), np.zeros(p.shape)
+    for c in np.ndindex(3, 3, 3):
+        cell = base + np.array(c) - 1
+        h = np.sin(cell @ np.array([[127.1, 269.5, 113.5], [311.7, 183.3, 271.9], [74.7, 246.1, 124.6]]) + seed) * 43758.5453
+        d = cell + 0.25 + 0.5 * (h - np.floor(h)) - q
+        far = np.linalg.norm(d, axis=-1)
+        near = far < best
+        best, way = np.where(near, far, best), np.where(near[..., None], d, way)
+    return best * scale, way * scale
+
+
+def decorate(p, n, col, pattern):
+    """The tops from the shop. Before the seams are painted"""
+    m = mirror(p)
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    arm, low = m[..., 1] > 21.5, WRIST - ELBOW
+    along = np.where(z > ELBOW[2], (m - SHOULDER) @ (ELBOW - SHOULDER) / np.linalg.norm(ELBOW - SHOULDER), 27.5 + (m - ELBOW) @ low / np.linalg.norm(low))
+    if pattern == "track":          # 1991 called. It wants its jacket back
+        t = m[..., 1] * 1.0
+        body = z - 121 - zigzag(t, 13, 2.6)
+        for lo, hi, c in ((-3.2, 2.6, "#efeade"), (3.6, 6.2, "#d8428e"), (-7.2, -4.2, "#4a1f63")):
+            col = lay(col, rgb(c), (~arm) * ramp(body, lo - 0.15, lo + 0.15) * ramp(body, hi + 0.15, hi - 0.15))
+        out = np.abs(x + 0.6)
+        col = lay(col, rgb("#efeade"), arm * ramp(out, 3.0, 2.8))
+        col = lay(col, rgb("#d8428e"), arm * ramp(np.abs(out - 1.2), 0.42, 0.28))
+        zip_ = np.abs(y) * (x > 3)
+        return lay(col, rgb("#c9ccd0") * (0.75 + 0.25 * np.sign(np.sin(z * 9)))[..., None], (x > 3) * ramp(zip_, 0.5, 0.38) * (z < 142))
+    if pattern == "edelweiss":      # the shirt of every wrestler and every politician before an election
+        lines = np.maximum(ramp(np.abs(np.sin(y * 0.9)), 0.985, 0.998), ramp(np.abs(np.sin(z * 0.9)), 0.985, 0.998))
+        col = lay(col, rgb("#6d93c2"), 0.5 * lines)
+        far, way = cells(p, 8.5, 3)
+        side = np.cross(n, V(0, 0, 1))
+        side = side / np.maximum(np.linalg.norm(side, axis=-1, keepdims=True), 1e-6)
+        a = np.arctan2(way[..., 2], np.einsum("...i,...i->...", way, side))
+        flat = np.linalg.norm(way - n * np.einsum("...i,...i->...", way, n)[..., None], axis=-1)
+        leaf = 1.55 + 0.75 * np.cos(a * 7)
+        near = np.abs(np.einsum("...i,...i->...", way, n)) < 3.4
+        col = lay(col, rgb("#4f7d3d"), near * ramp(np.abs(way[..., 2] - 2.6), 1.1, 0.8) * ramp(flat, 3.6, 3.2) * (np.abs(np.sin(a)) > 0.9))
+        col = lay(col, rgb("#f5f4ee"), near * ramp(flat, leaf + 0.18, leaf - 0.1))
+        col = lay(col, rgb("#d9b63a"), near * ramp(flat, 0.72, 0.55))
+        return lay(col, rgb("#a2262b"), (x > 3) * 0.9 * ramp(np.abs(np.abs(y) - 2.2), 0.55, 0.4) * (z < 143))
+    if pattern == "roadworks":      # found on the motorway. The motorway is still looking for it
+        for band in (np.where(arm, np.abs(along - 16), np.abs(z - 101)), np.where(arm, np.abs(along - 36), np.abs(z - 113)), np.where(arm, 9.0, np.where(z > 113, np.abs(m[..., 1] - 11.5), 9.0))):
+            col = lay(col, rgb("#f1e53b"), ramp(band, 3.6, 3.4))
+            shine = 0.82 + 0.18 * np.sin((x + y) * 3.1) * np.sin(z * 3.1)
+            col = lay(col, rgb("#cfd3d6") * shine[..., None], ramp(band, 2.3, 2.1))
+        return col
+    if pattern == "leopard":        # Heidi was not involved
+        far, way = cells(p, 4.6, 11)
+        far = far + 0.8 * noise(p, 1.6, 45, 2)
+        broken = noise(p, 1.9, 46, 1) > -0.45
+        col = lay(col, rgb("#8d5a24"), 0.8 * ramp(far, 1.25, 1.0))
+        return lay(col, rgb("#1c130d"), broken * ramp(np.abs(far - 1.65), 0.62, 0.42))
+    return col
+
+
+def decorate_trousers(p, m, col, pattern):
+    y, z = m[..., 1], m[..., 2]
+    if pattern == "track":
+        out = np.where(y > 12, np.abs(m[..., 0] - 0.2), 99.0)
+        for at in (0.0, 2.3):
+            col = lay(col, rgb("#efeade"), ramp(np.abs(out - at), 0.62, 0.5))
+        return col
+    if pattern == "army":           # every household has a pair in the cellar
+        a, b = noise(p * V(1, 1, 0.75), 7.5, 55, 2), noise(p * V(1, 1, 0.75), 6.5, 56, 2)
+        col = lay(col, rgb("#a39768"), ramp(noise(p, 8.5, 57, 2), 0.28, 0.33))
+        col = lay(col, rgb("#6b3f26"), ramp(a, 0.16, 0.21))
+        return lay(col, rgb("#1c1c18"), ramp(b, 0.30, 0.35))
+    if pattern == "painter":
+        far, way = cells(p, 6.0, 21)
+        pick = np.floor((np.sin(np.floor(p / 6.0) @ np.array([12.9, 78.2, 37.7])) * 0.5 + 0.5) * 4).astype(int) % 4
+        colors = np.stack([rgb(c) for c in ("#c23a2e", "#2f62a8", "#e0b32c", "#3f8a52")])[pick]
+        size = 0.5 + 1.5 * np.maximum(noise(p, 5, 58, 1), 0)
+        return lay(col, colors, 0.9 * ramp(far + 0.5 * noise(p, 1.0, 59, 2), size, size - 0.25) * (noise(p, 11, 60, 1) > -0.1))
+    return col
+
+
+def paint_hoodie(p, n, wear=TOPS[0]):
     m = mirror(p)
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
     col = np.broadcast_to(rgb(wear["cloth"]), p.shape) * (1 + 0.09 * noise(p, 7, 31) + 0.07 * noise(p, 0.6, 32, 2))[..., None]
     col = lay(col, rgb(wear["ridge"]), 0.30 * ramp(folds(p), 0.35, 1.0))          # washed-out ridges
     col = lay(col, rgb(wear["fold"]), 0.55 * ramp(folds(p), -0.25, -1.0))
+    pattern = wear.get("pattern")
+    if pattern:                                                                  # and the folds again, on top of it
+        col = decorate(p, n, col, pattern)
+        col = lay(col, rgb(wear["fold"]), 0.45 * ramp(folds(p), -0.25, -1.0))
     # ribbed hem and cuffs
     low = z < 89.6
     tip = (m - WRIST) @ ((WRIST - ELBOW) / np.linalg.norm(WRIST - ELBOW))
@@ -513,19 +666,9 @@ def paint_hoodie(p, n, wear=OUTFITS[0]):
     # shoulder seam
     arm = np.abs(m[..., 1] - (18.7 + 0.06 * (z - 125)))
     col = lay(col, rgb("#15161a"), 0.6 * ramp(arm, 0.45, 0.1) * ramp(z, 119, 123))
-    # print: a golden spanner, Garage Buenzli merch
-    a, b = np.array([-9.0, 118.4]), np.array([9.0, 125.6])
-    d = segment(y, z, a, b) - 1.15
-    u = (b - a) / np.linalg.norm(b - a)
-    for end, s in ((a, -1), (b, 1)):
-        c = end + u * s * 1.6
-        q = np.stack([y, z], -1) - c
-        along, across = q @ u * s, q @ np.array([-u[1], u[0]])
-        jaw = np.maximum(np.hypot(along, across) - 3.3, -np.maximum(np.abs(across) - 1.25, -along - 0.3))
-        d = np.minimum(d, jaw)
-    worn = 0.92 - 0.35 * ramp(noise(p, 1.3, 41), 0.35, 0.8)
-    gold = rgb(wear["print"]) * (1 + 0.10 * noise(p, 3, 42))[..., None]
-    col = lay(col, gold, (x > 5) * ramp(d, 0.12, -0.12) * worn)
+    if pattern:                                                                  # no print and no strings
+        return col
+    col = spanner(p, col, wear["print"])
     # drawstrings
     for s in (1, -1):
         w = segment(y + 0.3 * np.sin(z * 0.6), z, (s * 3.4, 143.5), (s * 4.0, 128.5 + s))
@@ -534,18 +677,20 @@ def paint_hoodie(p, n, wear=OUTFITS[0]):
     return col
 
 
-def paint_jeans(p, n, wear=OUTFITS[0]):
+def paint_jeans(p, n, wear=TROUSERS[0]):
     m = mirror(p)
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
     f = jean_folds(p)
     weave = np.sin((z * 1.0 + np.arctan2(x, y - 10.5) * 9) * 7) * 0.5 + noise(p * V(1, 1, .3), 0.5, 51, 2) * 0.8
     col = np.broadcast_to(rgb(wear["jeans"]), p.shape) * (1 + 0.06 * weave + 0.10 * noise(p, 9, 52))[..., None]
-    fade = ramp(n[..., 0], 0.25, 0.95) * (0.75 * np.exp(-((z - 70) / 13) ** 2) + 0.6 * np.exp(-((z - 47) / 8) ** 2))
+    if "pattern" in wear:
+        col = decorate_trousers(p, m, col, wear["pattern"])
+    fade = ("pattern" not in wear) * ramp(n[..., 0], 0.25, 0.95) * (0.75 * np.exp(-((z - 70) / 13) ** 2) + 0.6 * np.exp(-((z - 47) / 8) ** 2))
     col = lay(col, rgb(wear["worn"]), 0.55 * fade)
     col = lay(col, rgb(wear["worn"]), 0.35 * ramp(f, 0.3, 1.0))
     col = lay(col, rgb(wear["crease"]), 0.65 * ramp(f, -0.2, -1.0))
     seam = np.abs(np.arctan2(x - 0.2, y - 10.6)) * 9
-    outer = (y > 11)
+    outer = (y > 11) & (wear.get("pattern") != "track")
     col = lay(col, rgb(wear["crease"]), 0.7 * ramp(seam, 0.5, 0.15) * outer)
     col = lay(col, rgb(wear["stitch"]), 0.6 * ramp(np.abs(seam - 0.8), 0.22, 0.08) * outer * (np.sin(z * 6) > -0.3))
     # fly and front pockets
@@ -559,22 +704,23 @@ def paint_jeans(p, n, wear=OUTFITS[0]):
     return lay(col, rgb("#6d6553"), 0.55 * ramp(z, 12, 4) * (0.5 + 0.5 * noise(p, 2.5, 54)))
 
 
-def paint_shoe(p, n):
+def paint_shoe(p, n, wear=SHOES[0]):
+    upper, stripe, laces, rubber = wear
     m = mirror(p) - V(0, 11.4, 0)
     x, y, z = m[..., 0], m[..., 1], m[..., 2]
-    col = np.broadcast_to(rgb("#d9d5ca"), p.shape) * (1 + 0.05 * noise(p, 2, 61) + 0.03 * noise(p, .4, 62))[..., None]
+    col = np.broadcast_to(rgb(upper), p.shape) * (1 + 0.05 * noise(p, 2, 61) + 0.03 * noise(p, .4, 62))[..., None]
     side = np.abs(y) > 2.2
-    col = lay(col, rgb("#8f2f28"), side * ramp(np.abs(z - 5.0 - 0.32 * (x - 2)), 1.05, 0.8) * ramp(np.abs(x - 1.5), 6.5, 5.8))
+    col = lay(col, rgb(stripe), side * ramp(np.abs(z - 5.0 - 0.32 * (x - 2)), 1.05, 0.8) * ramp(np.abs(x - 1.5), 6.5, 5.8))
     toe = np.abs(np.hypot((x - 5.5) * 0.8, y) - 7.4)
-    col = lay(col, rgb("#77736a"), 0.7 * ramp(toe, 0.35, 0.1) * (z > 3))
+    col = lay(col, rgb(upper) * 0.55, 0.7 * ramp(toe, 0.35, 0.1) * (z > 3))
     lace = (np.abs(y) < 2.7) & (x > 1.5) & (x < 9.8) & (z > 6)
     col = np.where(lace[..., None], rgb("#4b4a4c") * 1.0, col)
     bar = np.abs(((x + 0.35 * np.abs(y)) % 1.9) - 0.95)
-    col = lay(col, rgb("#f0ede4"), lace * ramp(bar, 0.62, 0.42))
+    col = lay(col, rgb(laces), lace * ramp(bar, 0.62, 0.42))
     col = lay(col, rgb("#26262a"), (z > 11.2) * 0.9)
     sole = z < 2.85
-    col = np.where(sole[..., None], rgb("#bdb8ab") * (0.95 + 0.05 * noise(p, 1.0, 64))[..., None], col)
-    col = lay(col, rgb("#4a463e"), 0.8 * ramp(np.abs(z - 2.9), 0.35, 0.1))
+    col = np.where(sole[..., None], rgb(rubber) * (0.95 + 0.05 * noise(p, 1.0, 64))[..., None], col)
+    col = lay(col, rgb(rubber) * 0.4, 0.8 * ramp(np.abs(z - 2.9), 0.35, 0.1))
     return lay(col, rgb("#6d6553"), 0.6 * ramp(z, 5, 0) * (0.55 + 0.6 * noise(p, 2, 63)))
 
 
@@ -591,7 +737,21 @@ def paint_hand(p, n):
 PAINTERS = {"head": paint_head, "glasses": paint_glasses, "hair": paint_hair, "hoodie": paint_hoodie, "jeans": paint_jeans, "shoe": paint_shoe, "hand": paint_hand}
 
 
-class Outfit:
-    """The same Hasan in other clothes"""
-    def __init__(self, wear):
-        self.PAINTERS = {**PAINTERS, "hoodie": lambda p, n: paint_hoodie(p, n, wear), "jeans": lambda p, n: paint_jeans(p, n, wear)}
+class Look:
+    """The same Hasan with number so and so of everything: the game takes every part from the picture it wants"""
+    def __init__(self, i):
+        self.PAINTERS = {**PAINTERS, "head": lambda p, n: paint_head(p, n, BEARDS[i]), "hair": lambda p, n: paint_hair(p, n, DYES[i]),
+                         "hoodie": lambda p, n: paint_hoodie(p, n, TOPS[i]), "jeans": lambda p, n: paint_jeans(p, n, TROUSERS[i]),
+                         "shoe": lambda p, n: paint_shoe(p, n, SHOES[i])}
+
+
+LOOKS = [Look(i) for i in range(1, len(TOPS))]
+
+
+def scalp(v):
+    """Where every point of the hair would be if he had none: on the skin, or a little below it. The barber and the hats use it"""
+    skin = scaled(lambda p: join(skull(mirror(p)), cone(mirror(p), (-3.0, 0, 134), (-1.6, 0, 158), 7.5, 6.9), 3) + 0.12)
+    p = np.array(v, float)
+    for _ in range(12):
+        p -= gradient(skin, p, 0.1) * skin(p)[:, None]
+    return p

@@ -11,7 +11,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
-#include "HasanPhone.h"
+#include "HasanStyle.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "LootBag.h"
@@ -115,19 +115,6 @@ namespace
 	const FTalkLine HomeShowerLines[] = {
 		{ ESpeaker::Hasan, TEXT("Cold! COLD! Gopferdammi, who turned off the... there is no warm water. There has never been warm water.") },
 		{ ESpeaker::Hasan, TEXT("The clothes stay on. That's not lazy. That's two machines of laundry.") } };
-
-	const FTalkLine HomeOutfitLines[][1] = {
-		{ { ESpeaker::Hasan, TEXT("The hoodie. Garage Bünzli, staff discount: zero per cent.") } },
-		{ { ESpeaker::Hasan, TEXT("Navy blue. I look like I own a boat. Or like I clean one.") } },
-		{ { ESpeaker::Hasan, TEXT("Dark red. Very practical. You can't see the ketchup. If anybody asks: ketchup.") } },
-		{ { ESpeaker::Hasan, TEXT("Beige. I look like somebody who writes letters to the newspaper.") } } };
-
-	/** Mama has seen a photo of it. Nobody knows who sends them to her */
-	const TCHAR* const HomeMamaSays[] = {
-		TEXT("Hasan, again the black pullover?! People will think somebody died."),
-		TEXT("Blue is good, zemi. You look like the captain. Eat something."),
-		TEXT("Red! Like your uncle before the court. Beautiful."),
-		TEXT("What is this colour?? Is that a potato? Are you SICK? I am sending burek.") };
 
 	double HomeDice(int32 Drop, int32 Which)
 	{
@@ -257,23 +244,6 @@ void AHasanHome::BeginPlay()
 	};
 	UsePlaces::Add(Furniture);
 
-	AutoSaves::AddPart(TEXT("Home"),
-		[Self](UAutoSaveGame& Game)
-		{
-			const AMissions* Story = Self.IsValid() ? Self->Missions.Get() : nullptr;
-			if (const AHasanCharacter* Hasan = Story ? Story->GetHasan() : nullptr)
-			{
-				Game.Numbers.Add(TEXT("Outfit"), Hasan->Body->GetOutfit());
-			}
-		},
-		[Self](const UAutoSaveGame& Game)
-		{
-			const AMissions* Story = Self.IsValid() ? Self->Missions.Get() : nullptr;
-			if (const AHasanCharacter* Hasan = Story ? Story->GetHasan() : nullptr)
-			{
-				Hasan->Body->Dress(FMath::RoundToInt32(Game.Numbers.FindRef(TEXT("Outfit"))));
-			}
-		});
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -602,55 +572,10 @@ void AHasanHome::DrawWater(float DeltaSeconds)
 // The wardrobe
 // ---------------------------------------------------------------------------------------------
 
-void AHasanHome::AddMirrorShot(TArray<FSceneShot>& Shots)
-{
-	FSceneShot Turns;
-	Turns.From = At(-585.0, 430.0, 122.0);
-	Turns.To = At(-575.0, 445.0, 122.0);
-	Turns.Look = Turns.LookTo = At(-478.0, 690.0, 99.0);
-	Turns.FieldOfView = 62.f;
-	Turns.Seconds = 0.6f;
-	const AHasanCharacter* Hasan = Missions->GetHasan();
-	const int32 Now = Hasan ? Hasan->Body->GetOutfit() : 0;
-	HomeSayOne(Turns, TEXT("HomeOutfit"), HomeOutfitLines, Now);
-	Turns.Options[0] = TEXT("Try something else");
-	Turns.Options[1] = TEXT("Keep it on");
-	Turns.Chosen = [this](int32 Choice)
-	{
-		AHasanCharacter* Wearer = Missions->GetHasan();
-		if (Choice == 0 && Wearer)
-		{
-			Wearer->Body->Dress((Wearer->Body->GetOutfit() + 1) % UHasanBodyComponent::GetNumOutfits());
-			Wearer->Body->Wash(); // the other ones are clean
-			TArray<FSceneShot> More;
-			AddMirrorShot(More);
-			Missions->AddShots(MoveTemp(More));
-		}
-	};
-	Shots.Add(Turns);
-}
-
 void AHasanHome::ChangeClothes()
 {
-	FMissionScene Scene;
-	Scene.Name = TEXT("HomeClothes");
-	Scene.Begin = [this]()
-	{
-		Place(FVector(-470.0, 690.0, 0.0), -115.f);
-	};
-	OldOutfit = Missions->GetHasan()->Body->GetOutfit();
-	AddMirrorShot(Scene.Shots);
-	Scene.End = [this]()
-	{
-		StandUp(FVector(-470.0, 680.0, 0.0), -90.f);
-		AHasanCharacter* Hasan = Missions->GetHasan();
-		const int32 Outfit = Hasan->Body->GetOutfit();
-		if (Outfit != OldOutfit && Outfit < static_cast<int32>(UE_ARRAY_COUNT(HomeMamaSays)))
-		{
-			Hasan->Phone->Bring(EContact::Mama, HomeMamaSays[Outfit], 11);
-		}
-	};
-	Play(MoveTemp(Scene));
+	// The mirror hangs on the pillar opposite, between the clothes line and the wall
+	Missions->GetHasan()->Style->Open(EStyleRoom::Home, At(-478.0, 690.0, 0.0), GetYaw(-113.f), 235.f, TEXT("Clothes line"));
 }
 
 // ---------------------------------------------------------------------------------------------

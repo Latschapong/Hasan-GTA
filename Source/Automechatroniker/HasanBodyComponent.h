@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "BodyWounds.h"
+#include "HasanLook.h"
 #include "ProceduralMeshComponent.h"
 #include "HasanBodyComponent.generated.h"
 
@@ -225,10 +226,8 @@ public:
 	bool IsLeftHandBusy() const { return WantedClimb > 0.f || Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
-	/** What he wears, one of the outfits in his wardrobe. 0 = the black hoodie */
-	void Dress(int32 NewOutfit);
-	int32 GetOutfit() const { return Outfit; }
-	static int32 GetNumOutfits();
+	/** What he wears, and what the barber has left. BeardLength: how far it stands off (cm) */
+	void Dress(const FHasanLook& NewLook, float BeardLength);
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
@@ -339,7 +338,15 @@ private:
 	FTransform LeftCarryPlace;
 	FTransform ChestMove;
 	bool bAttentive = false;
-	int32 Outfit = 0;
+	FHasanLook Wears;
+	/** The head as it has been modelled: the hair can be cut, and the beard grows */
+	TArray<FVector> HeadPositions;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> Hat;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UProceduralMeshComponent> Glasses;
 
 	TUniquePtr<class FPersonRagdoll> Ragdoll;
 	bool bLimp = false;

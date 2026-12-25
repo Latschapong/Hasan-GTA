@@ -47,6 +47,8 @@ EListKey FListMenu::ReadKey(const APlayerController& Player)
 	};
 	return IsPressed({ EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up }) ? EListKey::Up
 		: IsPressed({ EKeys::Down, EKeys::S, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down }) ? EListKey::Down
+		: IsPressed({ EKeys::Left, EKeys::A, EKeys::Gamepad_DPad_Left, EKeys::Gamepad_LeftStick_Left }) ? EListKey::Left
+		: IsPressed({ EKeys::Right, EKeys::D, EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Right }) ? EListKey::Right
 		: IsPressed({ EKeys::Enter, EKeys::E, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom }) ? EListKey::Ok
 		: IsPressed({ EKeys::BackSpace, EKeys::F, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Right }) ? EListKey::Back
 		: EListKey::None;
@@ -101,25 +103,34 @@ void FListMenu::Draw(AHUD& NewHud, UFont* Font, float FontHeight, float Unit, fl
 		}
 
 		// ---- What it is, in as many lines as it takes ----
-		Y += 12.f;
-		TArray<FString> Words;
-		Text.ParseIntoArray(Words, TEXT(" "));
-		FString Line;
-		for (const FString& Word : Words)
+		const auto WriteLines = [&](const FString& All, const FLinearColor& Color, float LineY)
 		{
-			const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
-			if (!Line.IsEmpty() && Measure(Longer, 23.f) > Width - 2.f * Inside)
+			TArray<FString> Words;
+			All.ParseIntoArray(Words, TEXT(" "));
+			FString Line;
+			for (const FString& Word : Words)
 			{
-				Write(Line, Grey, Left + Inside, Y, 23.f);
-				Y += 30.f;
-				Line = Word;
+				const FString Longer = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+				if (!Line.IsEmpty() && Measure(Longer, 23.f) > Width - 2.f * Inside)
+				{
+					Write(Line, Color, Left + Inside, LineY, 23.f);
+					LineY += 30.f;
+					Line = Word;
+				}
+				else
+				{
+					Line = Longer;
+				}
 			}
-			else
-			{
-				Line = Longer;
-			}
+			Write(Line, Color, Left + Inside, LineY, 23.f);
+		};
+		WriteLines(Text, Grey, Y + 12.f);
+		if (!Said.IsEmpty())
+		{
+			Box(FLinearColor(0.012f, 0.013f, 0.016f, 0.86f), Left, Bottom + 14.f, Width, 90.f);
+			Box(White, Left, Bottom + 14.f, 5.f, 90.f);
+			WriteLines(Said, White, Bottom + 28.f);
 		}
-		Write(Line, Grey, Left + Inside, Y, 23.f);
 		Write(Keys, White, Left + Inside, Bottom - 36.f, 20.f);
 	}
 	if (Dark > 0.f)

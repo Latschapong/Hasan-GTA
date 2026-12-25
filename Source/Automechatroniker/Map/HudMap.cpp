@@ -11,6 +11,7 @@
 #include "Laedeli.h"
 #include "Mission.h"
 #include "Police.h"
+#include "StyleShop.h"
 #include "Tiefgarage.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -164,19 +165,36 @@ namespace
 				Shapes.Polygon({ Spot + FVector2D(0.0, -S), Spot + FVector2D(S, -S * 0.05), Spot + FVector2D(-S, -S * 0.05) }, Color);
 			}
 		}
-		for (TActorIterator<ALaedeli> Shop(Island.GetWorld()); Shop; ++Shop)
+		for (TActorIterator<AShopHouse> Shop(Island.GetWorld()); Shop; ++Shop)
 		{
 			if (Where(ToMap(Shop->GetActorLocation()), false, Spot))
 			{
-				// A green sign with a white cross
+				// Green with a white cross: the village shop. Violet: clothes. Red, white and blue: the barber
+				const AStyleShop* Style = Cast<AStyleShop>(*Shop);
 				const auto Bar = [&](double X, double Y, const FLinearColor& Color)
 				{
 					Shapes.Polygon({ Spot + FVector2D(-X, -Y), Spot + FVector2D(X, -Y), Spot + FVector2D(X, Y), Spot + FVector2D(-X, Y) }, Color);
 				};
 				Bar(Size * 0.85, Size * 0.85, FLinearColor::Black);
-				Bar(Size * 0.68, Size * 0.68, FLinearColor(0.03f, 0.35f, 0.12f));
-				Bar(Size * 0.42, Size * 0.13, FLinearColor::White);
-				Bar(Size * 0.13, Size * 0.42, FLinearColor::White);
+				if (Style && Style->GetKind() == EStyleShop::Barber)
+				{
+					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.02f, 0.1f, 0.6f));
+					Bar(Size * 0.68, Size * 0.4, FLinearColor::White);
+					Bar(Size * 0.68, Size * 0.16, FLinearColor(0.75f, 0.03f, 0.03f));
+				}
+				else if (Style)
+				{
+					// A shirt
+					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.3f, 0.06f, 0.45f));
+					Bar(Size * 0.24, Size * 0.42, FLinearColor::White);
+					Shapes.Polygon({ Spot + FVector2D(-Size * 0.5, -Size * 0.42), Spot + FVector2D(Size * 0.5, -Size * 0.42), Spot + FVector2D(Size * 0.5, -Size * 0.1), Spot + FVector2D(-Size * 0.5, -Size * 0.1) }, FLinearColor::White);
+				}
+				else
+				{
+					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.03f, 0.35f, 0.12f));
+					Bar(Size * 0.42, Size * 0.13, FLinearColor::White);
+					Bar(Size * 0.13, Size * 0.42, FLinearColor::White);
+				}
 			}
 		}
 		const AMissions* Missions = AMissions::Find(Island.GetWorld());
@@ -887,10 +905,12 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	}
 	if (Zoom > 2.f)
 	{
-		for (TActorIterator<ALaedeli> Shop(Island->GetWorld()); Shop; ++Shop)
+		for (TActorIterator<AShopHouse> Shop(Island->GetWorld()); Shop; ++Shop)
 		{
 			const FVector Spot = Island->MapPosition(Shop->GetActorLocation());
-			Label(TEXT("L\u00e4deli 24"), OnScreen(FVector2D(Spot.X, Spot.Y)) + FVector2D(0.0, 19.0 * Unit), 1.f * Unit, FLinearColor::White, false);
+			const AStyleShop* Style = Cast<AStyleShop>(*Shop);
+			const TCHAR* Name = !Style ? TEXT("L\u00e4deli 24") : Style->GetKind() == EStyleShop::Barber ? TEXT("Coiffeur Chopf ab") : TEXT("Modehaus Zwirn");
+			Label(Name, OnScreen(FVector2D(Spot.X, Spot.Y)) + FVector2D(0.0, 19.0 * Unit), 1.f * Unit, FLinearColor::White, false);
 		}
 	}
 	DrawArrow(Shapes, You, PawnYaw + 90.f, 17.f * Unit);

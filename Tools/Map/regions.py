@@ -112,7 +112,7 @@ PLOTS = (
     (1792.8, 3130.88, 61.88, 5.8, 6.4, -0.792, 0.611),    # Zürichstrasse, Mettmenstetten
     (1559.34, 2421.44, 44.10, 5.8, 6.4, -0.219, -0.976),  # Luzernerstrasse, Knonau
     (4041.69, 939.82, 170.68, 5.8, 6.4, 0.722, -0.692),   # Verbindigsstrass, Andermatt
-    (3464.21, 4670.68, 23.17, 5.8, 6.4, -0.666, -0.746),  # clothes: Löwenstrasse, Zürich
+    (3464.21, 4670.68, 23.17, 5.8, 6.4, -0.666, -0.746),  # the clothes shop: Löwenstrasse, Zürich
     (372.63, 5593.11, 12.52, 5.8, 6.4, -0.736, 0.677),    # the barber: Weiningerstrasse, Dietikon
 )
 

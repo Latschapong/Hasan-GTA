@@ -16,6 +16,7 @@
 #include "Laedeli.h"
 #include "Map/IslandMap.h"
 #include "Mission.h"
+#include "StyleShop.h"
 
 #include "Engine/Engine.h"
 #include "Engine/StaticMeshActor.h"
@@ -275,6 +276,8 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		// Dietikon is not that near, but this street has no other place for Edi
 		const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
 		ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
-		ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, 4800.0, 0.0)), static_cast<float>(StreetYaw.Yaw));
+		ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
+		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
 	}
 }

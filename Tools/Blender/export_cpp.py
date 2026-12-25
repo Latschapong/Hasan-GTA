@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [car|gunparts|hasan|helicopter|laedeli|people|places|props|radar|towing|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [car|gunparts|hasan|headwear|helicopter|laedeli|people|places|props|radar|towing|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -8,6 +8,7 @@ import sys
 
 import bpy  # noqa: F401  (must be loaded first: it brings mathutils)
 
+import numpy as np
 from PIL import Image
 
 import bake
@@ -17,12 +18,14 @@ import cattle
 import hall
 import gunparts
 import hasan
+import headwear
 import helicopter
 import laedeli
 import people
 import preview
 import props
 import radar
+import stylists
 import towing
 import weapons
 import world
@@ -88,8 +91,9 @@ def export(model, scale, offset=(0, 0, 0), paint=None, extra=()):
     print(f"{n}: {len(all_idx) // 3} triangles, {len(all_pos) // 3} vertices, {len(table)} colours")
 
 
-def export_sculpture(module, name, size, scale, extra=(), others=None):
-    """A sculpted character: one section, one painted texture, UVs. others: more paintings of the same shape, None if it has only one anyway."""
+def export_sculpture(module, name, size, scale, extra=(), others=None, regions=False):
+    """A sculpted character: one section, one painted texture, UVs. others: more paintings of the same shape, None if it has only one anyway.
+    regions: also a picture that says which part every pixel belongs to, where every part starts, and what is below the hair."""
     r = bake.sculpture(module, size, others or ())
     os.makedirs(TEXTURES, exist_ok=True)
     files = [f"T_{name}{i + 1 if others else ''}.jpg" for i in range(len(r["looks"]))]
@@ -113,6 +117,15 @@ def export_sculpture(module, name, size, scale, extra=(), others=None):
                 uvs += key[1:]
             idx.append(look[key])
     count = len(pos) // 3
+    if regions:
+        Image.fromarray(r["regions"] * 30).save(os.path.join(TEXTURES, f"T_{name}Parts.png"))
+        owner = [int(np.searchsorted(r["counts"], key[0], side="right")) - 1 for key in look]
+        assert owner == sorted(owner)
+        starts = [owner.index(i) for i in range(len(r["parts"]))] + [count]
+        extra = list(extra) + ["// " + ", ".join(r["parts"]), "static const int32 PartStarts[] = { " + ", ".join(map(str, starts)) + " };"]
+        hair = r["parts"].index("hair")
+        below = module.scalp(r["V"][[key[0] for key in list(look)[starts[hair]:starts[hair + 1]]]])
+        extra += numbers("Scalp", "int32", [round(c * scale * s) for p in below for c, s in zip(p, (1, -1, 1))])
     lines = ["// Made by Tools/Blender/export_cpp.py. Do not edit by hand.", f"// {name}: {len(idx) // 3} triangles, {count} vertices", "",
              f"namespace AutoData_{name}", "{"]
     lines += numbers("Positions", "int32", pos) + numbers("Normals", "int8", nrm) + numbers("Skin", "uint8", skin)
@@ -133,11 +146,11 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "cattle", "gunparts", "hasan", "helicopter", "laedeli", "people", "places", "props", "radar", "towing", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"car", "cattle", "gunparts", "hasan", "headwear", "helicopter", "laedeli", "people", "places", "props", "radar", "stylists", "towing", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
-        export_sculpture(hasan, "Hasan", 2048, 100, [joint_list(hasan.joints())], [hasan.Outfit(wear) for wear in hasan.OUTFITS[1:]])
+        export_sculpture(hasan, "Hasan", 2048, 100, [joint_list(hasan.joints())], hasan.LOOKS, regions=True)
     for name in people.names():
         if "people" in parts or f"people:{name}" in parts:
             looks = [people.Person(name, i) for i in range(len(people.BODIES[name]["looks"]))]
@@ -158,12 +171,18 @@ def main():
     if "gunparts" in parts:
         for part in gunparts.build_all():
             export(part, 100)
+    if "headwear" in parts:
+        for part in headwear.build_all():
+            export(part, 100)
     if "helicopter" in parts:
         for part in helicopter.build_all():
             export(part, 100)
     if "laedeli" in parts:
         for part in laedeli.build_all():
             export(part, 10 if part.name == "Laedeli" else 100)
+    if "stylists" in parts:
+        for part in stylists.build_all():
+            export(part, 10)
     if "places" in parts:
         for part in hall.build_all() + carwash.build_all():
             export(part, 10)

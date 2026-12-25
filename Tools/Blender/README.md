@@ -4,7 +4,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 
 | File | What |
 |---|---|
-| `hasan.py` | Hasan: shapes, painting, which bone moves what (about 16,000 triangles, 13 bones) |
+| `hasan.py` | Hasan: shapes, painting, which bone moves what (about 17,000 triangles, 13 bones). Eight looks: the game combines tops, trousers, shoes, beards and hair colours from their pictures |
 | `people.py` | The people on the street: eight bodies with three outfits each, and three for the police (about 5,000 triangles) |
 | `sdf.py` | Sculpting: smooth shapes that melt into each other |
 | `bake.py` | Unfolds a sculpture and paints it into one texture |
@@ -12,7 +12,9 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `helicopter.py` | The police helicopter, its two rotors and its searchlight |
 | `radar.py` | The speed camera and its foot |
 | `gunparts.py` | Silencer, torch, sights and magazines for the guns, and the stand on Edi's table |
+| `headwear.py` | Hats and glasses for Hasan |
 | `laedeli.py` | The village shop, its door, the safe with its dial, and the bag for the loot |
+| `stylists.py` | The clothes shop and the barber. The same walls, window and door as the village shop |
 | `towing.py` | The crane of the tow car with its hook, the job board and a pizza box |
 | `yard.py` | The yard where the police keep cars, and its gate |
 | `cracks.py` | The picture of cracked glass (run it alone) |
