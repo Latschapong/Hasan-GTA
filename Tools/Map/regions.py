@@ -120,6 +120,9 @@ PLOTS = (
     (749.68, 2678.22, 27.05, 7.3, 7.5, 0.261, 0.965),     # Langmattstrasse, Maschwanden
     (1724.68, 3081.15, 62.75, 7.3, 7.5, 0.912, -0.411),   # Zürichstrasse, Mettmenstetten
     (1845.23, 2659.63, 52.95, 7.3, 7.5, -0.559, 0.829),   # Zürichstrasse, Knonau
+    (1455.47, 5448.5, 12.54, 10.0, 5.7, -0.98, -0.2),     # a kebab stand, cars drive around behind it: Engstringerstrasse, Schlieren
+    (2445.48, 4800.16, 21.66, 10.0, 5.7, -0.41, -0.91),   # Rautistrasse, Altstetten
+    (5868.47, 4744.37, 36.40, 10.0, 5.7, 0.82, 0.58),     # Zeughausstrasse, Winterthur
 )
 
 
