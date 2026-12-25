@@ -7,13 +7,16 @@
 #include "GunSounds.h"
 #include "HasanBalance.h"
 #include "HasanBodyComponent.h"
+#include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "IslandMap.h"
 #include "IslandMaterials.h"
 #include "PersonHit.h"
 #include "StreetPeople.h"
+#include "Traffic.h"
 #include "TrafficLines.h"
 
 #include "Components/BoxComponent.h"
@@ -444,6 +447,7 @@ void ATrains::Tick(float DeltaSeconds)
 
 	float Bell = 0.f;
 	UpdateBarriers(Viewer, DeltaSeconds, Bell);
+	WatchHasan(DeltaSeconds);
 	Sound->Set(Loudest, Pace, Bell);
 }
 
@@ -601,6 +605,57 @@ void ATrains::UpdateBarriers(const FVector& Viewer, float DeltaSeconds, float& O
 		{
 			OutBell = FMath::Max(OutBell, static_cast<float>(FMath::Square(FMath::Clamp(1.0 - Far / 90.0, 0.0, 1.0))));
 		}
+	}
+}
+
+void ATrains::WatchHasan(float DeltaSeconds)
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	const AHasanCar* Car = Controller ? Cast<AHasanCar>(Controller->GetPawn()) : nullptr;
+	SinceOffence += DeltaSeconds;
+	if (!Car || !Car->IsOwnedByHasan())
+	{
+		CarPlace = FVector::ZeroVector;
+		return;
+	}
+	const FVector Before = CarPlace, Now = Map->MapPosition(Car->GetActorLocation());
+	CarPlace = Now;
+	// Not after he was put somewhere else
+	if (SinceOffence < 20.f || Before.IsZero() || FVector::DistSquared(Before, Now) > 100.0)
+	{
+		return;
+	}
+	for (const FBarrier& Barrier : Barriers)
+	{
+		if (!Barrier.bWanted || Barrier.Closed < 0.6f)
+		{
+			continue;
+		}
+		const FIslandThing& Thing = Map->GetData().Things[Barrier.Thing];
+		const double C = FMath::Cos(Thing.Yaw), S = FMath::Sin(Thing.Yaw);
+		// Past the bar towards the tracks, or past its end on the wrong side of the road. Whoever drives out does nothing wrong
+		const double Was = (Thing.X - Before.X) * -S + (Thing.Y - Before.Y) * C, Is = (Thing.X - Now.X) * -S + (Thing.Y - Now.Y) * C;
+		const double Aside = (Thing.X - Now.X) * C + (Thing.Y - Now.Y) * S;
+		if (Was <= 0.0 || Is > 0.0 || Aside < -0.5 || Aside > 2.0 + Thing.Variant / 4.0 || FMath::Abs(Now.Z - Thing.Z) > 4.0)
+		{
+			continue;
+		}
+		SinceOffence = 0.f;
+		FOffence Offence;
+		Offence.Kind = EOffence::LevelCrossing;
+		float Limit = 0.f;
+		for (TActorIterator<ATraffic> Traffic(GetWorld()); Traffic; ++Traffic)
+		{
+			Traffic->FindLimit(Car->GetActorLocation(), Car->GetActorForwardVector(), Limit, Offence.Road);
+		}
+		for (TActorIterator<AHasanCharacter> Him(GetWorld()); Him; ++Him)
+		{
+			if (Car->IsDrivenBy(*Him))
+			{
+				Him->Wallet->Report(Offence);
+			}
+		}
+		return;
 	}
 }
 

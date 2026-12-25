@@ -5,6 +5,7 @@
 #include "Citizen.h"
 #include "CrashEffects.h"
 #include "Crate.h"
+#include "SpeedCamera.h"
 #include "Explosive.h"
 #include "Gore.h"
 #include "GunSounds.h"
@@ -711,6 +712,15 @@ void UHasanMeleeComponent::LandOnThings()
 		}
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitWood, Hit.Point, 0.6f);
 		Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Ahead, bTool || bHeavyBlow ? 0.85f : 0.2f);
+	}
+	else if (ASpeedCamera* Camera = Cast<ASpeedCamera>(Hit.Actor))
+	{
+		if (bTool && Effects)
+		{
+			Effects->AddSparks(Hit.Point, Hit.Normal, FVector::ZeroVector, 8, 0.4f);
+		}
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitMetal, Hit.Point, bTool ? 0.9f : 0.4f);
+		Camera->TakeHit(Hit.Point, bTool ? 0.4f : bHeavyBlow ? 0.2f : 0.05f);
 	}
 	else
 	{

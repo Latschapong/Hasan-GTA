@@ -15,6 +15,7 @@
 #include "PersonModels.h"
 #include "Police.h"
 #include "PoliceCar.h"
+#include "Radars.h"
 #include "StreetPeople.h"
 #include "Trains.h"
 
@@ -590,7 +591,7 @@ bool ATraffic::FindLimit(const FVector& Place, const FVector& Facing, float& Out
 	}
 	// As on the signs (Tools/Map/street.py)
 	const FIslandRoad& Under = Data->Roads[Road];
-	OutKmh = Under.Kind == EIslandRoad::Motorway ? 120.f : Under.Kind != EIslandRoad::Link && Under.bUrban ? 50.f : 80.f;
+	OutKmh = Radars::LimitOf(Under);
 	OutName = Under.Name;
 	return true;
 }

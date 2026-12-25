@@ -6,11 +6,13 @@
 #include "GameFramework/Actor.h"
 #include "IslandData.h"
 #include "IslandMesher.h"
+#include "Radars.h"
 #include "StreetLife.generated.h"
 
 class AHasanCar;
 class ACrate;
 class AIslandMap;
+class ASpeedCamera;
 class UBoxComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
@@ -119,6 +121,8 @@ private:
 	void Fall(int32 Index, const FVector& Velocity);
 	/** Crates beside the halls around the player. Broken ones are whole again when the player has been away. */
 	void UpdateCrates(const FVector& Viewer);
+	/** The speed cameras around the player. A broken one is replaced when the player has been away. */
+	void UpdateRadars(const FVector& Viewer);
 
 	void UpdateRealCars(const FVector& Viewer);
 	void PutCar(FRealCar& Real, int32 Index);
@@ -166,4 +170,7 @@ private:
 	float NextCarCheck = 0.f;
 	/** By the number of the hall */
 	TMap<int32, TArray<TWeakObjectPtr<ACrate>>> Crates;
+	TArray<Radars::FRadar> RadarPlaces;
+	/** One for each place, or null */
+	TArray<TWeakObjectPtr<ASpeedCamera>> SpeedCameras;
 };

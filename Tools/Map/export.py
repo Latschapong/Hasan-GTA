@@ -12,8 +12,8 @@ from scipy import ndimage
 
 import roads
 import street
-from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, grid, in_pad
-from terrain import PARK, TOWN
+from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, YARD, grid, in_pad, in_yard
+from terrain import PARK, TOWN, WORKS
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
 VERSION = 5
@@ -58,6 +58,10 @@ def build():
 
     cover = np.where((t["cover"] == TOWN) & b["gardens"], PARK, t["cover"])
     cover[in_pad(*grid())] = PARK  # the lawns around the start
+    cover[in_yard(*grid()) & ~road] = WORKS
+    # quite flat, but at its rim as it was, because the road ends there
+    inside = sum(in_yard(*grid(), -m).astype(float) for m in (0.5, 1.0, 1.5, 2.0)) / 4 * ~road
+    ground = ground + (YARD[2] - ground) * inside
     raw = [struct.pack("<iffffff", N, CELL, BORDER, SEA, *PAD), squeeze(centimetres(ground)), squeeze(level), cover.astype(np.uint8).tobytes()]
 
     # roads

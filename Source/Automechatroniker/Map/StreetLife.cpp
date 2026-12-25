@@ -6,6 +6,7 @@
 #include "HasanCar.h"
 #include "IslandMap.h"
 #include "IslandMesher.h"
+#include "SpeedCamera.h"
 #include "WaterJet.h"
 #include "Yards.h"
 
@@ -94,6 +95,8 @@ void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData
 	Material = InMaterial;
 	LeavesMaterial = InLeaves;
 	GrassMaterial = InGrass;
+	Radars::Find(*Data, RadarPlaces);
+	SpeedCameras.Init(nullptr, RadarPlaces.Num());
 }
 
 void AStreetLife::Tick(float DeltaSeconds)
@@ -123,6 +126,7 @@ void AStreetLife::Tick(float DeltaSeconds)
 		UpdateRealCars(Viewer);
 		UpdateLamps(Viewer);
 		UpdateCrates(Viewer);
+		UpdateRadars(Viewer);
 	}
 }
 
@@ -629,6 +633,28 @@ void AStreetLife::UpdateCrates(const FVector& Viewer)
 					return;   // one hall at a time
 				}
 			}
+		}
+	}
+}
+
+void AStreetLife::UpdateRadars(const FVector& Viewer)
+{
+	constexpr double RadarSight = 220.0, RadarForget = 300.0;
+	for (int32 Index = 0; Index < RadarPlaces.Num(); ++Index)
+	{
+		const Radars::FRadar& Radar = RadarPlaces[Index];
+		const double Far = FVector::Dist2D(Radar.Place, Viewer);
+		ASpeedCamera* Camera = SpeedCameras[Index].Get();
+		double Height = 0.0;
+		if (Camera && Far > RadarForget)
+		{
+			Camera->Destroy();
+			SpeedCameras[Index] = nullptr;
+		}
+		else if (!Camera && Far < RadarSight && Map->FindSolidGround(Radar.Place, Height))
+		{
+			SpeedCameras[Index] = ASpeedCamera::Put(GetWorld(), Map->WorldPosition(FVector(Radar.Place.X, Radar.Place.Y, Height)),
+				-FMath::RadiansToDegrees(Radar.Yaw), Radar.LimitKmh, Radar.Road);
 		}
 	}
 }

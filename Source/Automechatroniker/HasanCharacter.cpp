@@ -13,6 +13,7 @@
 #include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
+#include "HasanWallet.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
@@ -134,6 +135,7 @@ AHasanCharacter::AHasanCharacter()
 	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
+	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
@@ -1049,6 +1051,8 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 
 	// ---- Next morning at the garage ----
 	Balance->Stop();
+	// The notes in his pocket are gone. Whoever gives up by himself keeps most of them
+	Wallet->LoseCash(bArrested && bSurrendered ? 0.3f : 1.f);
 	if (AAutoGameMode* Game = GetWorld()->GetAuthGameMode<AAutoGameMode>())
 	{
 		Game->BringHome(this);

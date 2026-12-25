@@ -35,6 +35,10 @@ private:
 	void DrawTrunk(const AHasanCharacter& Hasan);
 	void DrawRadio(const AHasanCharacter& Hasan);
 	void DrawNotes(const AHasanCharacter& Hasan);
+	/** What he has, after every change and beside the weapon wheel */
+	void DrawMoney(const AHasanCharacter& Hasan, bool bOnFoot);
+	/** A letter from the authorities, with the picture of the speed camera */
+	void DrawLetter(const AHasanCharacter& Hasan);
 	/** What people say, above their heads. */
 	void DrawTalk(const AHasanCharacter& Hasan);
 	/** The slow motion: a warm edge, and what breaks easily is marked */

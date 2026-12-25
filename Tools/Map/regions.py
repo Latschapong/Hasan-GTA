@@ -102,6 +102,16 @@ def in_pad(x, y, margin=0.0):
     return (x > PAD[0] + x0 - margin) & (x < PAD[0] + x1 + margin) & (y > PAD[1] + y0 - margin) & (y < PAD[1] + y1 + margin)
 
 
+# The yard of the police where Hasan's car stands after an arrest, at the Bernstrasse in Schlieren: middle, height, half sizes (along the road, away from it)
+YARD = (1459.3, 5623.5, 12.5, 13.3, 10.3)
+YARD_WAY = (0.08, 0.997)  # its gate looks this way, to the road
+
+
+def in_yard(x, y, margin=0.0):
+    dx, dy = x - YARD[0], y - YARD[1]
+    return (np.abs(dx * YARD_WAY[1] - dy * YARD_WAY[0]) < YARD[3] + margin) & (np.abs(dx * YARD_WAY[0] + dy * YARD_WAY[1]) < YARD[4] + margin)
+
+
 # The airport: a flat rectangle on the north coast, see airport.py
 AIRPORT = (3880.0, 6335.0, 5060.0, 6640.0)
 AIRPORT_Z = 16.0

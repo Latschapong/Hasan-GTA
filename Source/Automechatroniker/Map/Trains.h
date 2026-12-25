@@ -93,6 +93,8 @@ private:
 	void ShowTrain(FTrain& Train, bool bShow, bool bTouch);
 	void MakeBarrier(FBarrier& Barrier);
 	void UpdateBarriers(const FVector& Viewer, float DeltaSeconds, float& OutBell);
+	/** Hasan drives through closed barriers: the camera at the crossing has seen his number plate. */
+	void WatchHasan(float DeltaSeconds);
 	/** Whoever stands in the way of this car of a train. */
 	void HitPeople(const UBoxComponent& Box, const FVector& Speed);
 	UProceduralMeshComponent* MakeMesh(bool bShadow);
@@ -116,4 +118,8 @@ private:
 	double Clock = 0.0;
 	float NextLook = 0.f;
 	float SinceHasan = 10.f;
+	/** Where his car was, in map metres */
+	FVector CarPlace = FVector::ZeroVector;
+	/** Seconds since the last offence */
+	float SinceOffence = 100.f;
 };
