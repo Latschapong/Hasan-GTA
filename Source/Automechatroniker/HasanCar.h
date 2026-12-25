@@ -117,7 +117,7 @@ public:
 	/** Turns the camera around the car (degrees from its nose), as if the player did it */
 	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
 	/** Somebody sits at the wheel and is ready to go */
-	bool IsDriven() const { return CanDrive(); }
+	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
@@ -480,8 +480,6 @@ private:
 	/** He sits and has shut the door: drives off, or first has to start it without a key */
 	void SitReady();
 	bool CanDrive() const { return Driver != nullptr && DoorAction == EDoorAction::None; }
-	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
-	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 
 	/** A parked car stands like a rock until somebody drives it, so nobody can shove it around. */
 	void UpdateParking(float DeltaSeconds);
