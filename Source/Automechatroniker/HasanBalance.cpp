@@ -14,6 +14,7 @@
 #include "PersonRagdoll.h"
 #include "StreetPeople.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -26,7 +27,7 @@ namespace
 	constexpr double SmallPush = 75.0;
 	/** The longest step he can save himself with, and how far his weight may be beside his feet (cm) */
 	constexpr double LongestStep = 60.0;
-	constexpr double TooFar = 64.0;
+	constexpr double WeightTooFar = 64.0;
 	constexpr int32 MostSteps = 8;
 	/** His weight is this high above the ground (cm) */
 	constexpr double WeightHeight = 95.0;
@@ -227,7 +228,7 @@ void UHasanBalanceComponent::Reel(float DeltaSeconds)
 		Speed += Stick * (150.0 * Step);
 		Speed *= FMath::Exp(-(0.35 + 5.0 * HoldPart) * Step);
 		Weight += Speed * Step;
-		if ((Weight - Support).Size() > TooFar * (1.0 + 0.5 * HoldPart))
+		if ((Weight - Support).Size() > WeightTooFar * (1.0 + 0.5 * HoldPart))
 		{
 			Fall(Speed);
 			return;

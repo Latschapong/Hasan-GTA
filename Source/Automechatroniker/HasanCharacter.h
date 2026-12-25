@@ -262,6 +262,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hasan")
 	bool IsSprinting() const { return bSprinting; }
 
+	/** The car calls it too, while he sits in it */
+	void UseInstinct();
+
 private:
 	/** Makes the input actions and key layout in code for anything not set in the editor. */
 	void EnsureDefaultInput();
@@ -289,7 +292,6 @@ private:
 	void SetSlowMotion(bool bSlow);
 	/** How fast the world goes: the wheel, a knockout or his instinct slow it down */
 	void UpdatePace();
-	void UseInstinct();
 	void SwitchSneaking();
 	void UpdateSurrender();
 	float FindWalkSpeed() const;
