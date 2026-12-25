@@ -108,6 +108,8 @@ public:
 	void NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim);
 	/** An alarm system has phoned: somebody breaks in there. One star at least */
 	void TakeAlarm(const FVector& Place);
+	/** Somebody on the internet has written where he is. They look there from now on. */
+	void TakeTip(const FVector& Place);
 	/** For a while they shoot, no matter how many stars. */
 	void AllowShooting(float Seconds) { ShootTime = FMath::Max(ShootTime, Seconds); }
 	/** An officer has him by the arm. Called all the time while it lasts. */
@@ -177,6 +179,8 @@ private:
 	bool bKnownOnFoot = true;
 
 	int32 Stars = 0;
+	/** The most since they began to look for him */
+	int32 MostStars = 0;
 	float Heat = 0.f;
 	float SinceSeen = 1000.f;
 	/** Seconds without anybody seeing him, while they are looking */

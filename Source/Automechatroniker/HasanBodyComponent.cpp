@@ -1336,6 +1336,12 @@ FVector UHasanBodyComponent::GetRightPalm() const
 	return GetComponentTransform().TransformPosition(RightPalm);
 }
 
+FTransform UHasanBodyComponent::GetReadPlace() const
+{
+	const FTransform& World = GetComponentTransform();
+	return FTransform(World.GetRotation() * ReadPlace.GetRotation(), World.TransformPosition(ReadPlace.GetLocation()));
+}
+
 void UHasanBodyComponent::PlaceHand(FQuat* BoneRotation, FVector* BonePosition, bool bRight, const FVector& Wrist, const FQuat& HandTurn, float Strength)
 {
 	const int32 Hand = bRight ? 1 : 0;
@@ -1645,6 +1651,18 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 		const FQuat Turned = ChestTurn * FRotationMatrix::MakeFromXZ(FVector(0.35, -0.9, 0.1), FVector(0.0, 0.1, 1.0)).ToQuat();
 		PlaceHand(BoneRotation, BonePosition, true, Place, Turned, Load);
 		Fist[1] = 0.4f * Load;
+	}
+	if (Reading > 0.01f)
+	{
+		// Palm up, fingers to the left around the back of it, and the thumb free on top
+		const FQuat& ChestTurn = BoneRotation[static_cast<int32>(EHasanBone::Chest)];
+		const FQuat Page = ChestTurn * FRotationMatrix::MakeFromZX(FVector(-0.72, 0.08, 0.7), FVector(0.7, 0.0, 0.72)).ToQuat();
+		const FQuat Turned = Page * FRotationMatrix::MakeFromXZ(FVector(0.5, -0.86, 0.0), FVector(0.86, 0.5, 0.0)).ToQuat();
+		const FVector Wrist = BonePosition[static_cast<int32>(EHasanBone::UpperArmR)] + ChestTurn.RotateVector(FVector(28.0, -4.0, -25.0));
+		const float Part = SmoothRamp(Reading);
+		PlaceHand(BoneRotation, BonePosition, true, Wrist, Turned, Part);
+		Fist[1] = 0.3f * Part;
+		ReadPlace = FTransform(Page, WristPlace[1] + Turned.RotateVector(FVector(PalmAlong + 1.5, -PalmDepth - 0.4, 0.0)));
 	}
 	for (int32 Hand = 0; Hand < 2 && WantedClimb > 0.f; ++Hand)
 	{

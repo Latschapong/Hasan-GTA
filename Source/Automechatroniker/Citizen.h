@@ -98,6 +98,9 @@ public:
 	bool IsCalling() const { return State == ECitizenState::Call; }
 	/** 0..1, stays at 0 until the number is dialled */
 	float GetCallPart() const;
+	/** Stops and holds the phone up to film Hasan, for so many seconds or until something happens. False if they cannot do that now. */
+	bool Film(float Seconds);
+	bool IsFilming() const { return bFilming && State == ECitizenState::Stare; }
 	/** Has said everything. Only true once. */
 	bool TakeCallDone();
 	/** An alarm goes on and on */
@@ -154,6 +157,8 @@ protected:
 	void Enter(ECitizenState NewState);
 	virtual void SeeHasan(float DeltaSeconds);
 	void Call(float DeltaSeconds);
+	/** Somebody has a phone, and here it is */
+	void ShowPhone();
 	/** The gun goes back to where it came from. */
 	void PutGunAway();
 	void Stroll(float DeltaSeconds);
@@ -232,6 +237,7 @@ protected:
 	float DangerTime = 0.f;
 	float CallTime = 0.f;
 	bool bCallDone = false;
+	bool bFilming = false;
 	float FollowTime = 0.f;
 	int32 FollowStep = 0;
 	/** Seconds since somebody aimed at them, and how long that lasted */

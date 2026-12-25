@@ -36,7 +36,11 @@ enum class EPersonAct : uint8
 	/** A phone at the ear, the other arm explains */
 	Phone,
 	/** Both hands at something in front of the belly, eyes on it: a lock */
-	Fiddle
+	Fiddle,
+	/** Something small in the right hand, eyes on it: his phone */
+	Read,
+	/** Holds a phone up with both hands and films */
+	Film
 };
 
 /** A short movement on top of that. */

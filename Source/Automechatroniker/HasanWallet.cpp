@@ -3,6 +3,7 @@
 #include "HasanWallet.h"
 #include "Automechatroniker.h"
 #include "HasanCharacter.h"
+#include "HasanPhone.h"
 #include "HasanWeapons.h"
 #include "Police.h"
 
@@ -138,6 +139,10 @@ void UHasanWalletComponent::Report(const FOffence& Offence)
 	Letter.Amount = GetFine(Offence);
 	Letter.Photo = Offence.Photo;
 	Letter.Due = FMath::FRandRange(70.f, 110.f);
+	if (const AHasanCharacter* Hasan = Cast<AHasanCharacter>(GetOwner()))
+	{
+		Hasan->Phone->Hear(EDeed::Fine);
+	}
 	Letter.Sender = TEXT("Kantonspolizei Tsüri, Abteilung Radar");
 	Letter.Title = TEXT("Übertretungsanzeige");
 	if (!Offence.Road.IsEmpty())
@@ -209,10 +214,26 @@ void UHasanWalletComponent::HurryPost()
 	}
 }
 
+void UHasanWalletComponent::PayFines()
+{
+	const int32 FromAccount = FMath::Clamp(Unpaid, 0, FMath::Max(0, Account));
+	const int32 FromPocket = FMath::Min(Unpaid - FromAccount, Cash);
+	const int32 Paid = FromAccount + FromPocket;
+	if (Paid <= 0)
+	{
+		return;
+	}
+	Account -= FromAccount;
+	Cash -= FromPocket;
+	Unpaid -= Paid;
+	Reminders = Unpaid > 0 ? Reminders : 0;
+	Show(-Paid);
+}
+
 bool UHasanWalletComponent::HasQuietMoment() const
 {
 	const AHasanCharacter* Hasan = Cast<AHasanCharacter>(GetOwner());
-	if (!Hasan || Hasan->GetDownTime() >= 0.f || Hasan->GetWakingUp() > 0.f || Hasan->GetOpenTrunk() || Hasan->Weapons->IsWheelOpen() || Hasan->Weapons->IsAiming())
+	if (!Hasan || Hasan->GetDownTime() >= 0.f || Hasan->GetWakingUp() > 0.f || Hasan->GetOpenTrunk() || Hasan->Phone->IsOpen() || Hasan->Weapons->IsWheelOpen() || Hasan->Weapons->IsAiming())
 	{
 		return false;
 	}

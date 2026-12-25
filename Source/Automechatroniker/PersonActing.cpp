@@ -552,6 +552,29 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::ForearmL] = Turn(20.f) * Swing(100.f - 3.f * Work);
 		break;
 	}
+	case EPersonAct::Read:
+	{
+		// The thumb does the work, and he forgets everything around him
+		const float Thumb = FMath::Sin(Time * 8.f) * FMath::Max(0.f, FMath::Sin(Time * 1.1f));
+		Pose[EHasanBone::Chest] = Lean(5.f + 1.2f * FMath::Sin(Time * 1.4f));
+		Pose[EHasanBone::Head] = Lean(25.f) * Turn(8.f + 2.f * FMath::Sin(Time * 0.6f));
+		Pose[EHasanBone::UpperArmR] = Turn(-22.f) * Spread(4.f, 1.f) * Swing(27.f);
+		Pose[EHasanBone::ForearmR] = Turn(-8.f) * Swing(93.f + 1.5f * Thumb);
+		Pose[EHasanBone::UpperArmL] = Spread(5.f, -1.f) * Swing(3.f);
+		Pose[EHasanBone::ForearmL] = Swing(14.f);
+		break;
+	}
+	case EPersonAct::Film:
+	{
+		const float Tremble = FMath::Sin(Time * 11.f) + FMath::Sin(Time * 6.3f);
+		Pose[EHasanBone::Chest] = Lean(-3.f);
+		Pose[EHasanBone::Head] = Lean(3.f);
+		Pose[EHasanBone::UpperArmR] = Turn(-26.f) * Swing(58.f + 0.6f * Tremble);
+		Pose[EHasanBone::ForearmR] = Swing(74.f);
+		Pose[EHasanBone::UpperArmL] = Turn(39.f) * Swing(56.f + 0.6f * Tremble);
+		Pose[EHasanBone::ForearmL] = Swing(73.f);
+		break;
+	}
 	default:
 		break;
 	}
@@ -602,7 +625,7 @@ void FPersonActing::Apply(FHasanPose& Pose, float MoveAlpha, float StepPhase) co
 
 float FPersonActing::GetFists() const
 {
-	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab ? 1.f : 0.f; };
+	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab ? 1.f : Of == EPersonAct::Read ? 0.35f : 0.f; };
 	const float Acted = FMath::Lerp(Closed(LastAct), Closed(Act), ActAlpha);
 	return Move >= EPersonMove::Jab && Move <= EPersonMove::BellyPush ? 1.f : Acted;
 }

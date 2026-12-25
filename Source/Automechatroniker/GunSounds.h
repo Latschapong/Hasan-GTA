@@ -56,6 +56,8 @@ enum class EGunSound : uint8
 	HitWood,
 	HitSoil,
 	Ricochet,
+	/** A phone in a pocket */
+	Buzz,
 	Num
 };
 

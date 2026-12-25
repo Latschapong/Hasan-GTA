@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "HasanWeapons.h"
+#include "PhoneScreen.h"
 #include "UObject/StrongObjectPtr.h"
 
 class AHasanCharacter;
@@ -72,4 +73,6 @@ private:
 	/** Dark towards the edges of the screen */
 	TStrongObjectPtr<UTexture2D> Edges;
 	bool bHasPictures = false;
+
+	FPhoneScreen PhoneScreen;
 };

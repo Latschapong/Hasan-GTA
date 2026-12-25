@@ -161,12 +161,12 @@ const TArray<uint8>& GunSounds::Get(EGunSound Sound, int32 Version)
 		}
 		else if (Sound >= EGunSound::Punch)
 		{
-			// Three recordings of each, of the fire only one
+			// Three recordings of each, of the fire and the phone only one
 			static const TCHAR* const Names[] = { TEXT("Punch"), TEXT("PunchHeavy"), TEXT("ToolHit"), TEXT("Swing"), TEXT("Flesh"), TEXT("Splat"), TEXT("Thud"), TEXT("Crack"), TEXT("ScreamMale"), TEXT("ScreamFemale"), TEXT("PainMale"), TEXT("EngineCough"), TEXT("Zap"), TEXT("Ignite"),
-				TEXT("HitStone"), TEXT("HitWood"), TEXT("HitSoil"), TEXT("Ricochet") };
+				TEXT("HitStone"), TEXT("HitWood"), TEXT("HitSoil"), TEXT("Ricochet"), TEXT("Buzz") };
 			static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(EGunSound::Num) - static_cast<int32>(EGunSound::Punch));
 			const TCHAR* Name = Names[static_cast<int32>(Sound) - static_cast<int32>(EGunSound::Punch)];
-			Bytes = ReadRecording(Sound == EGunSound::Ignite ? Name : *FString::Printf(TEXT("%s%d"), Name, Index + 1));
+			Bytes = ReadRecording(Sound == EGunSound::Ignite || Sound == EGunSound::Buzz ? Name : *FString::Printf(TEXT("%s%d"), Name, Index + 1));
 		}
 		if (Bytes.Num() == 0)
 		{

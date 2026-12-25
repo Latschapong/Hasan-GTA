@@ -14,7 +14,9 @@
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
 #include "ImpoundYard.h"
+#include "HasanPhone.h"
 #include "HasanWallet.h"
+#include "TsueriLive.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
@@ -50,6 +52,9 @@ namespace
 	constexpr float AimArm = 175.f;
 	constexpr float AimRise = 88.f;
 	constexpr float AimSide = 64.f;
+	/** With the phone in his hand: how near, and how far beside him */
+	constexpr float ReadArm = 235.f;
+	constexpr float ReadSide = 52.f;
 	/** When he rolls or lies on the road the camera goes down with him */
 	constexpr float LowArm = 330.f;
 	constexpr float LowRise = 18.f;
@@ -137,6 +142,8 @@ AHasanCharacter::AHasanCharacter()
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
 	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
 	Wallet = CreateDefaultSubobject<UHasanWalletComponent>(TEXT("Wallet"));
+	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
+	Live = CreateDefaultSubobject<UTsueriLiveComponent>(TEXT("Live"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
@@ -191,6 +198,10 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(AimAction, TEXT("IA_Aim_Code"), EInputActionValueType::Boolean);
 	MakeAction(FireAction, TEXT("IA_Fire_Code"), EInputActionValueType::Boolean);
 	MakeAction(ReloadAction, TEXT("IA_Reload_Code"), EInputActionValueType::Boolean);
+	MakeAction(PhoneAction, TEXT("IA_Phone_Code"), EInputActionValueType::Boolean);
+	MakeAction(PhoneDownAction, TEXT("IA_PhoneDown_Code"), EInputActionValueType::Boolean);
+	MakeAction(PhoneOkAction, TEXT("IA_PhoneOk_Code"), EInputActionValueType::Boolean);
+	MakeAction(PhoneBackAction, TEXT("IA_PhoneBack_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
 	MakeAction(SneakAction, TEXT("IA_Sneak_Code"), EInputActionValueType::Boolean);
 	MakeAction(SurrenderAction, TEXT("IA_Surrender_Code"), EInputActionValueType::Boolean);
@@ -271,6 +282,13 @@ void AHasanCharacter::EnsureDefaultInput()
 	Context->MapKey(CoverAction, EKeys::Gamepad_RightShoulder);
 	Context->MapKey(InstinctAction, EKeys::X);
 	Context->MapKey(InstinctAction, EKeys::Gamepad_RightThumbstick);
+
+	// His phone, like in GTA: arrow up / D-pad up
+	Context->MapKey(PhoneAction, EKeys::Up);
+	Context->MapKey(PhoneAction, EKeys::Gamepad_DPad_Up);
+	Context->MapKey(PhoneDownAction, EKeys::Down);
+	Context->MapKey(PhoneOkAction, EKeys::Enter);
+	Context->MapKey(PhoneBackAction, EKeys::BackSpace);
 
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
@@ -413,6 +431,13 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	{
 		Input->BindAction(SurrenderAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSurrender);
 	}
+	if (PhoneAction && PhoneDownAction && PhoneOkAction && PhoneBackAction)
+	{
+		Input->BindAction(PhoneAction, ETriggerEvent::Started, this, &AHasanCharacter::UsePhone);
+		Input->BindAction(PhoneDownAction, ETriggerEvent::Started, this, &AHasanCharacter::PhoneDown);
+		Input->BindAction(PhoneOkAction, ETriggerEvent::Started, this, &AHasanCharacter::PhoneOk);
+		Input->BindAction(PhoneBackAction, ETriggerEvent::Started, this, &AHasanCharacter::PhoneBack);
+	}
 	if (SetOffAction)
 	{
 		Input->BindAction(SetOffAction, ETriggerEvent::Started, this, &AHasanCharacter::SetOffBombs);
@@ -541,6 +566,10 @@ float AHasanCharacter::FindWalkSpeed() const
 	{
 		return Melee->GetSpeedLimit();
 	}
+	if (Phone->IsOpen())
+	{
+		return UHasanPhoneComponent::WalkSpeed;
+	}
 	const bool bLimping = Health->GetPart() < BadlyHurt;
 	if (Weapons->IsFacingAim())
 	{
@@ -563,6 +592,7 @@ float AHasanCharacter::FindWalkSpeed() const
 
 void AHasanCharacter::StartJump()
 {
+	Phone->Close();
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
@@ -993,6 +1023,7 @@ void AHasanCharacter::UpdatePace()
 
 void AHasanCharacter::UseCover()
 {
+	Phone->Close();
 	if (Cover->IsOn())
 	{
 		Cover->Leave();
@@ -1034,6 +1065,10 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 		StopSprint();
 		EnterCarCountdown = -1.f;
 		UE_LOG(LogAuto, Log, TEXT("Hasan is %s"), bArrested ? TEXT("arrested") : TEXT("knocked out"));
+		if (!bArrested)
+		{
+			UHasanPhoneComponent::Report(GetWorld(), EDeed::Knockout, GetActorLocation());
+		}
 	}
 	DownTime += RealSeconds;
 	Weapons->PutAwayFor(0.5f);
@@ -1098,11 +1133,58 @@ AHasanCar* AHasanCharacter::FindTrunk() const
 	return nullptr;
 }
 
+void AHasanCharacter::UsePhone()
+{
+	if (Trunk.IsValid())
+	{
+		StepInTrunk(-1);
+	}
+	else if (Phone->IsOpen())
+	{
+		Phone->Step(-1);
+	}
+	else if (Phone->Open())
+	{
+		bSneaking = false;
+		StopAiming();
+		StopFiring();
+		StopSprint();
+	}
+}
+
+void AHasanCharacter::PhoneDown()
+{
+	if (Trunk.IsValid())
+	{
+		StepInTrunk(1);
+		return;
+	}
+	Phone->Step(1);
+}
+
+void AHasanCharacter::PhoneOk()
+{
+	Phone->Confirm();
+}
+
+void AHasanCharacter::PhoneBack()
+{
+	if (Phone->IsOpen())
+	{
+		Phone->GoBack();
+	}
+}
+
 void AHasanCharacter::UseTrunk()
 {
 	if (Trunk.IsValid())
 	{
 		CloseTrunk();
+		return;
+	}
+	if (Phone->IsOpen())
+	{
+		Phone->Confirm();
 		return;
 	}
 	if (Melee->IsCarrying())
@@ -1210,6 +1292,7 @@ void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 
 void AHasanCharacter::OpenWheel()
 {
+	Phone->Close();
 	if (Controller && !Trunk.IsValid() && DownTime < 0.f && !IsHelpless())
 	{
 		Weapons->OpenWheel();
@@ -1283,8 +1366,9 @@ void AHasanCharacter::UpdateCamera(float DeltaSeconds)
 	const bool bLow = DownTime >= 0.f || Balance->IsFallen() || (IsRolling() && RollTime < 0.72f * RollLength);
 	CameraLow = FMath::FInterpConstantTo(CameraLow, bLow ? 1.f : 0.f, DeltaSeconds, bLow ? 4.5f : 3.f);
 	const float Low = FMath::SmoothStep(0.f, 1.f, CameraLow);
-	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(CameraArm, AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
-	CameraBoom->SocketOffset = FVector(0.0, AimSide * FMath::Min(1.f, CameraZoom * 1.6f) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom) - 24.f * Body->GetSneak(), LowRise, Low));
+	CameraRead = FMath::FInterpTo(CameraRead, Phone->IsOpen() ? 1.f : 0.f, DeltaSeconds, 5.f);
+	CameraBoom->TargetArmLength = FMath::Lerp(FMath::Lerp(FMath::Lerp(CameraArm, ReadArm, CameraRead), AimArm, CameraZoom), FMath::Max(CameraArm, LowArm), Low);
+	CameraBoom->SocketOffset = FVector(0.0, FMath::Max(AimSide * FMath::Min(1.f, CameraZoom * 1.6f), ReadSide * CameraRead) * (1.f - Low), FMath::Lerp(FMath::Lerp(CameraRise, AimRise, CameraZoom) - 24.f * Body->GetSneak(), LowRise, Low));
 	FollowCamera->SetFieldOfView(FMath::Lerp(FMath::Lerp(CameraView, ZoomView, CameraZoom), CameraView, Low));
 
 	if (!CameraHop.IsNearlyZero())
@@ -1317,6 +1401,11 @@ void AHasanCharacter::StartAiming()
 		CloseTrunk();
 		return;
 	}
+	if (Phone->IsOpen())
+	{
+		Phone->GoBack();
+		return;
+	}
 	Weapons->SetAiming(true);
 	Melee->SetGuard(true);
 }
@@ -1332,6 +1421,11 @@ void AHasanCharacter::StartFiring()
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
+		return;
+	}
+	if (Phone->IsOpen())
+	{
+		Phone->Confirm();
 		return;
 	}
 	if (Weapons->IsWheelOpen() || DownTime >= 0.f)
@@ -1359,11 +1453,21 @@ void AHasanCharacter::ReloadWeapon()
 		CloseTrunk();
 		return;
 	}
+	if (Phone->IsOpen())
+	{
+		Phone->GoBack();
+		return;
+	}
 	Weapons->Reload();
 }
 
 void AHasanCharacter::SetOffBombs()
 {
+	if (Phone->IsOpen() || Trunk.IsValid())
+	{
+		PhoneDown(); // D-pad down
+		return;
+	}
 	const APolice* Police = APolice::Find(GetWorld());
 	if (AExplosive::CountStickies(GetWorld()) == 0 && ((Police && Police->GetStars() > 0) || bSurrendered))
 	{
@@ -1407,6 +1511,10 @@ void AHasanCharacter::UpdateSurrender()
 		Weapons->PutAwayFor(0.4f);
 		Body->Acting->SetAct(EPersonAct::Fiddle);
 	}
+	if (Phone->IsOpen())
+	{
+		Body->Acting->SetAct(EPersonAct::Read);
+	}
 	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
 	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || IsHelpless() || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
 	{
@@ -1425,6 +1533,7 @@ void AHasanCharacter::GetArrested()
 	{
 		bArrested = true;
 		Melee->Interrupt();
+		UHasanPhoneComponent::Report(GetWorld(), EDeed::Arrest, GetActorLocation());
 	}
 }
 
@@ -1433,6 +1542,11 @@ void AHasanCharacter::NextWeapon()
 	if (Trunk.IsValid())
 	{
 		StepInTrunk(-1);
+		return;
+	}
+	if (Phone->IsOpen())
+	{
+		Phone->Step(-1);
 		return;
 	}
 	Weapons->SelectNext(1);
@@ -1445,11 +1559,17 @@ void AHasanCharacter::LastWeapon()
 		StepInTrunk(1);
 		return;
 	}
+	if (Phone->IsOpen())
+	{
+		Phone->Step(1);
+		return;
+	}
 	Weapons->SelectNext(-1);
 }
 
 void AHasanCharacter::SelectWeapon(const FInputActionValue& Value)
 {
+	Phone->Close();
 	Weapons->Select(FMath::RoundToInt32(Value.Get<float>()) - 1);
 }
 
@@ -1459,6 +1579,17 @@ void AHasanCharacter::StartSprint()
 	{
 		SwapInTrunk();
 		return;
+	}
+	if (Phone->IsOpen())
+	{
+		// A means "this one". On the keyboard the same action is Shift: he wants to get away
+		const APlayerController* Player = Cast<APlayerController>(Controller);
+		if (!Player || !Player->IsInputKeyDown(EKeys::LeftShift))
+		{
+			Phone->Confirm();
+			return;
+		}
+		Phone->Close();
 	}
 	Cover->Leave();
 	bSneaking = false;
