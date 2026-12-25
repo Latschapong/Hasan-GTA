@@ -51,6 +51,11 @@ enum class EGunSound : uint8
 	Zap,
 	/** Petrol catches fire */
 	Ignite,
+	/** A bullet in something that is no car and no person, and one that whistles away */
+	HitStone,
+	HitWood,
+	HitSoil,
+	Ricochet,
 	Num
 };
 

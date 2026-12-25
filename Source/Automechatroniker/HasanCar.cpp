@@ -1259,6 +1259,7 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(HornAction, TEXT("IA_CarHorn_Code"), EInputActionValueType::Boolean);
 	MakeAction(LightsAction, TEXT("IA_CarLights_Code"), EInputActionValueType::Boolean);
 	MakeAction(BeltAction, TEXT("IA_CarBelt_Code"), EInputActionValueType::Boolean);
+	MakeAction(InstinctAction, TEXT("IA_CarInstinct_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextStationAction, TEXT("IA_CarNextStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastStationAction, TEXT("IA_CarLastStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextSongAction, TEXT("IA_CarNextSong_Code"), EInputActionValueType::Boolean);
@@ -1310,6 +1311,8 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(HornAction, EKeys::Gamepad_LeftThumbstick);
 	Context->MapKey(LightsAction, EKeys::L);
 	Context->MapKey(LightsAction, EKeys::Gamepad_RightThumbstick);
+	Context->MapKey(InstinctAction, EKeys::X);
+	Context->MapKey(InstinctAction, EKeys::Gamepad_FaceButton_Bottom);
 	Context->MapKey(BeltAction, EKeys::B);
 	Context->MapKey(BeltAction, EKeys::Gamepad_FaceButton_Right);
 
@@ -1435,6 +1438,10 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	{
 		Input->BindAction(LightsAction, ETriggerEvent::Started, this, &AHasanCar::NextLights);
 	}
+	if (InstinctAction)
+	{
+		Input->BindAction(InstinctAction, ETriggerEvent::Started, this, &AHasanCar::UseInstinct);
+	}
 	if (BeltAction)
 	{
 		Input->BindAction(BeltAction, ETriggerEvent::Started, this, &AHasanCar::SwitchBelt);
@@ -1502,6 +1509,14 @@ void AHasanCar::NextLights()
 	if (CanDrive())
 	{
 		Electrics->NextHeadlights();
+	}
+}
+
+void AHasanCar::UseInstinct()
+{
+	if (CanDrive())
+	{
+		Driver->UseInstinct();
 	}
 }
 

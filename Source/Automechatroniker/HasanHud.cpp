@@ -7,16 +7,23 @@
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
 #include "Citizen.h"
+#include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanInstinct.h"
 #include "HasanMelee.h"
+#include "Helicopter.h"
 #include "Police.h"
 #include "StreetPeople.h"
 
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/HUD.h"
+#include "GameFramework/PlayerController.h"
 
 namespace
 {
@@ -263,6 +270,7 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	FontHeight = 0.f;
 	Hud->GetTextSize(TEXT("Hg"), LetterWidth, FontHeight, Font, 1.f);
 
+	DrawInstinct(Hasan);
 	DrawTalk(Hasan);
 	DrawHealth(Hasan);
 	DrawStars(Hasan);
@@ -362,6 +370,110 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	const float Below = Top + Thick + 6.f;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Below - 3.f, Length + 6.f, Thin + 6.f);
 	Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : FLinearColor(0.09f, 0.33f, 0.62f, 0.95f), Left, Below, Length * Health.GetStamina(), Thin);
+
+	// The instinct: thinner still, and only as long as it is not full
+	const float Left2 = Hasan.Instinct->GetPart();
+	if (Left2 < 1.f || Hasan.Instinct->IsOn())
+	{
+		constexpr float Hair = 5.f;
+		const float Lowest = Below + Thin + 5.f;
+		Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Lowest - 2.f, Length + 6.f, Hair + 4.f);
+		Box(FLinearColor(HudGold.R, HudGold.G, HudGold.B, Hasan.Instinct->IsOn() ? 1.f : 0.6f), Left, Lowest, Length * Left2, Hair);
+	}
+}
+
+void FHasanHud::Mark(const FVector& Place, double Size, const FLinearColor& Color)
+{
+	const FVector Middle = Hud->Project(Place);
+	const APlayerController* Player = Hud->GetOwningPlayerController();
+	if (Middle.Z <= 0.0 || !Player || !Player->PlayerCameraManager)
+	{
+		return;
+	}
+	// As big on the screen as it is there
+	const FVector Side = Hud->Project(Place + Player->PlayerCameraManager->GetCameraRotation().RotateVector(FVector(0.0, Size, 0.0)));
+	const float Half = FMath::Clamp(static_cast<float>(FMath::Abs(Side.X - Middle.X)) / Unit, 7.f, 90.f);
+	const float X = static_cast<float>(Middle.X) / Unit;
+	const float Y = static_cast<float>(Middle.Y) / Unit;
+	const float Long = Half * 0.55f;
+	for (const float Across : { -1.f, 1.f })
+	{
+		for (const float Up : { -1.f, 1.f })
+		{
+			const float CornerX = X + Across * Half;
+			const float CornerY = Y + Up * Half;
+			Box(Color, Across < 0.f ? CornerX : CornerX - Long, CornerY - 1.5f, Long, 3.f);
+			Box(Color, CornerX - 1.5f, Up < 0.f ? CornerY : CornerY - Long, 3.f, Long);
+		}
+	}
+}
+
+void FHasanHud::DrawInstinct(const AHasanCharacter& Hasan)
+{
+	const float Shown = Hasan.Instinct->GetShown();
+	const APlayerController* Player = Hud->GetOwningPlayerController();
+	if (Shown <= 0.f || !Player || !Player->PlayerCameraManager)
+	{
+		return;
+	}
+	Picture(Edges, 0.f, 0.f, Wide, High, FLinearColor(0.75f, 0.42f, 0.04f, 0.5f * Shown));
+
+	const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
+	const FVector Look = Player->PlayerCameraManager->GetCameraRotation().Vector();
+	UWorld* World = Hud->GetWorld();
+	const auto IsInSight = [&](const FVector& Place, double Reach)
+	{
+		const FVector Way = Place - Eye;
+		if (Way.SizeSquared() > Reach * Reach || FVector::DotProduct(Way.GetSafeNormal(), Look) < 0.6)
+		{
+			return false;
+		}
+		FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(Instinct), /*bTraceComplex*/ false);
+		FHitResult Hit;
+		return !World->LineTraceSingleByObjectType(Hit, Eye, Place, FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams);
+	};
+	const FLinearColor Red(1.f, 0.09f, 0.03f, 0.95f * Shown);
+	const FLinearColor Gold(HudGold.R, HudGold.G, HudGold.B, 0.95f * Shown);
+
+	// People: the head
+	if (const AStreetPeople* People = AStreetPeople::Find(World))
+	{
+		for (const TObjectPtr<ACitizen>& Somebody : People->GetPeople())
+		{
+			if (IsValid(Somebody.Get()) && !Somebody->IsDead() && IsInSight(Somebody->Body->GetHeadPlace(), 6000.0))
+			{
+				Mark(Somebody->Body->GetHeadPlace(), 17.0, Red);
+			}
+		}
+	}
+	// Cars: the tank behind the rear wheel, and the tyres of those that drive
+	for (TActorIterator<AHasanCar> It(World); It; ++It)
+	{
+		const AHasanCar* Car = *It;
+		if (Car->IsDrivenBy(&Hasan) || Car->IsWrecked() || !IsInSight(Car->GetActorLocation(), Car->IsDriven() ? 7000.0 : 2500.0))
+		{
+			continue;
+		}
+		const double Side = Car->GetActorTransform().InverseTransformPosition(Eye).Y < 0.0 ? -1.0 : 1.0;
+		Mark(Car->GetActorTransform().TransformPosition(FVector(-165.0, 76.0 * Side, 0.0)), 14.0, Red);
+		for (int32 Wheel = 0; Wheel < 4 && Car->IsDriven(); ++Wheel)
+		{
+			const FVector Hub = Car->WheelHubs[Wheel]->GetComponentLocation();
+			if (Car->GetActorTransform().InverseTransformPosition(Hub).Y * Side > 0.0 && Car->GetFlat(Wheel) <= 0.f)
+			{
+				Mark(Hub, 30.0, Gold);
+			}
+		}
+	}
+	// The helicopter: the engine under the rotor
+	for (TActorIterator<AHelicopter> It(World); It; ++It)
+	{
+		const FVector Engine = It->GetActorTransform().TransformPosition(FVector(-40.0, 0.0, 105.0));
+		if (It->IsFlying() && IsInSight(Engine, 9000.0))
+		{
+			Mark(Engine, 60.0, Red);
+		}
+	}
 }
 
 void FHasanHud::DrawGun(const UHasanWeaponsComponent& Weapons)

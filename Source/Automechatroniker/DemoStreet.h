@@ -9,6 +9,7 @@
 class UPostProcessComponent;
 class UProceduralMeshComponent;
 struct FAutoModel;
+enum class ESurfaceKind : uint8;
 
 /**
  * The first playable bit of Schlieren: Garage Buenzli, apartment blocks, a ring road, a parking lot
@@ -33,6 +34,9 @@ public:
 	/** Warm, slightly hazy San Andreas colours */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Demo")
 	TObjectPtr<UPostProcessComponent> ColorGrading;
+
+	/** What a part of the street is made of: its colour tells. */
+	ESurfaceKind FindSurface(const USceneComponent* Part, int32 Section) const;
 
 protected:
 	virtual void BeginPlay() override;

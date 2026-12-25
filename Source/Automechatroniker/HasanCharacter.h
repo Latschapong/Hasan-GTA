@@ -14,6 +14,7 @@ class UHasanBodyComponent;
 class UHasanClimbComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
+class UHasanInstinctComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
 class UHasanWeaponsComponent;
@@ -118,6 +119,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
 
+	/** Slow motion that shows weak points */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
+	TObjectPtr<UHasanInstinctComponent> Instinct;
+
 	/** Walls, fences, cars: up and over */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanClimbComponent> Climb;
@@ -200,6 +205,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SurrenderAction;
 
+	/** Slow motion on and off */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> InstinctAction;
+
 	/** G: sets off the sticky bombs */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -269,6 +278,9 @@ private:
 	void OpenWheel();
 	void CloseWheel();
 	void SetSlowMotion(bool bSlow);
+	/** How fast the world goes: the wheel, a knockout or his instinct slow it down */
+	void UpdatePace();
+	void UseInstinct();
 	void SwitchSneaking();
 	void UpdateSurrender();
 	float FindWalkSpeed() const;
@@ -309,6 +321,7 @@ private:
 	/** The stick was pushed up or down: seconds until it counts again */
 	float TrunkStepPause = 0.f;
 	bool bSlowMotion = false;
+	float WorldPace = 1.f;
 	float DownTime = -1.f;
 	float WakingUp = 0.f;
 

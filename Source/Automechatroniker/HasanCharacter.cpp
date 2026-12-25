@@ -10,6 +10,7 @@
 #include "CarRadio.h"
 #include "HasanEars.h"
 #include "HasanHealth.h"
+#include "HasanInstinct.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonActing.h"
@@ -128,6 +129,7 @@ AHasanCharacter::AHasanCharacter()
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
+	Instinct = CreateDefaultSubobject<UHasanInstinctComponent>(TEXT("Instinct"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
@@ -183,6 +185,7 @@ void AHasanCharacter::EnsureDefaultInput()
 	MakeAction(SetOffAction, TEXT("IA_SetOff_Code"), EInputActionValueType::Boolean);
 	MakeAction(SneakAction, TEXT("IA_Sneak_Code"), EInputActionValueType::Boolean);
 	MakeAction(SurrenderAction, TEXT("IA_Surrender_Code"), EInputActionValueType::Boolean);
+	MakeAction(InstinctAction, TEXT("IA_Instinct_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextWeaponAction, TEXT("IA_NextWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastWeaponAction, TEXT("IA_LastWeapon_Code"), EInputActionValueType::Boolean);
 	MakeAction(WheelAction, TEXT("IA_WeaponWheel_Code"), EInputActionValueType::Boolean);
@@ -254,6 +257,8 @@ void AHasanCharacter::EnsureDefaultInput()
 
 	// Hands up: H. On the controller it is D-pad down, as long as there are no bombs to set off
 	Context->MapKey(SurrenderAction, EKeys::H);
+	Context->MapKey(InstinctAction, EKeys::X);
+	Context->MapKey(InstinctAction, EKeys::Gamepad_RightThumbstick);
 
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
@@ -383,6 +388,10 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	if (SneakAction)
 	{
 		Input->BindAction(SneakAction, ETriggerEvent::Started, this, &AHasanCharacter::SwitchSneaking);
+	}
+	if (InstinctAction)
+	{
+		Input->BindAction(InstinctAction, ETriggerEvent::Started, this, &AHasanCharacter::UseInstinct);
 	}
 	if (SurrenderAction)
 	{
@@ -842,6 +851,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	Body->SetSneaking(bSneaking && !IsRolling());
 	Body->SetLimping(DownTime < 0.f && Health->GetPart() < BadlyHurt ? 1.f : 0.f);
 
+	UpdatePace();
 	UpdateSteps();
 	UpdateTrunk(DeltaSeconds);
 	UpdateHealth(DeltaSeconds);
@@ -863,17 +873,31 @@ void AHasanCharacter::Landed(const FHitResult& Hit)
 
 void AHasanCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	Instinct->Stop();
 	SetSlowMotion(false);
 	Super::EndPlay(EndPlayReason);
 }
 
 void AHasanCharacter::SetSlowMotion(bool bSlow)
 {
-	if (bSlow != bSlowMotion && GetWorld())
+	bSlowMotion = bSlow;
+	UpdatePace();
+}
+
+void AHasanCharacter::UpdatePace()
+{
+	const float Wanted = bSlowMotion ? (DownTime >= 0.f ? DownSlowness : WheelSlowness) : Instinct->IsOn() ? UHasanInstinctComponent::Slowness : 1.f;
+	if (Wanted != WorldPace && GetWorld())
 	{
-		bSlowMotion = bSlow;
-		UGameplayStatics::SetGlobalTimeDilation(this, bSlow ? (DownTime >= 0.f ? DownSlowness : WheelSlowness) : 1.f);
+		WorldPace = Wanted;
+		UGameplayStatics::SetGlobalTimeDilation(this, Wanted);
 	}
+}
+
+void AHasanCharacter::UseInstinct()
+{
+	Instinct->Switch();
+	UpdatePace();
 }
 
 void AHasanCharacter::UpdateHealth(float DeltaSeconds)
