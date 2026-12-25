@@ -24,6 +24,7 @@ WALK = 2.0         # width of a pavement
 TILE = 64 * CELL   # see IslandData.h
 SNAP = 0.01
 SLOPE = 1.4        # soft edge between road and grass
+WALL = 1.2         # deeper than this it becomes a wall
 SOFT = 3.0 * np.array([[np.cos(a), np.sin(a)] for a in np.arange(6) * np.pi / 3])
 WORKERS = -1
 BEND = 0.025       # a triangle may miss the real height of the road by this much
@@ -424,6 +425,22 @@ def border(shape_, skip, height, out, layer, lift=0.0, drop=0.55, wide=SLOPE, gr
                 j = b[i]
                 tx, ty = ((middle[i] + BORDER) // TILE).astype(int)
                 out[ty * ((N - 1) // 64) + tx][layer].append(np.array([[*p[i], z[i]], [*p[j], z[j]], [*far[j], z[j] - drop], [*far[i], z[i] - drop]]))
+
+
+def walls(sides, ground):
+    """On steep slopes the soft edge reaches down to the ground. Where that is deep, a wall stands under the edge of the road instead, with a railing on top."""
+    far = sides[:, 2:]
+    far[..., 2] = np.minimum(far[..., 2], sample(ground, far[..., 0].ravel(), far[..., 1].ravel()).reshape(-1, 2) - .1)
+    steep = sides[:, :2, 2].min(1) - far[..., 2].min(1) > WALL
+    rails = sides[steep].copy()
+    if len(rails):
+        near, away = rails[:, [1, 0]], rails[:, 2:]
+        way = (away - near)[..., :2]
+        away[..., :2] = near[..., :2] + way * (.24 / np.maximum(np.hypot(way[..., 0], way[..., 1]), .1))[..., None]
+        low = np.minimum(sample(ground, near[..., 0].ravel(), near[..., 1].ravel()).reshape(-1, 2), far[steep][..., 2]) - .3
+        sides[steep, 2:] = np.dstack([near[..., :2] + way * .01, low])
+        away[..., 2] = near[..., 2]
+    return rails
 
 
 def town(e, cover):
@@ -841,9 +858,10 @@ def build():
             packed.append((np.vstack(verts), np.vstack(tris)) if verts else (np.zeros((0, 3)), np.zeros((0, 3), int)))
         for k in (edges_, edges_ + 1):
             sides = np.array(layers[k]).reshape(-1, 4, 3)
-            if k == edges_ and len(sides):  # on steep slopes the soft edge reaches down to the ground, so that there is no hole
-                far = sides[:, 2:]
-                far[..., 2] = np.minimum(far[..., 2], sample(new, far[..., 0].ravel(), far[..., 1].ravel()).reshape(-1, 2) - .1)
+            if k == edges_:
+                rails = walls(sides, new)
+            else:
+                sides = np.concatenate([sides, rails])
             packed.append(sides)
         return origin, packed
     tiles = spread(pack, list(out))

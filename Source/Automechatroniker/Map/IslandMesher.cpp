@@ -794,6 +794,15 @@ namespace
 		for (int32 Index = 0; Index + 3 < Surface.SoftEdges.Num(); Index += 4)
 		{
 			const FVector3f& Outer = Surface.SoftEdges[Index + 3];
+			if ((Outer - Surface.SoftEdges[Index]).Size2D() < 0.1f)
+			{
+				// Straight down: a wall holds the road
+				const FVector A(Surface.SoftEdges[Index]), B(Surface.SoftEdges[Index + 1]), LowB(Surface.SoftEdges[Index + 2]), LowA(Outer);
+				Plain.Quad(LowA, LowB, B, A, Paint(ConcreteColor, 0.92f));
+				const FVector Inside = FVector(A.Y - B.Y, B.X - A.X, 0.0).GetSafeNormal() * 0.25;
+				Plain.Quad(LowB + Inside, LowA + Inside, A + Inside, B + Inside, Paint(ConcreteColor, 0.6f));
+				continue;
+			}
 			const int32 Column = FMath::Clamp(FMath::RoundToInt32((Outer.X + Data.Border) / Data.Cell), 0, Data.Size - 1);
 			const int32 Row = FMath::Clamp(FMath::RoundToInt32((Outer.Y + Data.Border) / Data.Cell), 0, Data.Size - 1);
 			const FColor Color = GroundColor(Data, Column, Row);
