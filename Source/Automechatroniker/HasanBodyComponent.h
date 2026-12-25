@@ -39,7 +39,9 @@ struct FHasanPose
 
 	static FHasanPose Idle(float Time);
 	/** RunAlpha: 0 = walking, 1 = running. StepPhase goes round once per two steps (radians) that cover CycleLength (cm). */
-	static FHasanPose Walk(float StepPhase, float RunAlpha, float CycleLength);
+	static FHasanPose Walk(float StepPhase, float RunAlpha, float CycleLength, float Sneak = 0.f);
+	/** Low on his knees, back round: standing still while he hides */
+	static FHasanPose Sneaking(float Time);
 	/** Knees bent and arms back, about to jump. */
 	static FHasanPose BeforeJump();
 	/** Rising: 1 = just left the floor, 0 = highest point, -1 = about to land. RunAlpha: 0 = from standing, 1 = a leap, left leg first. */
@@ -121,6 +123,12 @@ public:
 	FVector GetFootPlace(bool bLeft) const;
 	/** Goes up by one whenever a foot lands. Even numbers: the left one. */
 	int32 GetStepCount() const { return StepCount; }
+
+	/** Low and quiet */
+	void SetSneaking(bool bNewSneaking) { bSneaking = bNewSneaking; }
+	float GetSneak() const { return SneakAlpha; }
+	/** 0 = fine, 1 = he drags one leg and holds his side */
+	void SetLimping(float NewLimp) { WantedLimp = NewLimp; }
 
 	/** Everything back to standing next to the car. */
 	void ResetCarPose();
@@ -231,6 +239,10 @@ private:
 	TArray<FColor> BloodColors;
 	float PaintPause = 0.f;
 	bool bPaintNeeded = false;
+	bool bSneaking = false;
+	float SneakAlpha = 0.f;
+	float WantedLimp = 0.f;
+	float LimpAlpha = 0.f;
 	bool bStrafing = false;
 	float StrafeAlpha = 0.f;
 	int32 StepCount = 0;

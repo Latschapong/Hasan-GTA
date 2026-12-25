@@ -1165,6 +1165,10 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		}
 	}
 	NewHits.Reset();
+	if (HardestKnock > 120.f && Driver && CanDrive())
+	{
+		AHasanCharacter::Rumble(GetWorld(), 0.15f + HardestKnock / 1600.f, 0.15f + FMath::Min(0.35f, HardestKnock / 4000.f));
+	}
 	if (HardestKnock > 260.f && !Driver && !bRollingOn)
 	{
 		Electrics->StartAlarm();
@@ -1236,6 +1240,9 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(ExitAction, TEXT("IA_ExitCar_Code"), EInputActionValueType::Boolean);
 	MakeAction(CameraAction, TEXT("IA_CarCamera_Code"), EInputActionValueType::Boolean);
 	MakeAction(SetOffAction, TEXT("IA_CarSetOff_Code"), EInputActionValueType::Boolean);
+	MakeAction(CarAimAction, TEXT("IA_CarAim_Code"), EInputActionValueType::Boolean);
+	MakeAction(CarFireAction, TEXT("IA_CarFire_Code"), EInputActionValueType::Boolean);
+	MakeAction(CarShootAction, TEXT("IA_CarShoot_Code"), EInputActionValueType::Boolean);
 	MakeAction(HornAction, TEXT("IA_CarHorn_Code"), EInputActionValueType::Boolean);
 	MakeAction(LightsAction, TEXT("IA_CarLights_Code"), EInputActionValueType::Boolean);
 	MakeAction(BeltAction, TEXT("IA_CarBelt_Code"), EInputActionValueType::Boolean);
@@ -1279,6 +1286,11 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(CameraAction, EKeys::Gamepad_Special_Left);
 	Context->MapKey(SetOffAction, EKeys::G);
 	Context->MapKey(SetOffAction, EKeys::Gamepad_DPad_Down);
+
+	// Out of the window: right mouse button aims, left one shoots, LB / L1 does both, like in GTA
+	Context->MapKey(CarAimAction, EKeys::RightMouseButton);
+	Context->MapKey(CarFireAction, EKeys::LeftMouseButton);
+	Context->MapKey(CarShootAction, EKeys::Gamepad_LeftShoulder);
 
 	// Horn: H / left stick pressed, lights: L / right stick pressed, seatbelt: B / B (Xbox) / Circle
 	Context->MapKey(HornAction, EKeys::H);
@@ -1386,6 +1398,21 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	{
 		Input->BindAction(CameraAction, ETriggerEvent::Started, this, &AHasanCar::ChangeCamera);
 	}
+	if (CarAimAction)
+	{
+		Input->BindAction(CarAimAction, ETriggerEvent::Started, this, &AHasanCar::AimOn);
+		Input->BindAction(CarAimAction, ETriggerEvent::Completed, this, &AHasanCar::AimOff);
+	}
+	if (CarFireAction)
+	{
+		Input->BindAction(CarFireAction, ETriggerEvent::Started, this, &AHasanCar::FireOn);
+		Input->BindAction(CarFireAction, ETriggerEvent::Completed, this, &AHasanCar::FireOff);
+	}
+	if (CarShootAction)
+	{
+		Input->BindAction(CarShootAction, ETriggerEvent::Started, this, &AHasanCar::ShootOn);
+		Input->BindAction(CarShootAction, ETriggerEvent::Completed, this, &AHasanCar::ShootOff);
+	}
 	if (HornAction)
 	{
 		Input->BindAction(HornAction, ETriggerEvent::Started, this, &AHasanCar::HornOn);
@@ -1434,6 +1461,16 @@ void AHasanCar::NextSong()
 	if (Driver)
 	{
 		Driver->Radio->SkipSong();
+	}
+}
+
+void AHasanCar::SetGun(bool bAim, bool bFire)
+{
+	bCarAim = bAim && CanDrive();
+	bCarFire = bFire && CanDrive();
+	if (Driver)
+	{
+		Driver->Weapons->SetCarAim(bCarAim, bCarFire);
 	}
 }
 
@@ -1529,7 +1566,7 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 	CarCameraRise = FMath::FInterpTo(CarCameraRise, Distance.Rise, DeltaSeconds, 8.f);
 
 	// Nobody touches the camera and the car is moving: swing back behind it
-	const bool bLookingAround = GetWorld()->GetTimeSeconds() - LastLookTime < 1.5f;
+	const bool bLookingAround = GetWorld()->GetTimeSeconds() - LastLookTime < 1.5f || (Driver && Driver->Weapons->IsShootingFromCar());
 	if (!bLookingAround && FMath::Abs(GetSpeedKmh()) > 8.f)
 	{
 		// The short way round
@@ -1640,6 +1677,7 @@ void AHasanCar::ClearInputs()
 	BrakeInput = 0.f;
 	SteerInput = 0.f;
 	Electrics->SetHorn(false);
+	SetGun(false, false);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1970,7 +2008,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		const float Length = FMath::Max(0.9f, HotwireTime - 0.25f * Driver->GetCarsStarted());
 		const float Progress = DoorTime / Length;
 		const float Down = Ease(Progress / 0.22f) * (1.f - Ease((Progress - 0.82f) / 0.18f));
-		Body->SetDuck(0.85f * Down);
+		Body->SetDuck(Down);
 		Body->SetHandsOnWheel(1.f - Down);
 		HoldDoor(UnderTheWheel, Down);
 		const float Moments[] = { 0.3f, 0.46f, 0.58f, 0.72f };

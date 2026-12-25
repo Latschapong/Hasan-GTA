@@ -26,10 +26,10 @@ namespace
 		double Size;
 	};
 	const FLampPlace LampPlaces[] = {
-		{ 0, 208.0, -60.0, -5.0, 17.0 }, { 0, 208.0, 60.0, -5.0, 17.0 },
-		{ 1, -205.0, -60.0, 2.5, 19.0 }, { 1, -205.0, 60.0, 2.5, 19.0 },
-		{ 2, 203.0, -73.0, -5.0, 14.0 }, { 2, 203.0, 73.0, -5.0, 14.0 },
-		{ 2, -205.5, -69.0, 7.0, 13.0 }, { 2, -205.5, 69.0, 7.0, 13.0 }
+		{ 0, 208.0, -60.0, -5.0, 11.0 }, { 0, 208.0, 60.0, -5.0, 11.0 },
+		{ 1, -205.0, -60.0, 2.5, 11.0 }, { 1, -205.0, 60.0, 2.5, 11.0 },
+		{ 2, 203.0, -73.0, -5.0, 8.0 }, { 2, 203.0, 73.0, -5.0, 8.0 },
+		{ 2, -205.5, -69.0, 7.0, 7.0 }, { 2, -205.5, 69.0, 7.0, 7.0 }
 	};
 	const FLinearColor LampColors[] = { FLinearColor(9.f, 8.2f, 6.4f), FLinearColor(9.f, 0.25f, 0.12f), FLinearColor(9.f, 3.6f, 0.15f) };
 }
@@ -158,6 +158,7 @@ void UCarElectricsComponent::MakeLamps()
 		if (Material)
 		{
 			Shine->SetMaterial(Group, Material);
+			Material->SetScalarParameterValue(TEXT("Soft"), 0.1f); // lies right on the glass
 		}
 	}
 }

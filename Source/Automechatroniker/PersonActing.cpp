@@ -329,6 +329,16 @@ void FPersonActing::Start(EPersonMove NewMove, float Length, bool bNewMirrored)
 	bMirrored = bNewMirrored;
 }
 
+float FPersonActing::GetLunge() const
+{
+	if (Move != EPersonMove::BellyPush)
+	{
+		return 0.f;
+	}
+	const float Part = GetMovePart();
+	return 27.f * FMath::SmoothStep(0.3f, 0.55f, Part) * (1.f - FMath::SmoothStep(0.68f, 1.f, Part));
+}
+
 float FPersonActing::GetHitPart(EPersonMove OfMove)
 {
 	return MakeMove(OfMove).HitAt;

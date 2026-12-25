@@ -20,7 +20,6 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -288,6 +287,16 @@ void APeopleShow::Plan()
 	});
 	Picture(1.f, TEXT("lights"));
 
+	Then(0.1f, [this]()
+	{
+		if (Camera)
+		{
+			const FVector Place = Home.TransformPosition(FVector(-230.0, -260.0, 60.0));
+			Camera->SetActorLocationAndRotation(Place, (Home.TransformPosition(FVector(60.0, 0.0, -20.0)) - Place).Rotation());
+		}
+	});
+	Picture(0.5f, TEXT("lights-behind"));
+
 	Scene(TEXT("hotwire"), FVector(260.0, -330.0, 70.0), FVector(200.0, -20.0, 10.0));
 	Then(0.1f, [this]()
 	{
@@ -303,15 +312,41 @@ void APeopleShow::Plan()
 	Then(3.f, [this]() { ShowFromHere(); });
 	Picture(0.8f, TEXT("hotwire"));
 	Then(2.5f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he drives") : TEXT("he does NOT drive")); });
+	// ---- Out of the window ----
 	Then(0.1f, [this]()
 	{
+		SceneName = TEXT("drive-by");
+		Somebody(230.0, -620.0, 90.f, 0, 1);
+		if (Car.IsValid() && Camera)
+		{
+			Car->PointCamera(-90.f);
+			const FVector Place = Home.TransformPosition(FVector(430.0, -330.0, 75.0));
+			Camera->SetActorLocationAndRotation(Place, (Home.TransformPosition(FVector(190.0, -60.0, 10.0)) - Place).Rotation());
+			Hasan->Weapons->SetCarAim(true, false);
+		}
+	});
+	Then(1.2f, [this]() { Hasan->Weapons->SetCarAim(true, true); });
+	Picture(0.3f, TEXT("drive-by"));
+	Then(1.f, [this]() { Hasan->Weapons->SetCarAim(false, false); Note(TEXT("after")); });
+	Then(1.2f, [this]()
+	{
 		SceneName = TEXT("windscreen");
-		AStaticMeshActor* Wall = GetWorld()->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Home.TransformPosition(FVector(1150.0, 0.0, -45.0)), Home.Rotator());
+		// The cars only feel boxes
+		AActor* Wall = GetWorld()->SpawnActor<AActor>();
 		if (Wall)
 		{
-			Wall->SetMobility(EComponentMobility::Movable);
-			Wall->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-			Wall->SetActorScale3D(FVector(0.8, 4.0, 0.9));
+			UBoxComponent* Hard = NewObject<UBoxComponent>(Wall);
+			Wall->SetRootComponent(Hard);
+			Hard->SetBoxExtent(FVector(40.0, 200.0, 45.0));
+			Hard->SetCollisionProfileName(TEXT("BlockAll"));
+			Hard->RegisterComponent();
+			UStaticMeshComponent* Concrete = NewObject<UStaticMeshComponent>(Wall);
+			Concrete->SetupAttachment(Hard);
+			Concrete->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+			Concrete->SetRelativeScale3D(FVector(0.8, 4.0, 0.9));
+			Concrete->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Concrete->RegisterComponent();
+			Wall->SetActorLocationAndRotation(Home.TransformPosition(FVector(1150.0, 0.0, -45.0)), Home.Rotator());
 			Block = Wall;
 		}
 		if (Camera)

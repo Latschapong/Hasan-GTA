@@ -139,8 +139,8 @@ UHasanWeaponsComponent::UHasanWeaponsComponent()
 	for (int32 Index = 1; Index < NumSlots; ++Index)
 	{
 		Ammo[Index] = DataOf(Index).Magazine;
-		// Until there is a shop he owns everything. The rocket launcher waits in the trunk
-		Places[Index] = Index == 8 ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
+		// Until there is a shop he owns everything. The rocket launcher and the shotgun wait in the trunk
+		Places[Index] = Index == 8 || Index == 3 ? EWeaponPlace::InTrunk : EWeaponPlace::OnHasan;
 	}
 }
 
@@ -191,6 +191,49 @@ void UHasanWeaponsComponent::SetTrigger(bool bPressed)
 {
 	bTriggerHeld = bPressed;
 	bShotWanted |= bPressed;
+}
+
+bool UHasanWeaponsComponent::FitsIntoCar(int32 OfSlot)
+{
+	return OfSlot > 0 && DataOf(OfSlot).Hold.bOneHand && DataOf(OfSlot).Kind == EGunKind::Bullets;
+}
+
+void UHasanWeaponsComponent::SetCarAim(bool bAim, bool bShoot)
+{
+	if ((bAim || bShoot) && !FitsIntoCar(WantedSlot))
+	{
+		// The machine gun, if he has it with him
+		const int32 Small = FitsIntoCar(LastUsed) && IsCarried(LastUsed) ? LastUsed : IsCarried(2) ? 2 : IsCarried(1) ? 1 : 0;
+		if (Small == 0)
+		{
+			Say(TEXT("Nothing small enough to shoot with from a car"));
+			return;
+		}
+		Select(Small);
+	}
+	bAimWanted = bAim;
+	if (bShoot != bTriggerHeld)
+	{
+		SetTrigger(bShoot);
+	}
+}
+
+AController* UHasanWeaponsComponent::FindPlayer() const
+{
+	const AHasanCar* Driving = Ride.Get();
+	return Driving ? Driving->GetController() : Hasan->GetController();
+}
+
+void UHasanWeaponsComponent::OpenWindow(const FVector& Way)
+{
+	const AHasanCar* Driving = Ride.Get();
+	if (Driving)
+	{
+		const FVector Local = Driving->GetActorTransform().InverseTransformVectorNoScale(Way);
+		const double Side = Local.Y > 0.0 ? 1.0 : -1.0;
+		const bool bSideways = FMath::Abs(Local.Y) > 0.75 * FMath::Abs(Local.X);
+		Driving->Damage->SmashWindow(bSideways ? FVector(-5.0, 72.0 * Side, 42.0) : Local.X > 0.0 ? FVector(60.0, 0.0, 48.0) : FVector(-120.0, 0.0, 45.0));
+	}
 }
 
 void UHasanWeaponsComponent::Select(int32 NewSlot)
@@ -565,7 +608,7 @@ float UHasanWeaponsComponent::GetSpread() const
 {
 	const FGunData& Gun = DataOf(Slot);
 	const float Walking = Hasan ? FMath::Clamp(static_cast<float>(Hasan->GetVelocity().Size2D()) / 170.f, 0.f, 1.5f) : 0.f;
-	return Gun.Spread * (bAimWanted ? 1.f : 1.5f) + (bAimWanted ? 0.f : 0.5f) + Bloom + 0.5f * Walking;
+	return Gun.Spread * (bAimWanted ? 1.f : 1.5f) * (1.f - 0.3f * Body->GetSneak()) + (bAimWanted ? 0.f : 0.5f) + Bloom + 0.5f * Walking;
 }
 
 int32 UHasanWeaponsComponent::GetMagazine() const
@@ -594,7 +637,10 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	WheelTime += RealTime;
 	NoticeTime = FMath::Max(0.f, NoticeTime - RealTime);
 	AwayTime = FMath::Max(0.f, AwayTime - DeltaTime);
-	const bool bHandsFree = Hasan->GetController() && !Body->IsBusyWithCar() && !Body->IsTumbling() && AwayTime <= 0.f;
+	AHasanCar* const Around = Cast<AHasanCar>(Hasan->GetAttachParentActor());
+	Ride = Around && Around->IsDriven() ? Around : nullptr;
+	const bool bOutOfWindow = Ride.IsValid() && FitsIntoCar(WantedSlot) && (bAimWanted || bTriggerHeld || KeepRaised > 0.f || bReloading);
+	const bool bHandsFree = AwayTime <= 0.f && (Around ? bOutOfWindow : Hasan->GetController() && !Body->IsBusyWithCar() && !Body->IsTumbling());
 	UpdateHands(DeltaTime, bHandsFree);
 	UpdateSpareGuns(DeltaTime);
 
@@ -606,7 +652,9 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		bShotWanted = false;
 		ThrowTime = -1.f;
 	}
-	if (ThrowTime >= 0.f || bShotWanted || (bTriggerHeld && Gun.bAutomatic))
+	// Out of a car every gun goes on shooting while the button is held
+	const bool bGoesOn = bTriggerHeld && (Gun.bAutomatic || Ride.IsValid());
+	if (ThrowTime >= 0.f || bShotWanted || bGoesOn)
 	{
 		KeepRaised = KeepRaisedTime;
 	}
@@ -622,7 +670,8 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		const FBulletHit Aim = FindAim(Eye, Way);
 		// The distance glides: from a near car to the far street his arms would jump
 		AimDistance = FMath::Exp(FMath::FInterpTo(static_cast<float>(FMath::Loge(AimDistance)), static_cast<float>(FMath::Loge(FMath::Max(150.0, Aim.Distance))), DeltaTime, 14.f));
-		Off = FMath::Abs(FRotator::NormalizeAxis(Way.Rotation().Yaw - Hasan->GetActorRotation().Yaw));
+		// In the car he turns his chest, not the car
+		Off = Ride.IsValid() ? 0.0 : FMath::Abs(FRotator::NormalizeAxis(Way.Rotation().Yaw - Hasan->GetActorRotation().Yaw));
 		Body->SetGunAim(Raised, Eye + Way * AimDistance);
 	}
 	else
@@ -638,7 +687,7 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	SinceShot += DeltaTime;
 	Cooldown -= DeltaTime;
 	const bool bCanShoot = bReady && Raised >= 1.f && Off < 25.0 && (!bReloading || (Gun.bShells && Ammo[Slot] > 0));
-	for (int32 Shot = 0; Shot < 4 && bCanShoot && Cooldown <= 0.f && (bShotWanted || (bTriggerHeld && Gun.bAutomatic)); ++Shot)
+	for (int32 Shot = 0; Shot < 4 && bCanShoot && Cooldown <= 0.f && (bShotWanted || bGoesOn); ++Shot)
 	{
 		bShotWanted = false;
 		if (Ammo[Slot] <= 0)
@@ -659,7 +708,7 @@ void UHasanWeaponsComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			break;
 		}
 		Fire();
-		Cooldown = FMath::Max(Cooldown, -DeltaTime) + Gun.Interval;
+		Cooldown = FMath::Max(Cooldown, -DeltaTime) + (Gun.bAutomatic || !Ride.IsValid() ? Gun.Interval : FMath::Max(Gun.Interval, 0.26f));
 	}
 	Cooldown = FMath::Max(Cooldown, bTriggerHeld && Gun.bAutomatic && bCanShoot ? -DeltaTime : 0.f);
 	if (bReady && Ammo[Slot] == 0 && !bReloading && SinceShot > 0.35f && SinceShot < 5.f)
@@ -837,7 +886,7 @@ void UHasanWeaponsComponent::UpdateRecoil(float DeltaTime)
 	Body->SetGunKick(KickBack, KickUp, Pump);
 
 	// The camera goes up fast and comes most of the way down again
-	AController* Player = Hasan->GetController();
+	AController* Player = FindPlayer();
 	if (!Player || (RecoilUp <= 0.f && RecoilReturn <= 0.f))
 	{
 		return;
@@ -903,12 +952,13 @@ void UHasanWeaponsComponent::MoveParts()
 FBulletHit UHasanWeaponsComponent::FindAim(FVector& OutEye, FVector& OutWay) const
 {
 	const FRotator View = Hasan->GetControlRotation();
-	OutWay = View.Vector();
-	OutEye = Hasan->FollowCamera->GetComponentLocation();
+	const AHasanCar* Driving = Ride.Get();
+	OutWay = Driving ? Driving->ChaseCamera->GetForwardVector() : View.Vector();
+	OutEye = (Driving ? Driving->ChaseCamera : Hasan->FollowCamera)->GetComponentLocation();
 	// Nothing between the camera and him can be hit
 	const double Behind = FMath::Max(0.0, FVector::DotProduct(Hasan->GetActorLocation() - OutEye, OutWay));
 	const float Range = DataOf(Slot).Range;
-	FBulletHit Hit = Trace(GetWorld(), OutEye + OutWay * Behind, OutEye + OutWay * (Behind + Range), GetOwner());
+	FBulletHit Hit = Trace(GetWorld(), OutEye + OutWay * Behind, OutEye + OutWay * (Behind + Range), Driving ? static_cast<const AActor*>(Driving) : GetOwner());
 	Hit.Distance = Hit.bHit ? Hit.Distance + Behind : Behind + Range;
 	return Hit;
 }
@@ -933,7 +983,8 @@ void UHasanWeaponsComponent::Fire()
 		ToTarget = Barrel;
 	}
 
-	const double Opening = FMath::DegreesToRadians(GetSpread());
+	OpenWindow(ToTarget);
+	const double Opening = FMath::DegreesToRadians(GetSpread() + (Ride.IsValid() ? 0.7f : 0.f));
 	const FVector Right = FVector::CrossProduct(FVector(0.0, 0.0, 1.0), ToTarget).GetSafeNormal();
 	const FVector Above = FVector::CrossProduct(ToTarget, Right);
 	if (Gun.Kind == EGunKind::Rocket)
@@ -969,6 +1020,7 @@ void UHasanWeaponsComponent::Fire()
 	KickBack = FMath::Min(KickBack + Gun.Kick, Gun.Kick * 1.6f);
 	KickUp = FMath::Min(KickUp + Gun.Kick * 1.5f, Gun.Kick * 2.4f);
 	Bloom = FMath::Min(Bloom + Gun.Bloom, 2.2f);
+	AHasanCharacter::Rumble(GetWorld(), Gun.bShells ? 0.8f : Gun.Hold.bLong ? 0.4f : 0.3f, Gun.bShells ? 0.2f : 0.09f);
 	RecoilUp += Gun.Recoil * FMath::FRandRange(0.85f, 1.15f);
 	RecoilSide += Gun.Recoil * FMath::FRandRange(-0.4f, 0.4f);
 }
@@ -1018,7 +1070,7 @@ void UHasanWeaponsComponent::FireBullet(const FVector& Muzzle, const FVector& Wa
 	FVector End = Muzzle + Way * Range;
 	for (int32 Layer = 0; Layer < 3; ++Layer)
 	{
-		const FBulletHit Hit = Trace(GetWorld(), From, Muzzle + Way * Range, GetOwner());
+		const FBulletHit Hit = Trace(GetWorld(), From, Muzzle + Way * Range, Ride.IsValid() ? static_cast<const AActor*>(Ride.Get()) : GetOwner());
 		if (!Hit.bHit)
 		{
 			break;

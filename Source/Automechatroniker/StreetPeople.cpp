@@ -3,6 +3,7 @@
 #include "StreetPeople.h"
 #include "Automechatroniker.h"
 #include "Citizen.h"
+#include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
@@ -97,7 +98,7 @@ void AStreetPeople::Tick(float DeltaSeconds)
 	CrimePause -= DeltaSeconds;
 
 	// ---- Where he is, and which cars are dangerous ----
-	HasanPlace = Hasan->GetActorLocation();
+	HasanPlace = Hasan->GetActorLocation() - FVector(0.0, 0.0, 38.0 * Hasan->Body->GetSneak());
 	bHasanDriving = false;
 	FastCars.Reset();
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
