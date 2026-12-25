@@ -3,7 +3,9 @@
 #include "Citizen.h"
 #include "AutoModel.h"
 #include "Automechatroniker.h"
+#include "BulletMarks.h"
 #include "CrashEffects.h"
+#include "Crate.h"
 #include "Explosive.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
@@ -1435,6 +1437,16 @@ void ACitizen::FireGun(const FVector& Target)
 				Effects->AddSparks(Hit.Point, Hit.Normal, FVector::ZeroVector, 6, 0.4f);
 			}
 		}
+		else if (ACrate* Crate = Cast<ACrate>(Hit.Actor))
+		{
+			UBulletMarksComponent::AddMark(Hit.Target, Hit.Point, Hit.Normal, /*bMetal*/ false, 0.8f);
+			Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Shot, GunSlot == RifleSlot ? 0.42f : 0.36f);
+			if (Effects)
+			{
+				Effects->AddChips(Hit.Point, Hit.Normal, FVector::ZeroVector, FLinearColor(0.42f, 0.27f, 0.13f), 6, 1.6f);
+			}
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitWood, Hit.Point, 0.7f);
+		}
 		else if (Effects)
 		{
 			Effects->AddDust(Hit.Point + Hit.Normal * 4.0, Hit.Normal, 10.f);
@@ -1800,6 +1812,18 @@ void ACitizen::TakeDown(AActor* By)
 	Holder = nullptr;
 	Collapse(GetActorForwardVector() * 60.0);
 	Die(By);
+}
+
+void ACitizen::Toss(const FVector& Velocity)
+{
+	if (Body->IsLimp())
+	{
+		Body->GetRagdoll().PushAll(Velocity);
+	}
+	else if (!bInSeat)
+	{
+		Collapse(Velocity);
+	}
 }
 
 void ACitizen::Collapse(const FVector& Velocity)

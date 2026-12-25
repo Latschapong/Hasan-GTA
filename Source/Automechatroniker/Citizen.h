@@ -82,6 +82,8 @@ public:
 	/** Returns true if there is still somebody to hit behind this one: a rifle bullet goes through. */
 	bool TakeHit(const FPersonHit& Hit);
 	void TakeBlast(const FVector& Location, float Power, double Radius);
+	/** Something throws them into the air. Who already lies there or flies gets faster by this. */
+	void Toss(const FVector& Velocity);
 	/** Somebody points a gun at them. Called all the time while it lasts. */
 	virtual void Threaten(AActor* By);
 	/** Dead, and lies there: somebody can shoulder the body. See FPersonRagdoll::Hold. */

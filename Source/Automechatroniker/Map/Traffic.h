@@ -38,6 +38,9 @@ public:
 	/** The quickest way along the lanes, in the world. Paces: how fast one can drive at each point, in cm/s. False if there is none. */
 	bool FindRoute(const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces) const;
 
+	/** The road under a car: how fast one may drive there (km/h) and its name. False if there is none within a few metres. */
+	bool FindLimit(const FVector& Place, const FVector& Facing, float& OutKmh, FString& OutName) const;
+
 	/** How many cars drive around at the same time. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
 	int32 MaxCars = 24;

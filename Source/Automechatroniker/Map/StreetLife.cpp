@@ -2,9 +2,12 @@
 
 #include "StreetLife.h"
 #include "AutoModel.h"
+#include "Crate.h"
 #include "HasanCar.h"
 #include "IslandMap.h"
 #include "IslandMesher.h"
+#include "WaterJet.h"
+#include "Yards.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
@@ -119,6 +122,7 @@ void AStreetLife::Tick(float DeltaSeconds)
 		NextCarCheck = 0.1f;
 		UpdateRealCars(Viewer);
 		UpdateLamps(Viewer);
+		UpdateCrates(Viewer);
 	}
 }
 
@@ -571,6 +575,64 @@ void AStreetLife::KnockOver(AHasanCar& Car, float DeltaSeconds)
 	}
 }
 
+void AStreetLife::UpdateCrates(const FVector& Viewer)
+{
+	constexpr double CrateSight = 75.0, CrateForget = 130.0;
+	for (auto It = Crates.CreateIterator(); It; ++It)
+	{
+		const FIslandBuilding& Hall = Data->Buildings[It.Key()];
+		if (FVector::Dist2D(FVector(Hall.X, Hall.Y, 0.0), Viewer) > CrateForget)
+		{
+			for (const TWeakObjectPtr<ACrate>& Crate : It.Value())
+			{
+				if (Crate.IsValid())
+				{
+					Crate->Destroy();
+				}
+			}
+			It.RemoveCurrent();
+		}
+	}
+	for (int32 TileY = Data->TileOf(Viewer.Y - CrateSight); TileY <= Data->TileOf(Viewer.Y + CrateSight); ++TileY)
+	{
+		for (int32 TileX = Data->TileOf(Viewer.X - CrateSight); TileX <= Data->TileOf(Viewer.X + CrateSight); ++TileX)
+		{
+			for (const int32 Index : Data->Tile(TileX, TileY).Buildings)
+			{
+				const FIslandBuilding& Hall = Data->Buildings[Index];
+				if (Crates.Contains(Index) || FVector::Dist2D(FVector(Hall.X, Hall.Y, 0.0), Viewer) > CrateSight)
+				{
+					continue;
+				}
+				TArray<Yards::FCratePlace> Places;
+				Yards::FindCrates(*Data, Index, Places);
+				double Height = 0.0;
+				if (Places.Num() > 0 && !Map->FindSolidGround(FVector(Places[0].X, Places[0].Y, Data->GroundHeight(Places[0].X, Places[0].Y)), Height))
+				{
+					continue;   // the ground is not there yet
+				}
+				TArray<TWeakObjectPtr<ACrate>>& Row = Crates.Add(Index);
+				for (const Yards::FCratePlace& Place : Places)
+				{
+					if (!Map->FindSolidGround(FVector(Place.X, Place.Y, Data->GroundHeight(Place.X, Place.Y)), Height))
+					{
+						continue;
+					}
+					const FVector Ground = Map->WorldPosition(FVector(Place.X, Place.Y, Height));
+					for (int32 Number = 0; Number < Place.Num; ++Number)
+					{
+						Row.Add(ACrate::Put(GetWorld(), Ground + FVector(0.0, 0.0, Number * ACrate::Height), -FMath::RadiansToDegrees(Place.Yaw)));
+					}
+				}
+				if (Row.Num() > 0)
+				{
+					return;   // one hall at a time
+				}
+			}
+		}
+	}
+}
+
 void AStreetLife::Fall(int32 Index, const FVector& Velocity)
 {
 	Gone.Add(Index);
@@ -590,6 +652,11 @@ void AStreetLife::Fall(int32 Index, const FVector& Velocity)
 	{
 		Fallen[0]->Destroy();
 		Fallen.RemoveAt(0);
+	}
+
+	if (Thing.Kind == EIslandThing::Hydrant)
+	{
+		AWaterJet::Start(GetWorld(), WorldPlace(Thing));
 	}
 
 	const FThingBody& Body = BodyOf(Thing.Kind);

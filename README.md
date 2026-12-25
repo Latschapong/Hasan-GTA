@@ -50,9 +50,9 @@ Hasan carries a pistol, an SMG, a shotgun, an assault rifle, grenades, flashbang
 
 Crouching he aims better, is a smaller target, and nobody notices him from behind or from far away.
 Small weapons disappear under his hoodie. Of the long ones (shotgun, rifle, RPG) he carries at most two, and everybody can see them:
-one on his back, one in his hand. The others stay in the trunk of his own car. Until there is a shop he owns everything from the start.
+one on his back, one in his hand. The others stay in the trunk of his own car. There is also a vest in it (last row): it goes under the hoodie, has its own bar next to his health, keeps most of a bullet off his chest and belly, and wears out with every hit. Until there is a shop he owns everything from the start.
 
-Behind something: the stick moves him along it, aiming makes him look out over it or around the corner, and shooting without aiming is blind, only the hands come out. Pull the stick away from it, or press the button again, to leave. Jump climbs over a low one.
+Behind something: the stick moves him along it, aiming makes him look out over it or around the corner, and shooting without aiming is blind, only the hands come out. Pull the stick away from it, or press the button again, to leave. Jump climbs over a low one. Wooden crates do not last: bullets break one board after the other, and a car or a bomb takes them apart at once.
 
 ### Fists, tools and people
 

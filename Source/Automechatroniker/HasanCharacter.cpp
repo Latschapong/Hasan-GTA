@@ -737,7 +737,7 @@ void AHasanCharacter::TakeBlast(const FVector& Away, float Push)
 {
 	if (!Body->IsSitting())
 	{
-		Health->Hurt(130.f * FMath::Square(FMath::Clamp(Push, 0.f, 1.f)));
+		Health->Hurt(130.f * FMath::Square(FMath::Clamp(Push, 0.f, 1.f)), 0.45f);
 	}
 	// Sitting in a car: the car takes care of him
 	if (Push < 0.06f || !Controller || Body->IsBusyWithCar())
@@ -773,24 +773,33 @@ bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
 	{
 		return false;
 	}
-	Health->Hurt(Hit.Damage * Through);
+	// The vest: only where it is, and only with what it is made for
+	const double Shorter = 45.0 * Body->GetSneak() + Cover->GetDucked();
+	const double HitHeight = Hit.Point.Z - GetActorLocation().Z;
+	const bool bOnVest = Health->HasVest() && HitHeight > -6.0 - 0.8 * Shorter && HitHeight < 56.0 - Shorter;
+	const bool bStopped = bShot && bOnVest;
+	Health->Hurt(Hit.Damage * Through, bOnVest ? (bShot ? 0.85f : 0.5f) : 0.f);
+	if (bStopped && !Health->HasVest())
+	{
+		Weapons->Say(TEXT("The vest is shot to pieces"));
+	}
 	ShakeCamera(bShot ? 0.3f : 0.15f + 0.02f * Hit.Damage * Through);
 	if (AGore* Gore = AGore::Get(GetWorld()))
 	{
-		if (bShot)
+		if (bShot && !bStopped)
 		{
 			Gore->Hit(Hit.Point, Hit.Way, 0.9f, this);
 		}
-		else if (Hit.Damage * Through > 5.f)
+		else if (!bShot && Hit.Damage * Through > 5.f)
 		{
 			Gore->Drip(Hit.Point, Hit.Way * 120.0 + FVector(0.0, 0.0, 60.0), 3, 0.7f);
 		}
 	}
-	if (bShot || Hit.Damage * Through > 9.f)
+	if (!bStopped && (bShot || Hit.Damage * Through > 9.f))
 	{
 		Body->AddWound(Hit.Point, bShot ? 3.4f : 1.8f);
 	}
-	UHasanWeaponsComponent::PlayAt(GetWorld(), bShot ? EGunSound::Flesh : Hit.bHeavy ? EGunSound::PunchHeavy : EGunSound::Punch, Hit.Point, Through < 1.f ? 0.5f : 0.9f);
+	UHasanWeaponsComponent::PlayAt(GetWorld(), bStopped ? EGunSound::PunchHeavy : bShot ? EGunSound::Flesh : Hit.bHeavy ? EGunSound::PunchHeavy : EGunSound::Punch, Hit.Point, Through < 1.f ? 0.5f : 0.9f);
 	if (FMath::FRand() < 0.4f)
 	{
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::PainMale, Hit.Point, 0.6f);
@@ -923,6 +932,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	}
 
 	bSneaking = bSneaking && !IsHelpless() && DownTime < 0.f && !Body->IsBusyWithCar() && !Melee->IsHolding();
+	Body->SetPadding(Health->HasVest() ? 1.6f + 0.8f * Health->GetVest() : 0.f);
 	Body->SetSneaking((bSneaking || Cover->IsLow()) && !IsRolling());
 	Body->SetLimping(DownTime < 0.f && Health->GetPart() < BadlyHurt ? 1.f : 0.f);
 
@@ -1059,6 +1069,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	bTumbling = false;
 	Body->SetTumbling(false);
 	Health->Heal();
+	Health->TakeOffVest();
 	Health->Protect(2.f);
 	Body->Wash();
 	DownTime = -1.f;
@@ -1121,17 +1132,31 @@ void AHasanCharacter::CloseTrunk()
 
 void AHasanCharacter::StepInTrunk(int32 Step)
 {
-	constexpr int32 Rows = UHasanWeaponsComponent::NumSlots - 1;
+	constexpr int32 Rows = VestRow;
+	static_assert(VestRow == UHasanWeaponsComponent::NumSlots, "The vest comes below the last weapon");
 	do
 	{
 		TrunkSlot = (TrunkSlot - 1 + Step + Rows) % Rows + 1;
 	}
-	while (Weapons->GetPlace(TrunkSlot) == EWeaponPlace::None && Step != 0);
+	while (TrunkSlot != VestRow && Weapons->GetPlace(TrunkSlot) == EWeaponPlace::None && Step != 0);
 }
 
 void AHasanCharacter::SwapInTrunk()
 {
-	if (TrunkTime > 0.5f)
+	if (TrunkTime > 0.5f && TrunkSlot == VestRow)
+	{
+		// As long as there is no shop there is always a new one in the trunk
+		if (Health->GetVest() >= 1.f)
+		{
+			Health->TakeOffVest();
+		}
+		else
+		{
+			Health->PutOnVest();
+		}
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Swing, GetActorLocation() + GetActorForwardVector() * 30.0, 0.6f);
+	}
+	else if (TrunkTime > 0.5f)
 	{
 		Weapons->MoveTo(TrunkSlot, Weapons->GetPlace(TrunkSlot) == EWeaponPlace::InTrunk ? EWeaponPlace::OnHasan : EWeaponPlace::InTrunk);
 	}

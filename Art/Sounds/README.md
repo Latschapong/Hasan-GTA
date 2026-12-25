@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py` and `cut_bullets.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py` and `cut_water.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -36,3 +36,4 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `HitWood*.wav` | [Single rock hitting wood.wav](https://freesound.org/people/worthahep88/sounds/319226/) | worthahep88, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `HitSoil*.wav` | [Single Rock hit Dirt.wav](https://freesound.org/people/worthahep88/sounds/319222/) | worthahep88, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Ricochet*.wav` | [bullet ricochet.wav](https://freesound.org/people/aust_paul/sounds/30932/) | aust_paul, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `WaterJet.wav` | [water spray in plastic bucket fill from hose with nozzle.wav](https://freesound.org/people/kyles/sounds/452663/) | kyles, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

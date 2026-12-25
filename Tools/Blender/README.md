@@ -12,6 +12,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `helicopter.py` | The police helicopter, its two rotors and its searchlight |
 | `cracks.py` | The picture of cracked glass (run it alone) |
 | `blood.py` | Splashes, pools, drips and footprints of blood (run it alone) |
+| `planks.py` | The picture of the boards of a crate (run it alone) |
 | `scratches.py` | The picture of scratched paint: bright spots go first (run it alone) |
 | `world.py` | Garage Bünzli and the streets around it, and the backdrop used when the island is switched off |
 | `foliage.py` | The map's leaves, branches, grass tufts and whole trees as one see-through picture (run it alone) |

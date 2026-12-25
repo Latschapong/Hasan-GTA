@@ -579,6 +579,22 @@ bool ATraffic::FindRoute(const FVector& From, const FVector& Facing, const FVect
 	return true;
 }
 
+bool ATraffic::FindLimit(const FVector& Place, const FVector& Facing, float& OutKmh, FString& OutName) const
+{
+	int32 Road = INDEX_NONE;
+	bool bForward = true;
+	float Along = 0.f;
+	if (!Data || !Map || !Lanes.FindLane(Map->MapPosition(Place), MapWay(Facing), 14.0, Road, bForward, Along))
+	{
+		return false;
+	}
+	// As on the signs (Tools/Map/street.py)
+	const FIslandRoad& Under = Data->Roads[Road];
+	OutKmh = Under.Kind == EIslandRoad::Motorway ? 120.f : Under.Kind != EIslandRoad::Link && Under.bUrban ? 50.f : 80.f;
+	OutName = Under.Name;
+	return true;
+}
+
 void ATraffic::ShowBody(FTrafficCar& Entry, bool bShow)
 {
 	AHasanCar* Car = Entry.Car.Get();

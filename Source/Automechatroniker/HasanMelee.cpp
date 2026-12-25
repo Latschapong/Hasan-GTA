@@ -4,6 +4,7 @@
 #include "AutoModel.h"
 #include "Citizen.h"
 #include "CrashEffects.h"
+#include "Crate.h"
 #include "Explosive.h"
 #include "Gore.h"
 #include "GunSounds.h"
@@ -700,6 +701,16 @@ void UHasanMeleeComponent::LandOnThings()
 			Effects->AddSparks(Hit.Point, Hit.Normal, FVector::ZeroVector, 6, 0.35f);
 		}
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitMetal, Hit.Point, bTool ? 0.9f : 0.4f);
+	}
+	else if (ACrate* Crate = Cast<ACrate>(Hit.Actor))
+	{
+		// A kick or the wrench breaks a board
+		if (Effects)
+		{
+			Effects->AddDust(Hit.Point + Hit.Normal * 3.0, Hit.Normal, 5.f);
+		}
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitWood, Hit.Point, 0.6f);
+		Crate->TakeBullet(Cast<UProceduralMeshComponent>(Hit.Target), Hit.Point, Ahead, bTool || bHeavyBlow ? 0.85f : 0.2f);
 	}
 	else
 	{

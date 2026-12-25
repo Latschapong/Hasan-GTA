@@ -9,6 +9,7 @@
 #include "StreetLife.generated.h"
 
 class AHasanCar;
+class ACrate;
 class AIslandMap;
 class UBoxComponent;
 class UMaterialInterface;
@@ -116,6 +117,8 @@ private:
 	void UpdateLamps(const FVector& Viewer);
 	void KnockOver(AHasanCar& Car, float DeltaSeconds);
 	void Fall(int32 Index, const FVector& Velocity);
+	/** Crates beside the halls around the player. Broken ones are whole again when the player has been away. */
+	void UpdateCrates(const FVector& Viewer);
 
 	void UpdateRealCars(const FVector& Viewer);
 	void PutCar(FRealCar& Real, int32 Index);
@@ -161,4 +164,6 @@ private:
 	TArray<TWeakObjectPtr<AHasanCar>> LooseCars;
 	TArray<TWeakObjectPtr<AFallenThing>> Fallen;
 	float NextCarCheck = 0.f;
+	/** By the number of the hall */
+	TMap<int32, TArray<TWeakObjectPtr<ACrate>>> Crates;
 };

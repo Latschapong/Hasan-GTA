@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "CarElectrics.h"
 #include "Citizen.h"
+#include "Crate.h"
 #include "Explosive.h"
 #include "HasanBalance.h"
 #include "HasanBodyComponent.h"
@@ -21,6 +22,7 @@
 #include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
+#include "WaterJet.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -383,6 +385,52 @@ void APeopleShow::Plan()
 	Then(1.2f, [this]() { Hasan->Weapons->SetAiming(true); });
 	Picture(0.7f, TEXT("cover-corner-peek"));
 	Then(0.3f, [this]() { Hasan->Cover->Leave(); });
+
+	// ---- Two crates: a burst through the lower one, and the rest under a car ----
+	Scene(TEXT("crates"), FVector(-60.0, -330.0, 90.0), FVector(230.0, 20.0, -20.0));
+	Then(0.1f, [this]()
+	{
+		ACrate::Put(GetWorld(), Home.TransformPosition(FVector(280.0, 0.0, -92.0)), Home.Rotator().Yaw + 14.f);
+		ACrate::Put(GetWorld(), Home.TransformPosition(FVector(284.0, 4.0, -92.0 + ACrate::Height)), Home.Rotator().Yaw - 9.f);
+		Hasan->Weapons->MoveTo(4, EWeaponPlace::OnHasan);
+		Hasan->Weapons->Select(4);
+	});
+	Picture(0.9f, TEXT("crates-whole"));
+	Then(0.2f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Picture(0.55f, TEXT("crates-shot"));
+	Then(0.1f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Then(0.3f, [this]()
+	{
+		for (TActorIterator<ACrate> It(GetWorld()); It; ++It)
+		{
+			if ((It->GetActorLocation() - Hasan->GetActorLocation()).Size() < 500.0 && It->GetActorLocation().Z < Home.GetLocation().Z)
+			{
+				It->FallApart(Hasan->GetActorForwardVector() * 150.0);
+			}
+		}
+	});
+	Picture(0.35f, TEXT("crates-fall"));
+	Picture(1.5f, TEXT("crates-after"));
+
+	// ---- The vest: first without, then with it ----
+	Scene(TEXT("vest"), FVector(190.0, 120.0, 20.0), FVector(0.0, 0.0, 20.0));
+	Then(0.3f, [this]() { Hasan->Weapons->Select(0); });
+	Picture(0.5f, TEXT("vest-without"));
+	Then(0.1f, [this]() { Hasan->Health->PutOnVest(); });
+	Picture(1.f, TEXT("vest-with"));
+	Then(0.1f, [this]() { Hasan->Health->TakeOffVest(); });
+
+	// ---- A broken hydrant under a parked car ----
+	Scene(TEXT("hydrant"), FVector(-420.0, -560.0, 130.0), FVector(330.0, 0.0, 90.0));
+	Then(0.1f, [this]()
+	{
+		Hasan->SetActorLocation(Home.TransformPosition(FVector(-250.0, 260.0, 0.0)), false, nullptr, ETeleportType::TeleportPhysics);
+		AWaterJet::Start(GetWorld(), Home.TransformPosition(FVector(400.0, 0.0, -92.0)), 9.f);
+	});
+	Picture(1.6f, TEXT("hydrant-free"));
+	Then(0.1f, [this]() { PutCar(340.0, 20.0, 80.f); });
+	Picture(0.7f, TEXT("hydrant-car-1"));
+	Picture(1.f, TEXT("hydrant-car-2"));
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

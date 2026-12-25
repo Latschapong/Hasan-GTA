@@ -4,6 +4,7 @@
 #include "HasanWeapons.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
+#include "Crate.h"
 #include "HasanCar.h"
 #include "Police.h"
 #include "StreetPeople.h"
@@ -56,6 +57,13 @@ void ADemoStreet::BeginPlay()
 	for (const FAutoParkedCar& Car : AutoData_World::ParkedCars)
 	{
 		AddParkedCar(FVector(Car.Location[0], Car.Location[1], Car.Location[2]), Car.Yaw, Car.Color);
+	}
+
+	// ---- Wooden crates: in front of the garage, and on the parking lot ----
+	for (const FVector4& Crate : { FVector4(-545.0, 1025.0, 0.0, 4.0), FVector4(-430.0, 1035.0, 0.0, -7.0), FVector4(-490.0, 1030.0, ACrate::Height, 12.0),
+		FVector4(5200.0, -1650.0, 0.0, 0.0), FVector4(5215.0, -1545.0, 0.0, 9.0), FVector4(5340.0, -1600.0, 0.0, 84.0), FVector4(5205.0, -1598.0, ACrate::Height, -5.0) })
+	{
+		ACrate::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(Crate.X, Crate.Y, Crate.Z)), static_cast<float>(GetActorRotation().Yaw + Crate.W));
 	}
 
 	// ---- The pavements on both sides of the ring road: here people walk ----

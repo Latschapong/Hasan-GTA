@@ -359,11 +359,18 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	constexpr float Length = 300.f;
 	constexpr float Thick = 12.f;
 	const float Top = High - 48.f;
+	// With a vest his own bar makes room for the one of the vest
+	const float Own = Health.HasVest() ? 0.64f * Length : Length;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Top - 3.f, Length + 6.f, Thick + 6.f);
-	Box(FLinearColor(0.75f, 0.72f, 0.68f, 0.9f), Left, Top, Length * Health.GetPartBefore(), Thick);
-	Box(Part > 0.3f ? FLinearColor(0.12f, 0.5f, 0.13f, 0.95f) : HudRed, Left, Top, Length * Part, Thick);
+	Box(FLinearColor(0.75f, 0.72f, 0.68f, 0.9f), Left, Top, Own * Health.GetPartBefore(), Thick);
+	Box(Part > 0.3f ? FLinearColor(0.12f, 0.5f, 0.13f, 0.95f) : HudRed, Left, Top, Own * Part, Thick);
 	// Up to the half it comes back by itself
-	Box(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left + 0.5f * Length - 1.f, Top, 2.f, Thick);
+	Box(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left + 0.5f * Own - 1.f, Top, 2.f, Thick);
+	if (Health.HasVest())
+	{
+		Box(FLinearColor(0.f, 0.f, 0.f, 0.6f), Left + Own, Top - 3.f, 6.f, Thick + 6.f);
+		Box(FLinearColor(0.42f, 0.5f, 0.6f, 0.95f), Left + Own + 6.f, Top, (Length - Own - 6.f) * Health.GetVest(), Thick);
+	}
 
 	// Stamina: grey while he is out of breath
 	constexpr float Thin = 8.f;
@@ -547,7 +554,7 @@ void FHasanHud::DrawTrunk(const AHasanCharacter& Hasan)
 	const UHasanWeaponsComponent& Weapons = *Hasan.Weapons;
 	constexpr float PanelWidth = 640.f;
 	constexpr float Row = 74.f;
-	constexpr int32 Rows = UHasanWeaponsComponent::NumSlots - 1;
+	constexpr int32 Rows = AHasanCharacter::VestRow;
 	const float Left = Wide - PanelWidth - 70.f;
 	const float Top = 0.5f * (High - Row * Rows) - 20.f;
 	const float Middle = Left + 0.5f * PanelWidth;
@@ -558,7 +565,7 @@ void FHasanHud::DrawTrunk(const AHasanCharacter& Hasan)
 	Write(TEXT("In the trunk"), HudWhite, Left + 0.75f * PanelWidth, Top - 56.f, 32.f, EAlign::Middle);
 	Box(FLinearColor(1.f, 1.f, 1.f, 0.18f), Middle - 1.f, Top - 10.f, 2.f, Row * Rows);
 
-	for (int32 Slot = 1; Slot <= Rows; ++Slot)
+	for (int32 Slot = 1; Slot < Rows; ++Slot)
 	{
 		const EWeaponPlace Place = Weapons.GetPlace(Slot);
 		if (Place == EWeaponPlace::None)
@@ -580,6 +587,38 @@ void FHasanHud::DrawTrunk(const AHasanCharacter& Hasan)
 		if (UHasanWeaponsComponent::IsLong(Slot))
 		{
 			Write(TEXT("long gun"), FLinearColor(Ink.R, Ink.G, Ink.B, 0.7f), X + 114.f, Y + 35.f, 18.f, EAlign::Left, !bChosen);
+		}
+	}
+
+	// ---- The vest: worn on the left, a new one on the right ----
+	{
+		const UHasanHealthComponent& Health = *Hasan.Health;
+		const bool bChosen = Hasan.GetTrunkSlot() == Rows;
+		const float Y = Top + Row * (Rows - 1);
+		if (bChosen)
+		{
+			Box(FLinearColor(1.f, 1.f, 1.f, 0.07f), Left, Y - 4.f, PanelWidth, Row - 4.f);
+			Box(FLinearColor(HudGold.R, HudGold.G, HudGold.B, 0.8f), (Health.GetVest() >= 1.f ? Left : Middle) + 6.f, Y - 4.f, 0.5f * PanelWidth - 12.f, Row - 4.f);
+		}
+		const auto DrawVest = [&](float X, const TCHAR* Text, bool bBright)
+		{
+			const FLinearColor Ink = bBright ? HudDark : HudWhite;
+			// Two shoulders, the front, and the pockets on it
+			Box(Ink, X + 44.f, Y + 4.f, 9.f, 16.f);
+			Box(Ink, X + 67.f, Y + 4.f, 9.f, 16.f);
+			Box(Ink, X + 40.f, Y + 18.f, 40.f, 38.f);
+			Box(bBright ? HudGold : HudDark, X + 45.f, Y + 36.f, 13.f, 13.f);
+			Box(bBright ? HudGold : HudDark, X + 62.f, Y + 36.f, 13.f, 13.f);
+			Write(TEXT("Vest"), Ink, X + 114.f, Y + 6.f, 26.f, EAlign::Left, !bBright);
+			Write(Text, FLinearColor(Ink.R, Ink.G, Ink.B, 0.7f), X + 114.f, Y + 35.f, 18.f, EAlign::Left, !bBright);
+		};
+		if (Health.HasVest())
+		{
+			DrawVest(Left, *FString::Printf(TEXT("%d %% left"), FMath::CeilToInt32(100.f * Health.GetVest())), bChosen && Health.GetVest() >= 1.f);
+		}
+		if (Health.GetVest() < 1.f)
+		{
+			DrawVest(Middle, TEXT("new"), bChosen);
 		}
 	}
 

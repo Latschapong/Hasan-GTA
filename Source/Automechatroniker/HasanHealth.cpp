@@ -23,11 +23,18 @@ UHasanHealthComponent::UHasanHealthComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 }
 
-void UHasanHealthComponent::Hurt(float Damage)
+void UHasanHealthComponent::Hurt(float Damage, float VestTakes)
 {
 	if (Damage <= 0.f || SafeTime > 0.f || IsDown())
 	{
 		return;
+	}
+	if (Vest > 0.f && VestTakes > 0.f)
+	{
+		const float Taken = FMath::Min(Vest, Damage * VestTakes);
+		Vest = Vest - Taken < 0.5f ? 0.f : Vest - Taken;
+		Damage -= Taken;
+		UE_LOG(LogAuto, Log, TEXT("The vest takes %.1f, %d left"), Taken, FMath::RoundToInt32(Vest));
 	}
 	Health = FMath::Max(0.f, Health - Damage);
 	SinceHurt = 0.f;
