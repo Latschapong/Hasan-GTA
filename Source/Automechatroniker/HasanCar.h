@@ -12,6 +12,7 @@ class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
 class UCarElectricsComponent;
+class UCarWaterComponent;
 class UTyreSoundComponent;
 class UEngineSoundComponent;
 enum class ECarSurface : uint8;
@@ -196,7 +197,10 @@ public:
 
 	/** An explosion at Location. Dents, broken windows, a push; too much of it and the car blows up itself. */
 	void TakeBlast(const FVector& Location, float Power, double Radius);
-	bool IsWrecked() const { return bWrecked; }
+	/** Burnt out, or its engine is full of water */
+	bool IsWrecked() const { return bWrecked || bFlooded; }
+	/** The engine has swallowed water: it never starts again, and nothing burns any more */
+	void Drown();
 
 	/** Shot or blown up: the air goes out. Wheel: 0 front left, 1 front right, 2 rear left, 3 rear right. */
 	void BurstTyre(int32 Wheel);
@@ -213,6 +217,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Car")
 	bool HasDriver() const { return Driver != nullptr; }
 	bool IsDrivenBy(const AHasanCharacter* Somebody) const { return Driver == Somebody; }
+	/** Whoever sits behind the wheel, or null */
+	AHasanCharacter* GetHasan() const { return Driver; }
 
 	// ---- Traffic: somebody else at the wheel, see ATraffic ----
 	/** The car drives as DriveTraffic says, until the driver is taken out again or Hasan gets in. */
@@ -284,6 +290,10 @@ public:
 	/** The engine, from idling to the red line */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UEngineSoundComponent> EngineSound;
+
+	/** Floating and sinking */
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UCarWaterComponent> Lake;
 
 	/** Horn, alarm and lights */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
@@ -571,6 +581,8 @@ private:
 	void ReleaseDriver();
 	/** Hasan rolls over the road, the car drives on alone. */
 	void BailOut();
+	/** Out of the window of a car that floats or lies on the ground of the lake */
+	void SwimOut();
 	/** ... or through the windscreen. Speed: of the car just before the crash */
 	void FlyOut(const FVector& Speed);
 	/** He sits and has shut the door: drives off, or first has to start it without a key */
@@ -741,6 +753,7 @@ private:
 	float BurnTime = 0.f;
 	float NextFlame = 0.f;
 	bool bWrecked = false;
+	bool bFlooded = false;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

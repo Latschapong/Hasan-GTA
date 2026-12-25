@@ -13,6 +13,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
+#include "HasanSwim.h"
 #include "HasanMelee.h"
 #include "HasanWallet.h"
 #include "ListMenu.h"
@@ -436,10 +437,18 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 
 	// The instinct: thinner still, and only as long as it is not full
 	const float Left2 = Hasan.Instinct->GetPart();
-	if (Left2 < 1.f || Hasan.Instinct->IsOn())
+	constexpr float Hair = 5.f;
+	const float Lowest = Below + Thin + 5.f;
+	const float Air = Hasan.Swim->GetAir();
+	if (Air < 1.f)
 	{
-		constexpr float Hair = 5.f;
-		const float Lowest = Below + Thin + 5.f;
+		// His breath, in the same place: slow motion does not help him now. It blinks when it runs out
+		const bool bBlinks = Air < 0.2f && FMath::Frac(Hasan.GetWorld()->GetTimeSeconds() * 2.5f) < 0.4f;
+		Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Lowest - 2.f, Length + 6.f, Hair + 4.f);
+		Box(bBlinks ? HudRed : FLinearColor(0.42f, 0.8f, 1.f, 0.95f), Left, Lowest, Length * FMath::Max(Air, bBlinks ? 0.03f : 0.f), Hair);
+	}
+	else if (Left2 < 1.f || Hasan.Instinct->IsOn())
+	{
 		Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Lowest - 2.f, Length + 6.f, Hair + 4.f);
 		Box(FLinearColor(HudGold.R, HudGold.G, HudGold.B, Hasan.Instinct->IsOn() ? 1.f : 0.6f), Left, Lowest, Length * Left2, Hair);
 	}

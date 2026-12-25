@@ -11,10 +11,12 @@ enum class EHissingSound : uint8
 {
 	Water,
 	/** The nozzle of a spray can */
-	Spray
+	Spray,
+	/** With his ears below the surface */
+	Underwater
 };
 
-/** The rushing of the water, or the hissing of a spray can */
+/** The rushing of the water, the hissing of a spray can, or the world under water */
 UCLASS()
 class AUTOMECHATRONIKER_API UWaterSoundComponent : public ULiveSoundComponent
 {

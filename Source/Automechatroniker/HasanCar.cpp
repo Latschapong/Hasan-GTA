@@ -7,6 +7,7 @@
 #include "AutoModel.h"
 #include "CarDamage.h"
 #include "CarElectrics.h"
+#include "CarWater.h"
 #include "Citizen.h"
 #include "CitizenBodyComponent.h"
 #include "CrashEffects.h"
@@ -146,6 +147,7 @@ AHasanCar::AHasanCar()
 	Damage = CreateDefaultSubobject<UCarDamageComponent>(TEXT("Damage"));
 	TyreSound = CreateDefaultSubobject<UTyreSoundComponent>(TEXT("TyreSound"));
 	Electrics = CreateDefaultSubobject<UCarElectricsComponent>(TEXT("Electrics"));
+	Lake = CreateDefaultSubobject<UCarWaterComponent>(TEXT("Lake"));
 	EngineSound = CreateDefaultSubobject<UEngineSoundComponent>(TEXT("EngineSound"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
@@ -385,6 +387,16 @@ void AHasanCar::UpdateFire(float DeltaSeconds)
 	}
 }
 
+void AHasanCar::Drown()
+{
+	bFlooded = true;
+	bRollingOn = false;
+	BlowUpIn = -1.f;
+	BurnTime = 0.f;
+	Electrics->Kill();
+	UE_LOG(LogAuto, Log, TEXT("%s is full of water"), *GetName());
+}
+
 void AHasanCar::BlowUp()
 {
 	bWrecked = true;
@@ -590,6 +602,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 	UpdateFire(DeltaSeconds);
 	UpdateParking(DeltaSeconds);
 	WakeCarsAhead();
+	Lake->Update(DeltaSeconds);
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
 	if (!ThrownOut.IsZero())
@@ -747,8 +760,8 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 
 	// Parked: nobody inside means the handbrake is on and the pedals are off
 	const bool bAlone = !IsDriven() && !bRollingOn;
-	const float ThrottleNow = bAlone ? 0.f : ThrottleInput;
-	const float BrakeNow = bAlone ? 0.f : BrakeInput;
+	const float ThrottleNow = bAlone || bFlooded ? 0.f : ThrottleInput;
+	const float BrakeNow = bAlone || bFlooded ? 0.f : BrakeInput;
 	const bool bParked = bAlone && !bTowed;
 
 	// ---- What the pedals ask for (acceleration in cm/s^2) ----
@@ -2017,7 +2030,7 @@ void AHasanCar::ThrowVictim()
 
 void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 {
-	if (!NewDriver || Driver || bWrecked || !NewDriver->GetController())
+	if (!NewDriver || Driver || IsWrecked() || !NewDriver->GetController())
 	{
 		return;
 	}
@@ -2098,6 +2111,11 @@ void AHasanCar::ExitCar()
 {
 	if (!CanDrive() || IsHeld() || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
+		return;
+	}
+	if (Lake->IsInDeepWater())
+	{
+		SwimOut();
 		return;
 	}
 	DoorSide = -1.f; // he always gets out where he sits
@@ -2741,6 +2759,29 @@ void AHasanCar::DropDriver()
 	{
 		Player->Possess(OldDriver);
 	}
+}
+
+void AHasanCar::SwimOut()
+{
+	AHasanCharacter* Swimmer = Driver;
+	AController* Player = GetController();
+	const FVector CarVelocity = Chassis->GetPhysicsLinearVelocity();
+	const FVector ViewPlace = ChaseCamera->GetComponentLocation();
+	const FRotator View = ChaseCamera->GetComponentRotation();
+
+	ClearInputs();
+	DoorSide = -1.f;
+	Damage->RollWindowDown(0);
+	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
+	ReleaseDriver();
+	if (Player)
+	{
+		Player->Possess(Swimmer);
+		Player->SetControlRotation(FRotator(View.Pitch, View.Yaw, 0.0));
+	}
+	Swimmer->GetCharacterMovement()->Velocity = CarVelocity * 0.5;
+	Swimmer->StartCameraFrom(ViewPlace, CarVelocity * 0.5, CarArmLength, CarCameraRise, ChaseCamera->FieldOfView, 0.f);
+	UE_LOG(LogAuto, Log, TEXT("Hasan swam out of %s"), *GetName());
 }
 
 void AHasanCar::BailOut()

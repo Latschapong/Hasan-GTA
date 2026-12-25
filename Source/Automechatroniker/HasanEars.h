@@ -19,6 +19,8 @@ public:
 	/** 0..1 */
 	void Stun(float Strength);
 	float GetRinging() const { return Ringing; }
+	/** 1 = his head is under water */
+	void SetMuffled(float NewMuffled) { Muffled = NewMuffled; }
 
 protected:
 	virtual bool HasSound() const override { return Ringing > 0.01f; }
@@ -32,4 +34,5 @@ private:
 	float Loud = 0.f;
 	double Tone = 0.0;
 	float WorldVolume = 1.f;
+	float Muffled = 0.f;
 };

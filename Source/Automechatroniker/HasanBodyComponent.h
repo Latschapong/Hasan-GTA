@@ -57,6 +57,8 @@ struct FHasanPose
 	static FHasanPose Curl();
 	/** Climbing. 1 hangs with stretched arms, 2 chest over the edge, 3 a knee on top, 4 low on both feet, 5 to 7 vaulting: takes off, over it, down */
 	static FHasanPose Climb(int32 Stage, float Time);
+	/** In the water: treading it, breaststroke, crawl, diving. */
+	static FHasanPose Swim(const struct FSwimPose& Now);
 	/** Small things he does while waiting. Kind: 0 phone, 1 scratches his belly, 2 stretches. */
 	static FHasanPose Bored(int32 Kind, float Time);
 	/** Halfway into the car: one leg in, head down. */
@@ -78,6 +80,28 @@ struct FClimbPose
 	/** Left, right: 1 = holds on to its place in the world */
 	float Hands[2] = { 0.f, 0.f };
 	FVector Places[2] = { FVector::ZeroVector, FVector::ZeroVector };
+};
+
+/** In the water: see UHasanSwimComponent. */
+struct FSwimPose
+{
+	/** 1 = he swims */
+	float Amount = 0.f;
+	/** 0 = upright, 1 = flat */
+	float Level = 0.f;
+	/** 1 = crawl */
+	float Haste = 0.f;
+	/** 1 = below the surface */
+	float Under = 0.f;
+	/** Degrees, up or down */
+	float Tilt = 0.f;
+	/** 1 = he does not move any more */
+	float Limp = 0.f;
+	/** One stroke = 1 */
+	float Phase = 0.f;
+	float Seconds = 0.f;
+	/** Height of his hips above where his feet would stand (cm) */
+	float Hips = 95.f;
 };
 
 /** Fighting for his balance: see UHasanBalanceComponent. */
@@ -166,6 +190,11 @@ public:
 	/** Low and quiet */
 	/** Climbing: 1 = follow this pose, 0 = finished, glide back to normal */
 	void SetClimb(float Amount, const FClimbPose& NewClimb) { WantedClimb = Amount; if (Amount > 0.f) { ClimbPose = NewClimb; } }
+	void SetSwim(const FSwimPose& NewSwim) { bSwims = NewSwim.Amount > 0.f; if (bSwims) { SwimPose = NewSwim; } }
+	/** Amount: 0 = dry, 1 = dripping. Line: up to this height above his feet (cm) */
+	void SetWet(float Amount, float Line);
+	/** Somewhere on his clothes, where a drop falls off (in the world). Below: not higher than this above his feet */
+	FVector FindDripPlace(float Below) const;
 	/** Something heavy lies over his right shoulder, and that arm holds it. 0..1 */
 	void SetLoad(float NewLoad) { Load = FMath::Clamp(NewLoad, 0.f, 1.f); }
 	/** 0..1: holds something flat in his right hand, in front of his chest, to look at it. Where it lies then: GetReadPlace */
@@ -312,6 +341,11 @@ private:
 	float PaintPause = 0.f;
 	bool bPaintNeeded = false;
 	FClimbPose ClimbPose;
+	FSwimPose SwimPose;
+	bool bSwims = false;
+	float SwimAlpha = 0.f;
+	float Wet = 0.f;
+	float WetLine = 0.f;
 	float WantedClimb = 0.f;
 	float Load = 0.f;
 	float Reading = 0.f;

@@ -69,6 +69,10 @@ enum class EGunSound : uint8
 	Cough,
 	/** The gun of a tank */
 	Cannon,
+	/** Something heavy falls into the water, an arm goes through it, and somebody who has not breathed for a while */
+	Splash,
+	Stroke,
+	Gasp,
 	Num
 };
 

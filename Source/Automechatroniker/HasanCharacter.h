@@ -19,6 +19,7 @@ class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanInstinctComponent;
 class UHasanStyleComponent;
+class UHasanSwimComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
@@ -65,6 +66,8 @@ public:
 	void NoteCarStarted() { ++CarsStarted; }
 	/** His legs do what they want: everything he was doing ends, and nothing brakes him. See UHasanBalanceComponent. */
 	void LoseControl();
+	/** The water has him: whatever he was doing on land is over */
+	void FallIntoWater();
 	/** And under control again */
 	void FindFeet();
 	/** Shakes the picture and the controller */
@@ -189,6 +192,10 @@ public:
 	/** Walls, fences, cars: up and over */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanClimbComponent> Climb;
+
+	/** Lakes and rivers: on the surface and below it, and wet clothes after that */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanSwimComponent> Swim;
 
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")

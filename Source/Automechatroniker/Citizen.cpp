@@ -20,6 +20,7 @@
 #include "PersonModels.h"
 #include "Police.h"
 #include "Throwable.h"
+#include "Water.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -490,6 +491,10 @@ double ACitizen::GetFreePart(const FVector& Way, double Distance) const
 	}
 	// Nobody jumps off a bridge or into the lake
 	const FVector Foot = From + Way * (Distance * Free);
+	if (Water::GetDepth(GetWorld(), Foot - FVector(0.0, 0.0, 62.0)) > 70.0)
+	{
+		Free *= 0.1;
+	}
 	if (!GetWorld()->LineTraceSingleByObjectType(Hit, Foot + FVector(0.0, 0.0, 60.0), Foot - FVector(0.0, 0.0, 190.0), FCollisionObjectQueryParams(ECC_WorldStatic), TraceParams))
 	{
 		Free *= 0.2;
