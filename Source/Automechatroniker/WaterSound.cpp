@@ -7,7 +7,8 @@ void UWaterSoundComponent::MakeSound(TArray<uint8>& Bytes, int32 NumSamples, flo
 {
 	static const TArray<uint8> Water = GunSounds::ReadRecording(TEXT("WaterJet"));
 	static const TArray<uint8> Spray = GunSounds::ReadRecording(TEXT("Spray"));
-	const TArray<uint8>& Samples = Recording == EHissingSound::Spray ? Spray : Water;
+	static const TArray<uint8> Deep = GunSounds::ReadRecording(TEXT("Underwater"));
+	const TArray<uint8>& Samples = Recording == EHissingSound::Spray ? Spray : Recording == EHissingSound::Underwater ? Deep : Water;
 	Bytes.Reserve(Bytes.Num() + NumSamples * 2);
 	for (int32 Index = 0; Index < NumSamples; ++Index)
 	{

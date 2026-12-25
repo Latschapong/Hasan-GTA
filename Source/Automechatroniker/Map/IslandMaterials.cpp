@@ -452,6 +452,7 @@ namespace
 			UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
 			UMaterialExpressionConstant3Vector* Color = AddExpression<UMaterialExpressionConstant3Vector>(Material);
 			Color->Constant = FLinearColor(0.022f, 0.075f, 0.105f);
+			Material->TwoSided = true;   // for divers
 			Inputs->BaseColor.Connect(0, Color);
 			Inputs->Roughness.Connect(0, AddNumber(Material, 0.12f));
 			Inputs->Specular.Connect(0, AddNumber(Material, 0.5f));

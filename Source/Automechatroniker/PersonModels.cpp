@@ -16,6 +16,7 @@
 #include "ModelData/PersonPolice.inl"
 #include "ModelData/PersonPolicewoman.inl"
 #include "ModelData/PersonSenior.inl"
+#include "ModelData/PersonSoldier.inl"
 #include "ModelData/PersonSpecial.inl"
 #include "ModelData/PersonWorker.inl"
 
@@ -35,6 +36,7 @@ namespace PersonModels
 			{ TEXT("Police"), &AutoData_PersonPolice::Model, AutoData_PersonPolice::Joints, AutoData_PersonPolice::Looks, UE_ARRAY_COUNT(AutoData_PersonPolice::Looks), false, false, 0.35f },
 			{ TEXT("Policewoman"), &AutoData_PersonPolicewoman::Model, AutoData_PersonPolicewoman::Joints, AutoData_PersonPolicewoman::Looks, UE_ARRAY_COUNT(AutoData_PersonPolicewoman::Looks), true, false, 0.15f },
 			{ TEXT("Special"), &AutoData_PersonSpecial::Model, AutoData_PersonSpecial::Joints, AutoData_PersonSpecial::Looks, UE_ARRAY_COUNT(AutoData_PersonSpecial::Looks), false, false, 0.55f },
+			{ TEXT("Soldier"), &AutoData_PersonSoldier::Model, AutoData_PersonSoldier::Joints, AutoData_PersonSoldier::Looks, UE_ARRAY_COUNT(AutoData_PersonSoldier::Looks), false, false, 0.5f },
 			{ TEXT("Kevin"), &AutoData_PersonKevin::Model, AutoData_PersonKevin::Joints, AutoData_PersonKevin::Looks, UE_ARRAY_COUNT(AutoData_PersonKevin::Looks), false, false, 0.2f },
 			{ TEXT("Buenzli"), &AutoData_PersonBuenzli::Model, AutoData_PersonBuenzli::Joints, AutoData_PersonBuenzli::Looks, UE_ARRAY_COUNT(AutoData_PersonBuenzli::Looks), false, true, 0.7f },
 			{ TEXT("Edi"), &AutoData_PersonEdi::Model, AutoData_PersonEdi::Joints, AutoData_PersonEdi::Looks, UE_ARRAY_COUNT(AutoData_PersonEdi::Looks), false, false, 0.35f },

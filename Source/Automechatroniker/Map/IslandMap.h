@@ -133,6 +133,8 @@ private:
 	void ConnectSaving();
 	/** The map and the names of the towns in his phone. */
 	void ConnectPhone();
+	/** Where the lakes, rivers and the sea are, for everybody who swims or sinks. */
+	void ConnectWater();
 	/** The yard of the police, the car wash and the shops: their ground is made flat in Tools/Map/regions.py. */
 	void PutPlots();
 	bool PutOnRoad(APawn* Player, double MapX, double MapY);

@@ -29,6 +29,7 @@
 #include "StreetPeople.h"
 #include "WalkingLines.h"
 #include "Villa.h"
+#include "Water.h"
 #include "Weather.h"
 
 #include "Async/Async.h"
@@ -150,6 +151,7 @@ void AIslandMap::BeginPlay()
 	PutPlots();
 	ConnectSaving();
 	ConnectPhone();
+	ConnectWater();
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
 	{
 		const AIslandMap* Island = Weak.Get();
@@ -533,12 +535,13 @@ void AIslandMap::FinishJobs()
 
 		FIslandMeshSet Paint;
 		Paint[EIslandLayer::Marks] = MoveTemp(Built->Visible[EIslandLayer::Marks]);
+		Paint[EIslandLayer::Water] = MoveTemp(Built->Visible[EIslandLayer::Water]);   // its shadow would make the bed of the lake black
 		UProceduralMeshComponent* Near = MakeMeshComponent(true);
 		Near->SetVisibility(Block.bShowsNear);
 		Fill(Near, Built->Visible);
 		Block.Near[Tile] = Near;
 
-		if (Paint[EIslandLayer::Marks].Triangles.Num() > 0)
+		if (Paint[EIslandLayer::Marks].Triangles.Num() + Paint[EIslandLayer::Water].Triangles.Num() > 0)
 		{
 			UProceduralMeshComponent* Marks = MakeMeshComponent(false);
 			Marks->SetVisibility(Block.bShowsNear);
@@ -916,6 +919,27 @@ void AIslandMap::ConnectSaving()
 	AutoSaves::AddPart(TEXT("Island"), Write, Read);
 }
 
+void AIslandMap::ConnectWater()
+{
+	Water::SetFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const UWorld* World, const FVector& Place, double& OutSurface)
+	{
+		const AIslandMap* Island = Weak.Get();
+		if (!Island || Island->GetWorld() != World || !Island->Data)
+		{
+			return false;
+		}
+		const FVector Spot = Island->MapPosition(Place);
+		const float Level = Island->Data->WaterHeight(Spot.X, Spot.Y);
+		// Cellars and the rooms of the flats are below the ground
+		if (Level <= FIslandData::NoWater || Spot.Z < Island->Data->GroundHeight(Spot.X, Spot.Y) - 1.5)
+		{
+			return false;
+		}
+		OutSurface = Island->WorldPosition(FVector(Spot.X, Spot.Y, Level)).Z;
+		return true;
+	});
+}
+
 void AIslandMap::ConnectPhone()
 {
 	UHasanPhoneComponent::SetMapDrawer([](AHUD& Hud, const FBox2D& Area, double MetersWide)
@@ -958,16 +982,16 @@ void AIslandMap::RescuePlayer(APawn* Player)
 		return;  // the rooms of the flats are below their doors
 	}
 	const FVector Place = MapPosition(Player->GetActorLocation());
-	const float Ground = Data->GroundHeight(Place.X, Place.Y);
-	const float Water = Data->WaterHeight(Place.X, Place.Y);
 
-	// Nobody can swim yet. Under a bridge or knee-deep is fine
-	const bool bInWater = Water > FIslandData::NoWater && Place.Z < Water - 0.3;
-	const bool bUnderGround = Place.Z < Ground - 12.0;
-	if ((bInWater || bUnderGround) && PutOnRoad(Player, Place.X, Place.Y) && GEngine)
+	// The sea goes on for ever, the map does not
+	constexpr double Shore = 60.0;
+	const double Low = Shore - Data->Border, High = Data->CellX(Data->Size - 1) - Shore;
+	const bool bOffMap = Place.Z < Data->SeaLevel + 30.0 && (Place.X < Low || Place.X > High || Place.Y < Low || Place.Y > High);
+	const bool bUnderGround = Place.Z < Data->GroundHeight(Place.X, Place.Y) - 12.0;
+	if ((bOffMap || bUnderGround) && (PutOnRoad(Player, Place.X, Place.Y) || PutOnRoad(Player, Data->Start.X, Data->Start.Y)) && GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(/*Key*/ 4714, 4.f, FColor::Cyan,
-			bInWater ? TEXT("Baden verboten! Gemeinde Schlieren") : TEXT("Zur\u00fcck auf die Strasse"), true, FVector2D(1.8f, 1.8f));
+			bOffMap ? TEXT("Baden verboten! Gemeinde Schlieren") : TEXT("Zur\u00fcck auf die Strasse"), true, FVector2D(1.8f, 1.8f));
 	}
 }
 

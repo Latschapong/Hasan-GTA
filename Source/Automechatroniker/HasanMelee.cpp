@@ -15,6 +15,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanSwim.h"
 #include "HasanWeapons.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
@@ -352,7 +353,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 	FPersonActing& Acting = *Hasan->Body->Acting;
-	const bool bBusy = !Hasan->GetController() || Hasan->Body->IsBusyWithCar() || Hasan->Body->IsTumbling() || Hasan->GetDownTime() >= 0.f || Hasan->IsRolling() || Hasan->IsClimbing() || Hasan->GetOpenTrunk();
+	const bool bBusy = !Hasan->GetController() || Hasan->Body->IsBusyWithCar() || Hasan->Body->IsTumbling() || Hasan->GetDownTime() >= 0.f || Hasan->IsRolling() || Hasan->IsClimbing() || Hasan->Swim->IsSwimming() || Hasan->GetOpenTrunk();
 	if (bBusy)
 	{
 		Interrupt();

@@ -117,6 +117,15 @@ BODIES = {
             look(skin="#cf9c7e", hair="#2a2019", cloth="#23262a", under="#15171a", accent="#3a3f45", legs="#24272b", shoes="#121214", eyes="#5b7285", hat="#1d2023", stubble=1.0),
             look(skin="#a9764f", hair="#1d1612", cloth="#23262a", under="#15171a", accent="#3a3f45", legs="#24272b", shoes="#121214", eyes="#3a281c", hat="#1d2023", stubble=1.0),
         ]),
+    # The army, for six stars: everything in spots, and a vest with pouches
+    "Soldier": dict(
+        female=False, chest=(14.6, 19.0), waist=(13.4, 17.4), hips=(12.8, 16.6), belly=0.5, bust=1.8, shoulder=20.4, arm=7.0, leg=8.2,
+        jaw=1.08, cheeks=0.5, nose=1.05, lips=1.0, age=0.05, hair="helmet", top="army", bottom="camo", shoe="boot",
+        looks=[
+            look(skin="#dbaf95", hair="#7a5a36", cloth="#6f6c48", under="#4d5236", accent="#4b4f36", legs="#6f6c48", shoes="#1b1a19", eyes="#5f8296", hat="#6f6c48", stubble=0.25),
+            look(skin="#c08e6a", hair="#1d1612", cloth="#6f6c48", under="#4d5236", accent="#4b4f36", legs="#6f6c48", shoes="#1b1a19", eyes="#3a281c", hat="#6f6c48", stubble=0.8),
+            look(skin="#8a5c40", hair="#17120f", cloth="#6f6c48", under="#4d5236", accent="#4b4f36", legs="#6f6c48", shoes="#1b1a19", eyes="#33231a", hat="#6f6c48", stubble=0.5),
+        ]),
     # ---- People with a name, for the missions ----
     # Kevin: wiry, a tank top in every weather, army trousers, a bald patch from the fireworks
     "Kevin": dict(
@@ -177,8 +186,8 @@ class Person:
         self.head_scale = 0.855 if c.female else 0.89
         self.hand_scale = 0.86 if c.female else 0.98 if c.arm < 6.5 else 1.05
         self.bare_arms = c.top in ("tee", "tank")
-        self.low_hem = {"coat": 62.0, "cardigan": 83.0, "suit": 81.0, "work": 82.0, "puffer": 84.0, "denim": 90.0, "tee": 85.0, "police": 85.0, "tank": 86.0, "vest": 84.0, "track": 86.0}[c.top]
-        self.loose = {"coat": 1.7, "puffer": 2.6, "work": 1.6, "suit": 1.0, "cardigan": 1.1, "denim": 0.8, "tee": 0.3, "police": 1.5, "tank": 0.1, "vest": 1.3, "track": 1.4}[c.top]
+        self.low_hem = {"coat": 62.0, "cardigan": 83.0, "suit": 81.0, "work": 82.0, "puffer": 84.0, "denim": 90.0, "tee": 85.0, "police": 85.0, "army": 85.0, "tank": 86.0, "vest": 84.0, "track": 86.0}[c.top]
+        self.loose = {"coat": 1.7, "puffer": 2.6, "work": 1.6, "suit": 1.0, "cardigan": 1.1, "denim": 0.8, "tee": 0.3, "police": 1.5, "army": 1.5, "tank": 0.1, "vest": 1.3, "track": 1.4}[c.top]
         hat = c.hair in ("beanie", "cap", "helmet")
         h = self.head_space
         width = max(c.shoulder + 23, c.hips[1] + 8, 36)
@@ -403,10 +412,10 @@ class Person:
             return d
         # neck: a collar, with a hole for the neck
         width = 6.0 if c.female else 7.2 + max(0, c.jaw - 1) * 6
-        high = {"coat": 1.9, "puffer": 2.4, "work": 1.7, "suit": 1.0, "denim": 1.2, "cardigan": 0.8, "tee": 0.3, "police": 1.6, "tank": 0.05, "vest": 1.7, "track": 1.9}[c.top]
+        high = {"coat": 1.9, "puffer": 2.4, "work": 1.7, "suit": 1.0, "denim": 1.2, "cardigan": 0.8, "tee": 0.3, "police": 1.6, "army": 1.6, "tank": 0.05, "vest": 1.7, "track": 1.9}[c.top]
         collar = chain(m, [(6.6, 1.6, 142.6 + high), (3.8, width, 145.2 + high), (-4.0, width + 0.9, 147.6 + high), (-9.0, 0, 148.6 + high)], [high * 0.8 + 0.4] * 4, .8)
         d = join(d, collar, 1.4)
-        if c.top == "police":                                    # what hangs on the belt, and the radio on the chest
+        if c.top in ("police", "army"):                                    # what hangs on the belt, and the radio on the chest
             deep, wide = c.hips[0] + self.loose + 1.2, c.hips[1] + self.loose + 1.0
             for px, py, pz, size in ((0.0, wide, 88.0, (3.4, 1.9, 5.6)), (deep * 0.80, wide * 0.55, 90.5, (1.8, 2.6, 2.8)), (-deep * 0.85, wide * 0.5, 90.5, (1.8, 3.0, 2.6))):
                 q = np.abs(m - V(px, py, pz)) - V(*size)
@@ -609,11 +618,19 @@ class Person:
             return col * (0.82 + 0.22 * np.sin(a * 5))[..., None]
         if self.c.hair == "helmet":
             rail = ramp(np.abs(m[..., 2] - 175.5), 0.9, 0.6) * (np.abs(p[..., 0] + 1.6) < 6.5)
+            if self.c.top == "army":
+                return self.spots(col, p * 1.4)
             return lay(col, self.colour("hat") * 1.7 + 0.02, 0.8 * rail)
         seam = np.abs(np.sin(np.arctan2(p[..., 1], p[..., 0] + 1.4) * 3)) * np.hypot(p[..., 0] + 1.4, p[..., 1])
         col = lay(col, self.colour("hat") * 0.5, 0.6 * ramp(seam, 0.6, 0.1) * ramp(p[..., 2], 173, 174))
         badge = np.hypot(p[..., 1] / 2.6, (p[..., 2] - 177.0) / 1.7)
         return lay(col, rgb("#e8e4d8"), (p[..., 0] > 4) * ramp(badge, 1.0, 0.85) * (0.6 + 0.4 * np.sign(np.sin(m[..., 1] * 3.2))))
+
+    def spots(self, col, p):
+        """What the army wears: green, reddish brown and black on olive"""
+        for k, (hue, seed, size) in enumerate((("#37472b", 91, 6.5), ("#6b4330", 92, 6.0), ("#1d1f1a", 93, 4.6))):
+            col = lay(col, rgb(hue) * (1 + 0.06 * noise(p, 0.8, seed + 9, 2))[..., None], 0.94 * ramp(noise(p * V(1, 1, 0.75), size, seed, 2), 0.10 + 0.09 * k, 0.15 + 0.09 * k))
+        return col
 
     def paint_glasses(self, p, n):
         return np.broadcast_to(rgb("#4a3a2c"), p.shape) * (0.75 + 0.5 * ramp(n[..., 2], -0.2, 0.8))[..., None]
@@ -632,9 +649,9 @@ class Person:
         line = base * 0.42
         style = c.top
         # what is worn below shows in the opening
-        if style in ("suit", "denim", "cardigan", "coat", "work", "puffer", "police", "vest", "track"):
-            depth = {"suit": 112.0, "denim": 98.0, "cardigan": 120.0, "coat": 135.0, "work": 137.0, "puffer": 137.0, "police": 134.0, "vest": 124.0, "track": 126.0}[style]
-            wide = {"suit": 5.6, "denim": 6.4, "cardigan": 5.4, "coat": 3.6, "work": 3.2, "puffer": 3.0, "police": 3.4, "vest": 4.6, "track": 4.0}[style]
+        if style in ("suit", "denim", "cardigan", "coat", "work", "puffer", "police", "army", "vest", "track"):
+            depth = {"suit": 112.0, "denim": 98.0, "cardigan": 120.0, "coat": 135.0, "work": 137.0, "puffer": 137.0, "police": 134.0, "army": 134.0, "vest": 124.0, "track": 126.0}[style]
+            wide = {"suit": 5.6, "denim": 6.4, "cardigan": 5.4, "coat": 3.6, "work": 3.2, "puffer": 3.0, "police": 3.4, "army": 3.4, "vest": 4.6, "track": 4.0}[style]
             half = wide * np.clip((z - depth) / (147 - depth), 0, 1) ** (0.8 if style != "denim" else 0.35)
             opening = front * ramp(y - half, 0.25, -0.25) * (z > depth)
             inner = np.broadcast_to(under, p.shape) * (1 + 0.05 * noise(p, 4, 40, 2))[..., None]
@@ -668,6 +685,30 @@ class Person:
             near = np.where(arm < 1.5, sleeve_band, band)
             col = lay(col, np.broadcast_to(self.colour("accent"), p.shape) * (0.9 + 0.12 * np.sin((p[..., 1] + p[..., 0]) * 7))[..., None], ramp(near, 2.4, 2.2))
             col = lay(col, line, 0.6 * ramp(np.abs(near - 2.5), 0.3, 0.1))
+        if style == "army":
+            col = self.spots(col, p)
+            col = lay(col, line, 0.5 * ramp(fold, -0.15, -0.9))
+            vest = (arm > 1.5) & (z > 93) & (z < 139 - 0.25 * y) & (y < self.c.shoulder - 5.0)
+            strong = self.colour("accent") * (1 + 0.07 * noise(p, 0.5, 33, 2) + 0.05 * noise(p, 5, 34))[..., None]
+            col = lay(col, strong, 1.0 * vest)
+            straps = np.abs(((z - 95.0) % 4.6) - 2.3)
+            col = lay(col, strong * 0.62, 0.8 * vest * ramp(straps, 1.9, 2.2))
+            pouch = np.maximum(np.abs(np.abs(y - 6.4) - 3.1) / 2.7, np.abs(z - 104.0) / 6.2)
+            col = lay(col, strong * 1.22, vest * front * ramp(pouch, 1.02, 0.96))
+            col = lay(col, strong * 0.35, vest * front * ramp(np.abs(pouch - 1.04), 0.07, 0.02))
+            col = lay(col, strong * 0.5, vest * front * ramp(pouch, 1.0, 0.95) * ramp(np.abs(z - 107.6), 0.45, 0.15))
+            name = np.maximum(np.abs(p[..., 1] + self.c.chest[1] * 0.45) / 4.4, np.abs(z - 126.0) / 1.2)
+            col = lay(col, rgb("#c9c3a2"), front * ramp(name, 1.03, 0.97))
+            flag = np.maximum(np.abs(x + 0.5), np.abs(z - 126.5)) / 2.6
+            plus = np.minimum(np.maximum(np.abs(x + 0.5) / 0.5, np.abs(z - 126.5) / 1.6), np.maximum(np.abs(x + 0.5) / 1.6, np.abs(z - 126.5) / 0.5))
+            patch_ = (arm < 1.5) * (n[..., 1] * np.sign(p[..., 1]) > 0.35)
+            col = lay(col, rgb("#a3231d"), patch_ * ramp(flag, 1.02, 0.95))
+            col = lay(col, rgb("#e6e2d8"), patch_ * ramp(plus, 1.05, 0.95))
+            belt = rgb("#3a3c2b")
+            col = lay(col, belt, ramp(np.abs(z - 90.0), 2.3, 2.0) * (arm > 1.5))
+            col = lay(col, belt, 1.0 * ((arm > 1.5) & (z < 94.5) & (z > 82) & (m[..., 1] > self.c.hips[1] + self.loose + 1.3)))
+            radio = (np.abs(p[..., 1] - self.c.chest[1] * 0.5) < 2.4) & (np.abs(z - 127.0) < 4.4) & (x > self.c.chest[0] + self.loose - 0.9)
+            col = lay(col, rgb("#17181a"), 1.0 * radio)
         if style == "police":
             loud = self.colour("accent")
             band = np.where(arm < 1.5, np.abs(z - 117.0), np.abs(z - 113.0))
@@ -747,8 +788,11 @@ class Person:
         if kind == "jogger":
             col = lay(col, rgb("#dcdad3"), (y > centre) * ramp(np.abs(seam - 1.3), 0.55, 0.4))
         if kind == "camo":
-            for k, (hue, seed, size) in enumerate((("#3b4a2c", 91, 5.5), ("#7a6a45", 92, 4.6), ("#1f211c", 93, 3.8))):
-                col = lay(col, rgb(hue), 0.92 * ramp(noise(p * V(1, 1, 0.75), size, seed, 2), 0.12 + 0.10 * k, 0.20 + 0.10 * k))
+            if self.c.top == "army":
+                col = self.spots(col, p)
+            else:
+                for k, (hue, seed, size) in enumerate((("#3b4a2c", 91, 5.5), ("#7a6a45", 92, 4.6), ("#1f211c", 93, 3.8))):
+                    col = lay(col, rgb(hue), 0.92 * ramp(noise(p * V(1, 1, 0.75), size, seed, 2), 0.12 + 0.10 * k, 0.20 + 0.10 * k))
         if kind in ("work", "camo"):                             # knee pads and thigh pocket
             pad = np.maximum(np.abs(y - centre) / 5.4, np.abs(z - 49) / 7.5)
             col = lay(col, base * 0.55, (x > 0) * 0.8 * ramp(pad, 1.02, 0.95))

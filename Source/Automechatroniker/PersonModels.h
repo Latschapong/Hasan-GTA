@@ -32,7 +32,7 @@ namespace PersonModels
 		Office, Worker, Senior, Gym, Casual, Manager, Grandma, Heavy,
 		/** How many kinds just walk around. After them come those who are on duty. */
 		Num,
-		Police = Num, Policewoman, Special,
+		Police = Num, Policewoman, Special, Soldier,
 		/** Only in the missions, and only once each */
 		Kevin, Buenzli, Edi, Hufschmid,
 		NumAll

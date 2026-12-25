@@ -9,6 +9,7 @@
 #include "HasanCharacter.h"
 #include "HasanClimb.h"
 #include "HasanHealth.h"
+#include "HasanSwim.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonRagdoll.h"
@@ -297,9 +298,9 @@ void UHasanBalanceComponent::StopReeling()
 void UHasanBalanceComponent::Fall(const FVector& Velocity)
 {
 	Hasan = Cast<AHasanCharacter>(GetOwner());
-	if (!Hasan || Hasan->Body->IsBusyWithCar())
+	if (!Hasan || Hasan->Body->IsBusyWithCar() || Hasan->Swim->IsSwimming())
 	{
-		return;
+		return; // the water holds him
 	}
 	if (bFallen)
 	{

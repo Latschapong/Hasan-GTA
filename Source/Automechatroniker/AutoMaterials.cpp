@@ -577,8 +577,21 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 		Shaded->A.Connect(0, Painted);
 		Shaded->B.Connect(0, Light);
 
+		// Wet clothes: the less alpha in the vertex, the darker, and they shine
+		UMaterialExpressionLinearInterpolate* Dryness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Dryness->ConstA = 0.42f;
+		Dryness->ConstB = 1.f;
+		Dryness->Alpha.Connect(4, State);
+		UMaterialExpressionMultiply* Soggy = AddNode<UMaterialExpressionMultiply>(Material);
+		Soggy->A.Connect(0, Shaded);
+		Soggy->B.Connect(0, Dryness);
+
+		UMaterialExpressionLinearInterpolate* Cloth = AddNode<UMaterialExpressionLinearInterpolate>(Material);
+		Cloth->ConstA = 0.3f;
+		Cloth->ConstB = 0.78f;
+		Cloth->Alpha.Connect(4, State);
 		UMaterialExpressionLinearInterpolate* Roughness = AddNode<UMaterialExpressionLinearInterpolate>(Material);
-		Roughness->ConstA = 0.78f;
+		Roughness->A.Connect(0, Cloth);
 		Roughness->ConstB = 0.42f;
 		Roughness->Alpha.Connect(0, Bloody);
 		// Wet blood would mirror the blue sky and hide its own red
@@ -588,7 +601,7 @@ UMaterialInterface* AutoMaterials::Person(UObject* Owner, const TCHAR* FileName)
 		Specular->Alpha.Connect(0, Bloody);
 
 		UMaterialEditorOnlyData* Inputs = Material->GetEditorOnlyData();
-		Inputs->BaseColor.Connect(0, Shaded);
+		Inputs->BaseColor.Connect(0, Soggy);
 		Inputs->Roughness.Connect(0, Roughness);
 		Inputs->Specular.Connect(0, Specular);
 		FinishMaterial(Material);

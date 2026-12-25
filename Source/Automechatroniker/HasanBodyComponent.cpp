@@ -542,6 +542,115 @@ FHasanPose FHasanPose::Climb(int32 Stage, float Time)
 	}
 }
 
+namespace
+{
+	/** Arms and legs of one moment in the water: degrees forward and out (upper arm, thigh), bent (elbow, knee), toes */
+	struct FSwimStroke
+	{
+		float Arm, ArmOut, Elbow, Thigh, ThighOut, Knee, Toes;
+	};
+
+	FSwimStroke MixStrokes(const FSwimStroke& A, const FSwimStroke& B, float Part)
+	{
+		return { FMath::Lerp(A.Arm, B.Arm, Part), FMath::Lerp(A.ArmOut, B.ArmOut, Part), FMath::Lerp(A.Elbow, B.Elbow, Part), FMath::Lerp(A.Thigh, B.Thigh, Part),
+			FMath::Lerp(A.ThighOut, B.ThighOut, Part), FMath::Lerp(A.Knee, B.Knee, Part), FMath::Lerp(A.Toes, B.Toes, Part) };
+	}
+}
+
+FHasanPose FHasanPose::Swim(const FSwimPose& Now)
+{
+	// ---- Upright: the arms push the water aside, the legs pedal ----
+	FHasanPose Tread;
+	const float Around = Now.Phase * UE_TWO_PI;
+	Tread[EHasanBone::Pelvis] = Lean(9.f + 2.f * FMath::Sin(Around));
+	Tread[EHasanBone::Chest] = Lean(5.f);
+	Tread[EHasanBone::Head] = Lean(-9.f);
+	// ---- Breaststroke: glides, pulls to the sides, gathers, kicks ----
+	static const FSwimStroke Strokes[] = {
+		{ 171.f, 5.f, 6.f, -4.f, 5.f, 6.f, -42.f },
+		{ 128.f, 58.f, 26.f, -5.f, 5.f, 8.f, -40.f },
+		{ 62.f, 34.f, 96.f, 22.f, 16.f, 62.f, -6.f },
+		{ 118.f, 6.f, 84.f, 62.f, 34.f, 104.f, 24.f },
+		{ 166.f, 3.f, 14.f, 24.f, 33.f, 22.f, 6.f } };
+	static const float Times[] = { 0.22f, 0.44f, 0.6f, 0.78f, 0.93f };
+	const float Turned = FMath::Frac(Now.Phase);
+	int32 Next = 0;
+	while (Next < 5 && Turned > Times[Next])
+	{
+		++Next;
+	}
+	const int32 Last = (Next + 4) % 5;
+	const float From = Next == 0 ? Times[4] - 1.f : Times[Last];
+	const float To = Next == 5 ? Times[0] + 1.f : Times[Next];
+	const FSwimStroke Stroke = MixStrokes(Strokes[Last], Strokes[Next % 5], SmoothRamp((Turned - From) / (To - From)));
+	FHasanPose Breast;
+	const float Gather = Stroke.Knee / 104.f;
+	// On the surface his head and his back come up to breathe
+	Breast[EHasanBone::Pelvis] = Lean(FMath::Lerp(80.f - 7.f * Gather, 89.f - Now.Tilt, Now.Under));
+	Breast[EHasanBone::Chest] = Lean(FMath::Lerp(-9.f - 13.f * Gather, -3.f, Now.Under));
+	Breast[EHasanBone::Head] = Lean(FMath::Lerp(-42.f - 6.f * Gather, -46.f, Now.Under));
+
+	// ---- Crawl ----
+	FHasanPose Crawl;
+	const float Roll = 24.f * FMath::Sin(Around);
+	Crawl[EHasanBone::Pelvis] = Lean(83.f) * Turn(-0.45f * Roll);
+	Crawl[EHasanBone::Chest] = Lean(-7.f) * Turn(-0.8f * Roll);
+	// Looks ahead, and breathes on the right side
+	Crawl[EHasanBone::Head] = Turn(0.8f * Roll + 36.f * FMath::Max(0.f, -FMath::Sin(Around))) * Lean(-34.f);
+
+	FHasanPose Limp;
+	Limp[EHasanBone::Pelvis] = Lean(74.f) * Tip(9.f * FMath::Sin(Now.Seconds * 0.7f));
+	Limp[EHasanBone::Chest] = Lean(16.f);
+	Limp[EHasanBone::Head] = Lean(24.f);
+
+	for (const float Side : { -1.f, 1.f })
+	{
+		const bool bLeft = Side < 0.f;
+		const EHasanBone Arm = bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR;
+		const EHasanBone Elbow = bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR;
+		const EHasanBone Thigh = bLeft ? EHasanBone::ThighL : EHasanBone::ThighR;
+		const EHasanBone Shin = bLeft ? EHasanBone::ShinL : EHasanBone::ShinR;
+		const EHasanBone Foot = bLeft ? EHasanBone::FootL : EHasanBone::FootR;
+
+		const float Pedal = FMath::Sin(Around * 1.6f + (bLeft ? 0.f : UE_PI));
+		const float Bent = FMath::Cos(Around * 1.6f + (bLeft ? 0.f : UE_PI));
+		Tread[Arm] = Turn(-Side * 24.f * FMath::Sin(Around * 1.3f)) * Spread(50.f + 7.f * FMath::Cos(Around * 2.6f), Side) * Swing(34.f);
+		Tread[Elbow] = Swing(42.f + 12.f * FMath::Cos(Around * 1.3f));
+		Tread[Thigh] = Turn(Side * 15.f) * Swing(38.f + 22.f * Pedal);
+		Tread[Shin] = Swing(-58.f - 26.f * Bent);
+		Tread[Foot] = Swing(-12.f + 16.f * Bent);
+
+		Breast[Arm] = Spread(Stroke.ArmOut, Side) * Swing(Stroke.Arm);
+		Breast[Elbow] = Swing(Stroke.Elbow);
+		Breast[Thigh] = Spread(Stroke.ThighOut, Side) * Swing(Stroke.Thigh);
+		Breast[Shin] = Swing(-Stroke.Knee);
+		Breast[Foot] = Swing(Stroke.Toes);
+
+		// Under him from the front to the hip, and then with a high elbow over the water to the front again
+		const float Way = FMath::Frac(Now.Phase + (bLeft ? 0.f : 0.5f));
+		const float Pull = FMath::Clamp(Way / 0.58f, 0.f, 1.f);
+		const float Back = FMath::Clamp((Way - 0.58f) / 0.42f, 0.f, 1.f);
+		const float High = FMath::Sin(UE_PI * Back);
+		const float ArmAngle = Back <= 0.f ? FMath::Lerp(172.f, -22.f, SmoothRamp(Pull)) : FMath::Lerp(-22.f, 172.f, SmoothRamp(Back));
+		Crawl[Arm] = Spread(4.f + 66.f * High, Side) * Swing(ArmAngle);
+		Crawl[Elbow] = Swing(8.f + 38.f * FMath::Sin(UE_PI * Pull) + 74.f * High);
+		const float Kick = FMath::Sin(Around * 3.f + (bLeft ? 0.f : UE_PI));
+		Crawl[Thigh] = Swing(2.f + 15.f * Kick);
+		Crawl[Shin] = Swing(-13.f + 10.f * FMath::Sin(Around * 3.f + (bLeft ? 0.f : UE_PI) - 1.1f));
+		Crawl[Foot] = Swing(-44.f);
+
+		Limp[Arm] = Spread(22.f, Side) * Swing(86.f + 5.f * FMath::Sin(Now.Seconds * 0.9f + Side));
+		Limp[Elbow] = Swing(28.f);
+		Limp[Thigh] = Spread(6.f, Side) * Swing(24.f + 4.f * FMath::Sin(Now.Seconds * 0.8f - Side));
+		Limp[Shin] = Swing(-24.f);
+		Limp[Foot] = Swing(-26.f);
+	}
+	Breast.Blend(Crawl, SmoothRamp(Now.Haste));
+	Tread.Blend(Breast, SmoothRamp(Now.Level));
+	Tread.Blend(Limp, SmoothRamp(Now.Limp));
+	return Tread;
+}
+
 FHasanPose FHasanPose::Drive(float Steer)
 {
 	FHasanPose Pose;
@@ -754,6 +863,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	Acting->Update(DeltaTime);
 	SneakAlpha = FMath::FInterpTo(SneakAlpha, bSneaking ? 1.f : 0.f, DeltaTime, 8.f);
 	ClimbAlpha = WantedClimb > ClimbAlpha ? FMath::Min(WantedClimb, ClimbAlpha + DeltaTime * 9.f) : FMath::Max(WantedClimb, ClimbAlpha - DeltaTime * 4.5f);
+	SwimAlpha = FMath::FInterpConstantTo(SwimAlpha, bSwims ? 1.f : 0.f, DeltaTime, 3.2f);
 	LimpAlpha = FMath::FInterpTo(LimpAlpha, WantedLimp, DeltaTime, 2.5f);
 	StrafeAlpha = FMath::FInterpTo(StrafeAlpha, bStrafing ? 1.f : 0.f, DeltaTime, 9.f);
 	bPaintNeeded |= Wounds.Update(DeltaTime);
@@ -1184,6 +1294,17 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 		const float Amount = SmoothRamp(ClimbAlpha);
 		Pose.Blend(Now, Amount);
 		OnFeet = FMath::Lerp(OnFeet, ClimbPose.Floor, Amount);
+	}
+	if (SwimAlpha > 0.f)
+	{
+		const float Amount = SmoothRamp(SwimAlpha);
+		Pose.Blend(FHasanPose::Swim(SwimPose), Amount);
+		OnFeet *= 1.f - Amount;
+		if (Amount > 0.5f)
+		{
+			ApplyPose(Pose, OnFeet, FVector(0.0, 0.0, (SwimPose.Hips - AutoData_Hasan::Joints[0].Z) * Amount), 0.f);
+			return;
+		}
 	}
 	// Against the wall behind him
 	const double Back = -29.0 * SmoothRamp(CoverAlpha);
@@ -2025,14 +2146,57 @@ void UHasanBodyComponent::Wash()
 	PaintPause = 0.f;
 }
 
+void UHasanBodyComponent::SetWet(float Amount, float Line)
+{
+	// Painted again only when one would see it
+	if (FMath::Abs(Amount - Wet) > 0.03f || (Amount <= 0.f && Wet > 0.f) || FMath::Abs(Line - WetLine) > 4.f)
+	{
+		Wet = Amount;
+		WetLine = Line;
+		bPaintNeeded = true;
+	}
+}
+
+FVector UHasanBodyComponent::FindDripPlace(float Below) const
+{
+	if (RestSections.Num() == 0 || RestSections[0].Positions.Num() == 0)
+	{
+		return GetComponentLocation();
+	}
+	const FAutoModel& Model = AutoData_Hasan::Model;
+	const uint8* Skin = Model.Skin + Model.Sections[0].FirstVertex * 3;
+	const TArray<FVector>& Drawn = RestSections[0].Positions;
+	int32 Best = 0;
+	for (int32 Try = 0; Try < 6; ++Try)
+	{
+		Best = FMath::RandRange(0, Drawn.Num() - 1);
+		if (Drawn[Best].Z < Below)
+		{
+			break;
+		}
+	}
+	const int32 Bone = Skin[Best * 3];
+	return GetComponentTransform().TransformPosition(LastPosition[Bone] + LastRotation[Bone].RotateVector(Drawn[Best] - FVector(AutoData_Hasan::Joints[Bone])));
+}
+
 void UHasanBodyComponent::PaintBlood()
 {
 	const TArray<FVector>& Drawn = RestSections[0].Positions;
+	const uint8* Skin = AutoData_Hasan::Model.Skin + AutoData_Hasan::Model.Sections[0].FirstVertex * 3;
 	BloodColors.SetNum(Drawn.Num());
 	for (int32 Index = 0; Index < Drawn.Num(); ++Index)
 	{
 		const float Blood = Wounds.IsEmpty() ? 0.f : Wounds.GetBlood(Drawn[Index], Index);
-		BloodColors[Index] = FColor(static_cast<uint8>(255.f * (1.f - Blood)), 255, 255, 255);
+		float Dark = 0.f;
+		if (Wet > 0.f)
+		{
+			// Cloth gets dark, skin and hair only shine a little
+			const int32 Bone = Skin[Index * 3 + 2] > 127 ? Skin[Index * 3 + 1] : Skin[Index * 3];
+			const bool bHand = (Bone == ForearmOf(0) || Bone == ForearmOf(1)) && Drawn[Index].Z < WristJoints[0].Z;
+			const float Cloth = Bone == static_cast<int32>(EHasanBone::Head) || bHand ? 0.22f : 1.f;
+			Dark = FMath::Min(1.f, 1.5f * Wet) * Cloth * SmoothRamp((WetLine - static_cast<float>(Drawn[Index].Z)) / 9.f + 0.5f);
+		}
+		BloodColors[Index] = FColor(static_cast<uint8>(255.f * (1.f - Blood)), 255, 255, static_cast<uint8>(255.f * (1.f - Dark)));
 	}
 }
 

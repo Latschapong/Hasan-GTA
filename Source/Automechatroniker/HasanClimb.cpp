@@ -6,6 +6,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanSwim.h"
 #include "HasanWeapons.h"
 
 #include "CollisionQueryParams.h"
@@ -63,7 +64,7 @@ bool UHasanClimbComponent::TryStart(const FVector& Way, float Reach, bool bRunni
 		return false;
 	}
 	FCollisionQueryParams Ray(SCENE_QUERY_STAT(HasanClimb), false, Hasan);
-	const bool bInAir = Hasan->GetCharacterMovement()->IsFalling();
+	const bool bInAir = Hasan->GetCharacterMovement()->IsFalling() || Hasan->Swim->IsSwimming();
 	const FVector Middle = Hasan->GetActorLocation();
 	const FVector Feet = Middle - FVector(0.0, 0.0, Hasan->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
 

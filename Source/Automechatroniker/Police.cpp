@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "Police.h"
+#include "ArmyTank.h"
 #include "Automechatroniker.h"
 #include "CarDamage.h"
 #include "Citizen.h"
@@ -41,6 +42,9 @@ namespace
 	/** From here on they come in black */
 	constexpr int32 SpecialFrom = 5;
 	constexpr int32 HelicopterFrom = 4;
+	/** And from here on it is not the police any more */
+	constexpr int32 ArmyFrom = 6;
+	constexpr int32 MostTanks = 2;
 
 	struct FCrimeInfo
 	{
@@ -69,6 +73,10 @@ namespace
 	/** With the siren on they go this much faster than the traffic */
 	constexpr double SirenHurry = 1.5;
 
+	EPoliceUnit FindUnit(int32 OfStars)
+	{
+		return OfStars >= ArmyFrom ? EPoliceUnit::Army : OfStars >= SpecialFrom ? EPoliceUnit::Special : EPoliceUnit::Patrol;
+	}
 	double GetSearchRadius(int32 OfStars)
 	{
 		return 4500.0 + 2500.0 * OfStars;
@@ -162,11 +170,20 @@ void APolice::Tick(float DeltaSeconds)
 			Remove(Patrol);
 		}
 		Patrols.Reset();
+		for (const TWeakObjectPtr<AArmyTank>& Tank : Tanks)
+		{
+			if (Tank.IsValid())
+			{
+				Tank->Destroy();
+			}
+		}
+		Tanks.Reset();
 	}
 
 	UpdateCalls(DeltaSeconds);
 	UpdatePatrols(DeltaSeconds);
 	UpdateHelicopter(DeltaSeconds);
+	UpdateTanks(DeltaSeconds);
 	UpdateSearch(DeltaSeconds);
 }
 
@@ -503,6 +520,13 @@ void APolice::GetEyes(TArray<FPoliceEye>& OutEyes) const
 	{
 		OutEyes.Add({ Helicopter->GetSpot(), Helicopter->GetActorForwardVector(), 450.0, false, true });
 	}
+	for (const TWeakObjectPtr<AArmyTank>& Tank : Tanks)
+	{
+		if (Tank.IsValid() && Tank->IsFit())
+		{
+			OutEyes.Add({ Tank->GetActorLocation(), Tank->GetGunWay(), CarEyes, true });
+		}
+	}
 	for (const FPatrol& Patrol : Patrols)
 	{
 		if (Patrol.Car.IsValid() && Patrol.Inside > 0)
@@ -551,6 +575,10 @@ void APolice::UpdateSearch(float DeltaSeconds)
 	SinceSeen += DeltaSeconds;
 	bool bSomebodyNear = Helicopter.IsValid() && Helicopter->IsFlying() && (Helicopter->GetActorLocation() - LastPlace).Size2D() < 9000.0;
 	bool bSeen = bHelicopterSees;
+	for (const TWeakObjectPtr<AArmyTank>& Tank : Tanks)
+	{
+		bSeen = bSeen || (Tank.IsValid() && Tank->SeesHim());
+	}
 	const double Radius = GetSearchRadius(Stars);
 	for (const FPatrol& Patrol : Patrols)
 	{
@@ -609,8 +637,8 @@ void APolice::SendPatrol()
 
 AHasanCar* APolice::MakePatrol(const FVector& Road, double Yaw, bool bCrew)
 {
-	const bool bSpecial = Stars >= SpecialFrom;
-	AHasanCar* Car = UPoliceCarComponent::Make(GetWorld(), Road + FVector(0.0, 0.0, 3.0 - HasanCarShape::GroundHeight), FRotator(0.0, Yaw, 0.0), bSpecial);
+	const EPoliceUnit Unit = FindUnit(Stars);
+	AHasanCar* Car = UPoliceCarComponent::Make(GetWorld(), Road + FVector(0.0, 0.0, 3.0 - HasanCarShape::GroundHeight), FRotator(0.0, Yaw, 0.0), Unit);
 	if (!Car)
 	{
 		return nullptr;
@@ -620,7 +648,7 @@ AHasanCar* APolice::MakePatrol(const FVector& Road, double Yaw, bool bCrew)
 	Patrol.bBlock = !bCrew;
 	if (bCrew)
 	{
-		Patrol.Inside = bSpecial ? 4 : 2;
+		Patrol.Inside = Unit == EPoliceUnit::Patrol ? 2 : 4;
 		Patrol.Number = NumSent++;
 		UPoliceCarComponent::Of(Car)->SetCrew(Patrol.Inside);
 		Car->SetTrafficDriver(true);
@@ -634,11 +662,11 @@ AHasanCar* APolice::MakePatrol(const FVector& Road, double Yaw, bool bCrew)
 			{
 				for (int32 Seat = Mine.Inside - 1; Seat > 0; --Seat)
 				{
-					Mine.OnFoot.Add(AOfficer::StepOut(&Taken, Seat, UPoliceCarComponent::Of(&Taken)->IsSpecial()));
+					Mine.OnFoot.Add(AOfficer::StepOut(&Taken, Seat, UPoliceCarComponent::Of(&Taken)->GetUnit()));
 				}
 				if (AStreetPeople* Street = AStreetPeople::Get(GetWorld()))
 				{
-					AOfficer* AtTheWheel = AOfficer::StepOut(&Taken, 0, UPoliceCarComponent::Of(&Taken)->IsSpecial());
+					AOfficer* AtTheWheel = AOfficer::StepOut(&Taken, 0, UPoliceCarComponent::Of(&Taken)->GetUnit());
 					if (AtTheWheel)
 					{
 						AtTheWheel->StaySeated();
@@ -661,7 +689,7 @@ void APolice::PutRoadblock(const FVector& Place, const FVector& Way)
 	// One in his lane, one in the other. Not quite across, and with a gap that a brave one can aim for
 	AHasanCar* First = MakePatrol(Place + Right * 60.0, Yaw + 68.0, false);
 	AHasanCar* Second = MakePatrol(Place - Right * 390.0 + Way * 130.0, Yaw - 74.0, false);
-	const bool bSpecial = Stars >= SpecialFrom;
+	const EPoliceUnit Unit = FindUnit(Stars);
 	for (FPatrol& Patrol : Patrols)
 	{
 		AHasanCar* Car = Patrol.Car.Get();
@@ -671,7 +699,7 @@ void APolice::PutRoadblock(const FVector& Place, const FVector& Way)
 			const FVector Behind = Car->GetActorTransform().InverseTransformVectorNoScale(Way);
 			for (const double Side : { -110.0, 110.0 })
 			{
-				Patrol.OnFoot.Add(AOfficer::Post(Car, Behind.GetSafeNormal2D() * 190.0 + FVector(Side, 0.0, HasanCarShape::GroundHeight + 92.0), bSpecial));
+				Patrol.OnFoot.Add(AOfficer::Post(Car, Behind.GetSafeNormal2D() * 190.0 + FVector(Side, 0.0, HasanCarShape::GroundHeight + 92.0), Unit));
 			}
 		}
 	}
@@ -826,6 +854,60 @@ void APolice::UpdateHelicopter(float DeltaSeconds)
 	}
 }
 
+void APolice::UpdateTanks(float DeltaSeconds)
+{
+	const AStreetPeople* People = AStreetPeople::Find(GetWorld());
+	int32 Working = 0;
+	for (int32 Index = Tanks.Num() - 1; Index >= 0; --Index)
+	{
+		AArmyTank* Tank = Tanks[Index].Get();
+		if (!Tank)
+		{
+			Tanks.RemoveAt(Index);
+			continue;
+		}
+		const double Far = (Tank->GetActorLocation() - HisPlace).Size2D();
+		const bool bVisible = People && People->IsInView(Tank->GetActorLocation() + FVector(0.0, 0.0, 100.0));
+		if (!Tank->IsFit() && !Tank->bCounted)
+		{
+			// The army sends another one, but it has to fill in a form first
+			Tank->bCounted = true;
+			TankPause = 50.f;
+			NoteCrime(ECrime::OfficerKilled, Tank->GetActorLocation(), nullptr);
+		}
+		if (Stars < ArmyFrom && Tank->IsFit())
+		{
+			Tank->SendHome();
+		}
+		const bool bOver = Stars < ArmyFrom || !Tank->IsFit();
+		if ((bOver && Far > 9000.0 && !bVisible) || Far > (bOver ? 26000.0 : 42000.0))
+		{
+			Tank->Destroy();
+			Tanks.RemoveAt(Index);
+			continue;
+		}
+		Working += Tank->IsFit() ? 1 : 0;
+	}
+	if (Stars < ArmyFrom)
+	{
+		TankPause = 5.f;
+		return;
+	}
+	TankPause -= DeltaSeconds;
+	if (TankPause > 0.f || Working >= MostTanks || !FindPlace || !People)
+	{
+		return;
+	}
+	TankPause = 1.f;
+	FTransform Place;
+	if (FindPlace(IsSeen() ? HisPlace : LastPlace, 90.0, 200.0, Place) && (Place.GetLocation() - HisPlace).Size2D() > 7000.0 && !People->IsInView(Place.GetLocation() + FVector(0.0, 0.0, 150.0)))
+	{
+		UE_LOG(LogAuto, Log, TEXT("Police: here comes the army"));
+		Tanks.Add(AArmyTank::Send(GetWorld(), Place.GetLocation(), static_cast<float>(Place.Rotator().Yaw)));
+		TankPause = 22.f;
+	}
+}
+
 bool APolice::UpdatePatrol(FPatrol& Patrol, float DeltaSeconds)
 {
 	AHasanCar* Car = Patrol.Car.Get();
@@ -910,7 +992,7 @@ void APolice::LetOut(FPatrol& Patrol, AHasanCar& Car)
 	{
 		--Patrol.Inside;
 		Kit->SetCrew(Patrol.Inside);
-		if (AOfficer* Officer = AOfficer::StepOut(&Car, Patrol.Inside, Kit->IsSpecial()))
+		if (AOfficer* Officer = AOfficer::StepOut(&Car, Patrol.Inside, Kit->GetUnit()))
 		{
 			Patrol.OnFoot.Add(Officer);
 		}

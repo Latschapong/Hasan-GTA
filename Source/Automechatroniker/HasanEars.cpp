@@ -25,7 +25,7 @@ void UHasanEarsComponent::Stun(float Strength)
 void UHasanEarsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Ringing = Ringing < 0.012f ? 0.f : Ringing * FMath::Exp(-DeltaTime / WhistleFade);
-	SetWorldVolume(FMath::Lerp(1.f, QuietWorld, FMath::Sqrt(Ringing)));
+	SetWorldVolume(FMath::Lerp(1.f, QuietWorld, FMath::Sqrt(Ringing)) * FMath::Lerp(1.f, 0.55f, Muffled));
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 }
 

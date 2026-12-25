@@ -16,6 +16,7 @@
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
 #include "HasanStyle.h"
+#include "HasanSwim.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "LootBag.h"
@@ -23,6 +24,7 @@
 #include "UsePlace.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
+#include "Water.h"
 #include "PersonActing.h"
 #include "Police.h"
 #include "PersonHit.h"
@@ -158,6 +160,7 @@ AHasanCharacter::AHasanCharacter()
 	Phone = CreateDefaultSubobject<UHasanPhoneComponent>(TEXT("Phone"));
 	Live = CreateDefaultSubobject<UTsueriLiveComponent>(TEXT("Live"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
+	Swim = CreateDefaultSubobject<UHasanSwimComponent>(TEXT("Swim"));
 	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
@@ -497,6 +500,12 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	if (Swim->IsSwimming())
+	{
+		Swim->SetStick(Axis);
+		return;
+	}
+
 	// Walk relative to where the camera looks, ignoring up/down
 	const FRotator YawOnly(0.f, Controller->GetControlRotation().Yaw, 0.f);
 	const FVector Forward = FRotationMatrix(YawOnly).GetUnitAxis(EAxis::X);
@@ -582,6 +591,11 @@ void AHasanCharacter::ShakeCamera(float Strength)
 
 void AHasanCharacter::SwitchSneaking()
 {
+	if (Swim->IsSwimming())
+	{
+		Swim->Dive();
+		return;
+	}
 	if (bSneaking)
 	{
 		bSneaking = false;
@@ -633,6 +647,11 @@ void AHasanCharacter::StartJump()
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
+		return;
+	}
+	if (Swim->IsSwimming())
+	{
+		Swim->Rise();
 		return;
 	}
 	if (Melee->IsCarrying() || Haul->IsCarrying())
@@ -767,6 +786,29 @@ void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 	MoveComp->Velocity = LaunchVelocity;
 }
 
+void AHasanCharacter::FallIntoWater()
+{
+	JumpCountdown = -1.f;
+	Body->SetAboutToJump(false);
+	EnterCarCountdown = -1.f;
+	bTumbling = false;
+	Body->SetTumbling(false);
+	EndRoll();
+	Balance->Stop();
+	Cover->Leave();
+	bSneaking = false;
+	bSurrendered = false;
+	Melee->Interrupt();
+	if (Haul->IsCarrying())
+	{
+		Haul->PutDown();
+	}
+	StopAiming();
+	StopFiring();
+	CloseTrunk();
+	Phone->Close();
+}
+
 bool AHasanCharacter::IsHelpless() const
 {
 	return bTumbling || Balance->IsBusy();
@@ -896,6 +938,11 @@ bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
 
 void AHasanCharacter::UpdateSteps()
 {
+	if (Swim->IsSwimming())
+	{
+		LastStep = Body->GetStepCount();
+		return;
+	}
 	if (LastStep == Body->GetStepCount())
 	{
 		return;
@@ -979,6 +1026,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 
 	UpdateRoll(DeltaSeconds);
 	Climb->Update(DeltaSeconds);
+	Swim->Update(DeltaSeconds);
 	Balance->Update(DeltaSeconds);
 	Cover->Update(DeltaSeconds);
 	if (Controller && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
@@ -1022,7 +1070,9 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 
 void AHasanCharacter::Landed(const FHitResult& Hit)
 {
-	const float Fall = static_cast<float>(-GetCharacterMovement()->Velocity.Z);
+	// Knee-deep water already takes a part of it
+	const double InWater = Water::GetDepth(GetWorld(), GetActorLocation() - FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
+	const float Fall = static_cast<float>(-GetCharacterMovement()->Velocity.Z * FMath::Clamp(1.0 - InWater / 130.0, 0.2, 1.0));
 	Super::Landed(Hit);
 	Health->Hurt((Fall - HarmlessFall) * 0.12f);
 	if (Fall > 0.5f * (HarmlessFall + StumblingFall) && !bTumbling)
@@ -1084,7 +1134,8 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
-	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling() && GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f, Belly->GetEffort());
+	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling()
+		&& (Swim->IsSwimming() ? GetVelocity().Size() > WalkSpeed : GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f), Belly->GetEffort());
 	if (!Health->IsDown() && !bArrested)
 	{
 		return;
@@ -1124,6 +1175,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 	}
 
 	// ---- Next morning at the garage ----
+	Swim->Stop();
 	Balance->Stop();
 	// The notes in his pocket are gone. Whoever gives up by himself keeps most of them
 	Wallet->LoseCash(bArrested && bSurrendered ? 0.3f : 1.f);
@@ -1356,14 +1408,14 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
+	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
 	{
 		return;
 	}
 	const bool bFacing = Weapons->IsFacingAim() || Melee->IsFacing();
 	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
 	MoveComp->bOrientRotationToMovement = !bFacing;
-	MoveComp->MaxWalkSpeed = FindWalkSpeed() * Bag->GetSpeedPart();
+	MoveComp->MaxWalkSpeed = FindWalkSpeed() * Bag->GetSpeedPart() * Swim->GetWadePace();
 	if (bFacing)
 	{
 		const double Now = GetActorRotation().Yaw;
@@ -1714,7 +1766,7 @@ void AHasanCharacter::Interact()
 		CloseTrunk();
 		return;
 	}
-	if (!GetWorld() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!GetWorld() || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}

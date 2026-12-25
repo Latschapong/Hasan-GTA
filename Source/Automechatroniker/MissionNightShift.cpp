@@ -1136,7 +1136,7 @@ void FMissionNightShift::PlayTheEscape()
 			Kevin->Stay(&Outside);
 		}
 		MakeAway(Patrol);
-		Patrol = UPoliceCarComponent::Make(Missions->GetWorld(), At(1720.0, 560.0 * Side, 2.0 - HasanCarShape::GroundHeight), FRotator(0.0, Out - 90.0 * Side - 12.0 * Side, 0.0), false);
+		Patrol = UPoliceCarComponent::Make(Missions->GetWorld(), At(1720.0, 560.0 * Side, 2.0 - HasanCarShape::GroundHeight), FRotator(0.0, Out - 90.0 * Side - 12.0 * Side, 0.0), EPoliceUnit::Patrol);
 		if (Patrol.IsValid())
 		{
 			UPoliceCarComponent::Of(Patrol.Get())->SetAlarm(true, true);

@@ -7,6 +7,7 @@
 #include "PersonActing.h"
 #include "PersonModels.h"
 #include "Police.h"
+#include "PoliceCar.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -27,6 +28,10 @@ namespace
 		TEXT("Er rännt! Wieso rännt er?!"), TEXT("Ich ha erscht Znüni gha..."), TEXT("Zentrale, Verfolgig z Fuess. Leider."), TEXT("Das git Überstunde!") };
 	const TCHAR* const ShootLines[] = {
 		TEXT("Schusswaffe! Deckig!"), TEXT("Das git en Huufe Papierkram!"), TEXT("Letschti Warnig! Isch scho verbii!"), TEXT("Füür frei, aber ordentlich!") };
+	const TCHAR* const SoldierStopLines[] = {
+		TEXT("Halt! Schwiizer Armee!"), TEXT("Kompanie, vorwärts! Nach de Pause!"), TEXT("Ich ha nur no drü Täg WK, machs nöd komplizierter!"), TEXT("Kän Schritt wiiter! Das isch jetzt Sperrgebiet!") };
+	const TCHAR* const SoldierShootLines[] = {
+		TEXT("Das isch kei Üebig!"), TEXT("Füür frei! Ändlich!"), TEXT("Wer het d Munition underschribe?!"), TEXT("Deckig! Hinder d Feldchuchi!") };
 	const TCHAR* const LostLines[] = {
 		TEXT("Wo isch er hi?"), TEXT("Lueg i de Kompoststell!"), TEXT("De isch wie vom Erdbode verschluckt."), TEXT("Ich glaub, er isch da dure.") };
 	const TCHAR* const ArrestLines[] = {
@@ -39,7 +44,7 @@ namespace
 	}
 }
 
-AOfficer* AOfficer::Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, bool bSpecial)
+AOfficer* AOfficer::Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, EPoliceUnit Unit)
 {
 	UWorld* World = ForCar ? ForCar->GetWorld() : nullptr;
 	AStreetPeople* Street = AStreetPeople::Get(World);
@@ -55,10 +60,12 @@ AOfficer* AOfficer::Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, bo
 		return nullptr;
 	}
 	// The same bodies as UPoliceCarComponent::SetCrew
-	const int32 Kind = bSpecial ? PersonModels::Special : (ForCar->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
+	const bool bHeavy = Unit != EPoliceUnit::Patrol;
+	const int32 Kind = Unit == EPoliceUnit::Special ? PersonModels::Special : Unit == EPoliceUnit::Army ? PersonModels::Soldier : (ForCar->GetUniqueID() + Seat) % 2 == 0 ? PersonModels::Police : PersonModels::Policewoman;
 	const int32 Look = (ForCar->GetUniqueID() / 2 + Seat) % PersonModels::Get(Kind).NumLooks;
-	Officer->Setup(Street, Kind, Look, ETemper::Brave, bSpecial ? 4 : 1, FWalkway(), 0, 1);
-	Officer->Toughness = bSpecial ? 2.2f : 1.2f;
+	Officer->Setup(Street, Kind, Look, ETemper::Brave, bHeavy ? 4 : 1, FWalkway(), 0, 1);
+	Officer->Toughness = bHeavy ? 2.2f : 1.2f;
+	Officer->bSoldier = Unit == EPoliceUnit::Army;
 	Officer->Car = ForCar;
 	Officer->DoorSide = Seat % 2 == 0 ? -1.f : 1.f;
 	Officer->DoorBack = Seat > 1 ? 85.f : 0.f;
@@ -67,10 +74,10 @@ AOfficer* AOfficer::Make(AHasanCar* ForCar, const FVector& Place, int32 Seat, bo
 	return Officer;
 }
 
-AOfficer* AOfficer::StepOut(AHasanCar* FromCar, int32 Seat, bool bSpecial)
+AOfficer* AOfficer::StepOut(AHasanCar* FromCar, int32 Seat, EPoliceUnit Unit)
 {
 	const float Side = Seat % 2 == 0 ? -1.f : 1.f;
-	AOfficer* Officer = Make(FromCar, FromCar ? FromCar->GetSeatPlace(Side) : FVector::ZeroVector, Seat, bSpecial);
+	AOfficer* Officer = Make(FromCar, FromCar ? FromCar->GetSeatPlace(Side) : FVector::ZeroVector, Seat, Unit);
 	if (Officer)
 	{
 		Officer->OutTime = 0.f;
@@ -80,9 +87,9 @@ AOfficer* AOfficer::StepOut(AHasanCar* FromCar, int32 Seat, bool bSpecial)
 	return Officer;
 }
 
-AOfficer* AOfficer::Post(AHasanCar* AtCar, const FVector& Place, bool bSpecial)
+AOfficer* AOfficer::Post(AHasanCar* AtCar, const FVector& Place, EPoliceUnit Unit)
 {
-	AOfficer* Officer = Make(AtCar, Place, Place.Y < 0.0 ? 0 : 1, bSpecial);
+	AOfficer* Officer = Make(AtCar, Place, Place.Y < 0.0 ? 0 : 1, Unit);
 	if (Officer)
 	{
 		Officer->bPosted = true;
@@ -212,7 +219,7 @@ void AOfficer::React(AActor* By, bool bWithGun)
 			if (Police->MayShoot() && !bArmHurt)
 			{
 				PullOutGun();
-				Say(AnyLine(ShootLines), 2.6f);
+				Say(bSoldier ? AnyLine(SoldierShootLines) : AnyLine(ShootLines), 2.6f);
 				return;
 			}
 		}
@@ -307,7 +314,7 @@ bool AOfficer::Act(float DeltaSeconds)
 			Enemy = Hasan;
 			PullOutGun();
 			LineTime = 0.f;
-			Shout(AnyLine(ShootLines));
+			Shout(bSoldier ? AnyLine(SoldierShootLines) : AnyLine(ShootLines));
 		}
 		return false;
 	}
@@ -420,7 +427,7 @@ void AOfficer::ComeCloser(APolice& Police, AHasanCharacter& Hasan, const FVector
 	const FVector Ahead = Way + HisSpeed * FMath::Min(0.8, Far / 900.0);
 	WantedWay = Ahead.GetSafeNormal2D();
 	WantedSpeed = Hasan.HasSurrendered() ? (Far > 500.0 ? 330.f : 170.f) : Far > 260.0 ? 545.f : 420.f;
-	Shout(HisSpeed.Size2D() > 250.0 && FMath::RandBool() ? AnyLine(ChaseLines) : AnyLine(StopLines));
+	Shout(bSoldier ? AnyLine(SoldierStopLines) : HisSpeed.Size2D() > 250.0 && FMath::RandBool() ? AnyLine(ChaseLines) : AnyLine(StopLines));
 }
 
 void AOfficer::Search(APolice& Police, float DeltaSeconds)
