@@ -890,7 +890,7 @@ void FPhoneScreen::DrawCarCheck(const UHasanPhoneComponent& Phone)
 	const FLinearColor Bad = Settings.GetInk(EInk::Bad);
 	const FCarFacts Facts = Car->GetFacts();
 	Write(TEXT("Göppel R"), PhoneWhite, Left + PhoneMargin, Y - 6.f, 34.f);
-	Write(FString::Printf(TEXT("%d, %s km"), Facts.Year, *ToSwissNumber(Facts.Kilometres)), PhoneGrey, Left + PhoneMargin, Y + 34.f, 20.f);
+	Write(FString::Printf(TEXT("%d, %s, %s km"), Facts.Year, Car->GetPaintName(), *ToSwissNumber(Facts.Kilometres)), PhoneGrey, Left + PhoneMargin, Y + 34.f, 20.f);
 	Y += 74.f;
 	Write(Facts.Value > 0 ? UHasanWalletComponent::ToText(Facts.Value) : FString(TEXT("Belongs to the police")), PhoneGold, Left + PhoneMargin, Y, Facts.Value > 0 ? 40.f : 27.f);
 	Y += 58.f;

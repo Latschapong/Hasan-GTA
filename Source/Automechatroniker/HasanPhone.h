@@ -139,7 +139,7 @@ private:
 		EContact Who = EContact::Mama;
 		int32 Line = INDEX_NONE;
 		/** Instead of a line */
-		const TCHAR* Text = nullptr;
+		FString Text;
 		float Due = 0.f;
 	};
 
@@ -154,7 +154,8 @@ private:
 	void Enter(EPhoneApp NewApp);
 	int32 CountRows() const;
 	void ReplyTo(int32 Index);
-	void AddClonerOffer(EContact Who, TArray<const FPhoneReply*>& Out) const;
+	/** Business with Edi: his list, and the box if he has offered it */
+	void AddEdiReplies(EContact Who, TArray<const FPhoneReply*>& Out) const;
 	AHasanCharacter* GetHasan() const;
 
 	UPROPERTY(Transient)
@@ -169,6 +170,8 @@ private:
 	int32 MapZoom = 1;
 	bool bCloner = false;
 	bool bClonerOffered = false;
+	/** The last list of Edi that he has read, see AEdiDeals::GetListNumber */
+	int32 ListRead = INDEX_NONE;
 
 	/** Seconds until the phone knows everything about a car */
 	static constexpr float CheckLength = 1.1f;

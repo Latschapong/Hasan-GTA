@@ -3,6 +3,7 @@
 #include "HasanCar.h"
 #include "HasanBalance.h"
 #include "Automechatroniker.h"
+#include "BulletMarks.h"
 #include "AutoModel.h"
 #include "CarDamage.h"
 #include "CarElectrics.h"
@@ -201,7 +202,11 @@ void AHasanCar::BeginPlay()
 	Chassis->SetPhysMaterialOverride(Metal);
 	Chassis->SetCenterOfMass(FVector(0.f, 0.f, -20.f)); // low centre of mass: less rolling over
 
-	// Build the model and paint it
+	BuildLook();
+}
+
+void AHasanCar::BuildLook()
+{
 	AutoModels::Build(BodyMesh, AutoModels::CarBody());
 	AutoModels::Build(BonnetMesh, AutoModels::CarBonnet());
 	AutoModels::Build(HatchMesh, AutoModels::CarHatch());
@@ -1765,6 +1770,60 @@ void AHasanCar::SetBodyColor(const FLinearColor& NewColor)
 	}
 }
 
+const TCHAR* AHasanCar::GetPaintName() const
+{
+	const float High = FMath::Max3(BodyColor.R, BodyColor.G, BodyColor.B);
+	const float Low = FMath::Min3(BodyColor.R, BodyColor.G, BodyColor.B);
+	if (High < 0.05f)
+	{
+		return TEXT("black");
+	}
+	const float Range = High - Low;
+	if (Range < 0.35f * High)
+	{
+		return High > 0.6f ? TEXT("white") : High > 0.13f ? TEXT("silver") : TEXT("grey");
+	}
+	if (High == BodyColor.R)
+	{
+		// From red over orange to yellow the green grows
+		const float Warm = (BodyColor.G - BodyColor.B) / Range;
+		return Warm < 0.22f ? TEXT("red") : High < 0.3f ? TEXT("brown") : Warm < 0.5f ? TEXT("orange") : TEXT("yellow");
+	}
+	return High == BodyColor.G ? TEXT("green") : TEXT("blue");
+}
+
+void AHasanCar::Repair()
+{
+	if (bWrecked)
+	{
+		return;
+	}
+	TArray<UProceduralMeshComponent*> Meshes;
+	GetVisibleMeshes(Meshes);
+	for (UProceduralMeshComponent* Part : Meshes)
+	{
+		if (UBulletMarksComponent* Marks = UBulletMarksComponent::Find(Part))
+		{
+			Marks->DestroyComponent();
+		}
+	}
+	for (UProceduralMeshComponent* Part : { BonnetMesh.Get(), BumperMeshes[0].Get(), BumperMeshes[1].Get() })
+	{
+		Part->SetVisibility(true, /*bPropagateToChildren*/ true);
+		Part->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	}
+	BuildLook();
+	for (int32 Wheel = 0; Wheel < 4; ++Wheel)
+	{
+		SetFlatTyre(Wheel, false);
+	}
+	bPlatesDone = false; // the bumpers are new, and he screws the plates on again
+	BulletHurt = 0.f;
+	BlastHurt = 0.f;
+	BlowUpIn = -1.f;
+	BurnTime = 0.f;
+}
+
 void AHasanCar::WritePlates()
 {
 	/** Letters and digits as lines on a field of 2 x 4: "x z x z" for each line */
@@ -1782,7 +1841,11 @@ void AHasanCar::WritePlates()
 		{ TEXT('A'), TEXT("0004042424200222") }, { TEXT('S'), TEXT("2404040202222220") TEXT("2000") }
 	};
 	const TCHAR* const Cantons[] = { TEXT("ZH"), TEXT("ZH"), TEXT("ZH"), TEXT("AG"), TEXT("ZG"), TEXT("LU"), TEXT("SG"), TEXT("SH") };
-	const FString Text = FString::Printf(TEXT("%s %d"), PoliceKit ? TEXT("ZH") : Cantons[FMath::RandRange(0, UE_ARRAY_COUNT(Cantons) - 1)], PoliceKit ? 117000 + FMath::RandRange(1, 99) : FMath::RandRange(10200, 989900));
+	if (Plate.IsEmpty())
+	{
+		Plate = FString::Printf(TEXT("%s %d"), PoliceKit ? TEXT("ZH") : Cantons[FMath::RandRange(0, UE_ARRAY_COUNT(Cantons) - 1)], PoliceKit ? 117000 + FMath::RandRange(1, 99) : FMath::RandRange(10200, 989900));
+	}
+	const FString& Text = Plate;
 
 	for (int32 End = 0; End < 2; ++End)
 	{
@@ -2461,6 +2524,7 @@ FCarFacts AHasanCar::GetFacts() const
 		Facts.FlatTyres += Wheel.Flat > 0.5f ? 1 : 0;
 	}
 	const float Whole = 2600.f + 820.f * (Facts.Year - 1996) - 0.012f * Facts.Kilometres;
+	Facts.Worth = PoliceKit ? 0 : 50 * FMath::RoundToInt32(FMath::Max(400.f, Whole) / 50.f);
 	Facts.Value = PoliceKit ? 0 : bWrecked ? 120 : 50 * FMath::RoundToInt32(FMath::Max(400.f, Whole * (1.f - 0.8f * Facts.Damage) - 180.f * Facts.FlatTyres) / 50.f);
 	Facts.bAlarm = Electrics->HasAlarm();
 	Facts.bTracker = !bHasansCar && !bWrecked && (PoliceKit || (Facts.Year > 2006 && Dice.FRand() < 0.6f));

@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "Mission.h"
+#include "EdiDeals.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
 #include "GarageJobs.h"
@@ -406,6 +407,13 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	if (Phase != EMissionPhase::Free)
 	{
 		return;
+	}
+	const AEdiDeals* Deals = AEdiDeals::Find(GetWorld());
+	const AHasanCar* Driven = GetHisCar();
+	FVector Drop;
+	if (Deals && Driven && Deals->WantsCar(*Driven, Drop))
+	{
+		OutMarkers.Add({ Drop, TEXT("Edi buys cars"), true });
 	}
 	bool bJobs = false;
 	for (const TSharedRef<FMission>& Each : All)

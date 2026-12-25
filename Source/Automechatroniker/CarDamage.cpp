@@ -96,6 +96,17 @@ void UCarDamageComponent::Setup(const TArray<UProceduralMeshComponent*>& Meshes)
 
 	const FAutoModel* Models[] = { &AutoModels::CarBody(), &AutoModels::CarDoor(0), &AutoModels::CarDoor(1),
 		&AutoModels::CarBonnet(), &AutoModels::CarBumper(0), &AutoModels::CarBumper(1), &AutoModels::CarHatch() };
+	Parts.Reset();
+	Zones.Reset();
+	Windows.Reset();
+	Bonnet = FSwingingPart();
+	Bumpers[0] = Bumpers[1] = FSwingingPart();
+	for (bool& bBroken : bLampBroken)
+	{
+		bBroken = false;
+	}
+	bBurnt = bTankLeaks = false;
+	EndHurt[0] = EndHurt[1] = Amount = EngineHurt = 0.f;
 	Parts.SetNum(static_cast<int32>(ECarPart::Num));
 	for (int32 Index = 0; Index < Parts.Num(); ++Index)
 	{

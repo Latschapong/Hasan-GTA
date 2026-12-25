@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "HasanPhone.h"
+#include "EdiDeals.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
@@ -45,6 +46,7 @@ namespace
 	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::CarCheck, EPhoneApp::Save, EPhoneApp::Settings };
 	constexpr int32 ClonerPrice = 900;
 	const FPhoneReply ClonerOffer = { EContact::Edi, TEXT("One key cloner. CHF 900."), TEXT("Done. It is in your jacket. No, I will not say since when.") };
+	const FPhoneReply ListAsk = { EContact::Edi, TEXT("What cars do you need?"), nullptr };
 	const TCHAR* const ClonerTooPoor = TEXT("Cousin. 900 francs. Not 900 feelings. Come back with money.");
 
 	const double MapWidths[] = { 300.0, 600.0, 1500.0, 7424.0 };
@@ -212,7 +214,7 @@ void UHasanPhoneComponent::Send(EContact Who, EDeed About, float Wait)
 	const int32 Line = PickLine(Who, About);
 	if (Line != INDEX_NONE)
 	{
-		Coming.Add({ Who, Line, nullptr, Wait });
+		Coming.Add({ Who, Line, FString(), Wait });
 	}
 }
 
@@ -297,9 +299,18 @@ void UHasanPhoneComponent::UpdateMama(float DeltaTime)
 	}
 }
 
-void UHasanPhoneComponent::AddClonerOffer(EContact Who, TArray<const FPhoneReply*>& Out) const
+void UHasanPhoneComponent::AddEdiReplies(EContact Who, TArray<const FPhoneReply*>& Out) const
 {
-	if (Who == EContact::Edi && bClonerOffered && !bCloner)
+	if (Who != EContact::Edi)
+	{
+		return;
+	}
+	const AEdiDeals* Deals = AEdiDeals::Find(GetWorld());
+	if (Deals && Deals->GetListNumber() != ListRead)
+	{
+		Out.Add(&ListAsk);
+	}
+	if (bClonerOffered && !bCloner)
 	{
 		Out.Add(&ClonerOffer);
 	}
@@ -319,7 +330,7 @@ void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& 
 	Out.Reset();
 	if (!GetChat(Who).bOpen)
 	{
-		AddClonerOffer(Who, Out);
+		AddEdiReplies(Who, Out);
 		return;
 	}
 	for (const FPhoneReply& Reply : PhoneLines::GetReplies())
@@ -329,7 +340,7 @@ void UHasanPhoneComponent::GetReplies(EContact Who, TArray<const FPhoneReply*>& 
 			Out.Add(&Reply);
 		}
 	}
-	AddClonerOffer(Who, Out);
+	AddEdiReplies(Who, Out);
 }
 
 void UHasanPhoneComponent::ReplyTo(int32 Index)
@@ -342,9 +353,16 @@ void UHasanPhoneComponent::ReplyTo(int32 Index)
 	}
 	FPhoneChat& Chat = Chats[static_cast<int32>(Partner)];
 	const bool bBuys = Replies[Index] == &ClonerOffer;
-	Chat.bOpen = Chat.bOpen && bBuys;
+	const bool bAsks = Replies[Index] == &ListAsk;
+	Chat.bOpen = Chat.bOpen && (bBuys || bAsks);
 	Chat.Messages.Add({ Replies[Index]->Text, GetHourText(GetWorld()), true });
 	const TCHAR* Back = Replies[Index]->Back;
+	const AEdiDeals* Deals = bAsks ? AEdiDeals::Find(GetWorld()) : nullptr;
+	if (Deals)
+	{
+		ListRead = Deals->GetListNumber();
+		Coming.Add({ Partner, INDEX_NONE, Deals->GetList(), FMath::FRandRange(3.f, 6.f) });
+	}
 	if (bBuys)
 	{
 		bCloner = GetHasan()->Wallet->Pay(ClonerPrice);
@@ -687,7 +705,7 @@ void UHasanPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	{
 		const FComing Now = Coming[Next];
 		Coming.RemoveAt(Next);
-		if (Now.Text)
+		if (!Now.Text.IsEmpty())
 		{
 			Arrive(Now.Who, { Now.Text, GetHourText(GetWorld()) }, false);
 		}

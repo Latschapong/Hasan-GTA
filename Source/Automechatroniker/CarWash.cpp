@@ -2,6 +2,7 @@
 
 #include "CarWash.h"
 #include "AutoModel.h"
+#include "EdiDeals.h"
 #include "GameClock.h"
 
 #include "Components/BoxComponent.h"
@@ -45,7 +46,9 @@ ACarWash* ACarWash::Put(UWorld* World, const FVector& Ground, float Yaw)
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	return World->SpawnActor<ACarWash>(ACarWash::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	ACarWash* Wash = World->SpawnActor<ACarWash>(ACarWash::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	AEdiDeals::Put(Wash);
+	return Wash;
 }
 
 ACarWash* ACarWash::Find(const UWorld* World)

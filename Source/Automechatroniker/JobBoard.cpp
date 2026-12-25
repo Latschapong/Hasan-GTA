@@ -5,6 +5,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "TowCrane.h"
+#include "YardRepairs.h"
 
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
@@ -49,6 +50,7 @@ AJobBoard* AJobBoard::Put(UWorld* World, const FTransform& NewYard)
 		Wall->SetCollisionProfileName(TEXT("BlockAll"));
 		Wall->SetGenerateOverlapEvents(false);
 		Wall->RegisterComponent();
+		YardRepairs::Open(New);
 	}
 	return New;
 }

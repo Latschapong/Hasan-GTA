@@ -107,6 +107,8 @@ struct FCarFacts
 	int32 Kilometres = 0;
 	/** In francs, as it stands there. 0: nobody may sell it */
 	int32 Value = 0;
+	/** The same without its dents and flat tyres */
+	int32 Worth = 0;
 	/** 0..1 */
 	float Damage = 0.f;
 	int32 FlatTyres = 0;
@@ -144,6 +146,10 @@ public:
 
 	void SetBodyColor(const FLinearColor& NewColor);
 	const FLinearColor& GetBodyColor() const { return BodyColor; }
+	/** How somebody on the phone would call it: red, silver and so on */
+	const TCHAR* GetPaintName() const;
+	/** No dents, new windows, tyres and bumpers. Not for a car that has burnt out */
+	void Repair();
 	/** Stands there, asleep, until somebody needs it. Works even where there is no ground yet. */
 	void Park(const FTransform& Place);
 
@@ -710,7 +716,11 @@ private:
 
 	/** Everybody else has a normal number on the plates instead of Hasan's name */
 	void WritePlates();
+	/** Everything new, as it came out of the factory */
+	void BuildLook();
 	bool bPlatesDone = false;
+	/** What is written on them */
+	FString Plate;
 
 	/** Parked cars are frozen. Let this one move for a while. */
 	void WakeUp(float Seconds);
