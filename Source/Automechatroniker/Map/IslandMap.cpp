@@ -25,7 +25,6 @@
 #include "Async/Async.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
-#include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -772,7 +771,7 @@ void AIslandMap::ConnectPhone()
 	UHasanPhoneComponent::SetMapDrawer([](AHUD& Hud, const FBox2D& Area, double MetersWide)
 	{
 		AAutoHud* Mine = Cast<AAutoHud>(&Hud);
-		return Mine && Mine->Canvas && Mine->GetMap().DrawInto(Hud, *Mine->Canvas, Area, static_cast<float>(MetersWide));
+		return Mine && Mine->DrawMapInto(Area, static_cast<float>(MetersWide));
 	});
 	UHasanPhoneComponent::SetPlaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const UWorld* World, const FVector& Place)
 	{

@@ -22,6 +22,8 @@ public:
 
 	/** The big map and the waypoint */
 	FHudMap& GetMap() { return Map; }
+	/** Only while the HUD is being drawn, see FHudMap::DrawInto. */
+	bool DrawMapInto(const FBox2D& Area, float MetersWide) { return Canvas && Map.DrawInto(*this, *Canvas, Area, MetersWide); }
 
 private:
 	void DrawCrosshair();
