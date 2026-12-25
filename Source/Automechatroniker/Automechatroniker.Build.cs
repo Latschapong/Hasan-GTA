@@ -15,9 +15,18 @@ public class Automechatroniker : ModuleRules
 			"Engine",
 			"InputCore",
 			"EnhancedInput",
-			"PhysicsCore"
+			"PhysicsCore",
+			"ImageCore",
+			"RenderCore",
+			"RHI",
+			"ProceduralMeshComponent"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		// The car radio plays the songs from the PC
+		PrivateDependencyModuleNames.AddRange(new string[]
+		{
+			"MediaAssets",
+			"AudioMixer"
+		});
 	}
 }
