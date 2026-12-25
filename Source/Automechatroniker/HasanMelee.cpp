@@ -216,7 +216,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		return;
 	}
 	FPersonActing& Acting = *Hasan->Body->Acting;
-	const bool bBusy = !Hasan->GetController() || Hasan->Body->IsBusyWithCar() || Hasan->Body->IsTumbling() || Hasan->GetDownTime() >= 0.f || Hasan->IsRolling() || Hasan->GetOpenTrunk();
+	const bool bBusy = !Hasan->GetController() || Hasan->Body->IsBusyWithCar() || Hasan->Body->IsTumbling() || Hasan->GetDownTime() >= 0.f || Hasan->IsRolling() || Hasan->IsClimbing() || Hasan->GetOpenTrunk();
 	if (bBusy)
 	{
 		Interrupt();

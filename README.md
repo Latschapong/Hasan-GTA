@@ -24,7 +24,7 @@ Needs: Unreal Engine 5.9, Visual Studio 2026 with "Game development with C++" (M
 | Walk | W A S D | Left stick |
 | Look | Mouse | Right stick |
 | Sprint (hold) | Left Shift | A / Cross |
-| Jump | Space | X / Square |
+| Jump. In front of a wall, a fence or a car: over it or up on it (up to 2.3 m) | Space | X / Square |
 | Roll where the stick points (while aiming) | Space | X / Square |
 | Crouch and hide, up again | C | Left stick pressed |
 | Get into car | F | Y / Triangle |

@@ -11,6 +11,7 @@ class USpringArmComponent;
 class UCameraComponent;
 class AHasanCar;
 class UHasanBodyComponent;
+class UHasanClimbComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanMeleeComponent;
@@ -64,6 +65,9 @@ public:
 	/** He stands behind his own car and could open its trunk. */
 	bool IsAtTrunk() const { return bAtTrunk; }
 
+	/** Over a wall or up on something */
+	bool IsClimbing() const;
+
 	/** The quick roll while he aims */
 	bool IsRolling() const { return RollTime >= 0.f; }
 
@@ -102,6 +106,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanHealthComponent> Health;
+
+	/** Walls, fences, cars: up and over */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanClimbComponent> Climb;
 
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -261,6 +269,8 @@ private:
 
 	/** Aiming and the jump button: he rolls where the stick points, like in San Andreas. */
 	void StartRoll();
+	/** Where he wants to go: the stick, or straight ahead */
+	FVector FindWay() const;
 	void UpdateRoll(float DeltaSeconds);
 	void EndRoll();
 

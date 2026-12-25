@@ -8,6 +8,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanClimb.h"
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
@@ -109,7 +110,8 @@ void APeopleShow::Note(const TCHAR* What) const
 				(Person->GetMiddle() - Home.GetLocation()).X, (Person->GetMiddle() - Home.GetLocation()).Y, (Person->GetMiddle() - Home.GetLocation()).Z);
 		}
 	}
-	UE_LOG(LogAuto, Log, TEXT("Show %s / %s: Hasan %.2f, picture %.1f ms (slowest %.1f)%s"), SceneName, What, Hasan->Health->GetPart(),
+	const FVector Place = Home.InverseTransformPosition(Hasan->GetActorLocation());
+	UE_LOG(LogAuto, Log, TEXT("Show %s / %s: Hasan %.2f at %.0f %.0f %.0f, picture %.1f ms (slowest %.1f)%s"), SceneName, What, Hasan->Health->GetPart(), Place.X, Place.Y, Place.Z,
 		1000.f * PicturesTime / FMath::Max(1, Pictures), 1000.f * SlowestPicture, *Line);
 }
 
@@ -170,6 +172,38 @@ void APeopleShow::PutCar(double Ahead, double Side, float Yaw)
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Car = GetWorld()->SpawnActor<AHasanCar>(AHasanCar::StaticClass(), Home.TransformPosition(FVector(Ahead, Side, -29.0)), FRotator(0.0, Home.Rotator().Yaw + Yaw, 0.0), Params);
+}
+
+void APeopleShow::PutBlock(double Ahead, const FVector& HalfSize)
+{
+	if (Block.IsValid())
+	{
+		Block->Destroy();
+	}
+	// The cars only feel boxes
+	AActor* Wall = GetWorld()->SpawnActor<AActor>();
+	if (!Wall)
+	{
+		return;
+	}
+	UBoxComponent* Hard = NewObject<UBoxComponent>(Wall);
+	Wall->SetRootComponent(Hard);
+	Hard->SetBoxExtent(HalfSize);
+	Hard->SetCollisionProfileName(TEXT("BlockAll"));
+	Hard->RegisterComponent();
+	UStaticMeshComponent* Concrete = NewObject<UStaticMeshComponent>(Wall);
+	Concrete->SetupAttachment(Hard);
+	Concrete->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Concrete->SetRelativeScale3D(HalfSize / 50.0);
+	Concrete->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Concrete->RegisterComponent();
+	Wall->SetActorLocationAndRotation(Home.TransformPosition(FVector(Ahead, 0.0, HalfSize.Z - 92.0)), Home.Rotator());
+	Block = Wall;
+}
+
+void APeopleShow::StartClimbing()
+{
+	Note(Hasan->Climb->TryStart(Hasan->GetActorForwardVector(), 160.f, false) ? TEXT("climbs") : TEXT("does NOT climb"));
 }
 
 void APeopleShow::Plan()
@@ -274,9 +308,23 @@ void APeopleShow::Plan()
 	Picture(0.3f, TEXT("blast"));
 	Picture(3.5f, TEXT("blast-after"));
 
+	// ---- Over walls ----
+	const FVector BesideWall(-160.0, -430.0, 80.0);
+	Scene(TEXT("climb"), BesideWall, FVector(90.0, 0.0, 40.0));
+	Then(0.1f, [this]() { PutBlock(290.0, FVector(200.0, 150.0, 105.0)); });
+	Then(0.4f, [this]() { StartClimbing(); });
+	Picture(0.45f, TEXT("climb-hang"));
+	Picture(0.55f, TEXT("climb-up"));
+	Picture(1.4f, TEXT("climb-top"));
+	Scene(TEXT("vault"), BesideWall, FVector(90.0, 0.0, 0.0));
+	Then(0.1f, [this]() { PutBlock(110.0, FVector(12.0, 150.0, 47.0)); });
+	Then(0.4f, [this]() { StartClimbing(); });
+	Picture(0.55f, TEXT("vault"));
+	Then(1.2f, [this]() { Note(TEXT("after")); });
+
 	// ---- Cars ----
 	Scene(TEXT("lights"), FVector(620.0, -300.0, 60.0), FVector(250.0, 0.0, -20.0));
-	Then(0.1f, [this]() { PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
+	Then(0.1f, [this]() { if (Block.IsValid()) { Block->Destroy(); } PutCar(200.0, 0.0, 0.f); Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0))); });
 	Then(0.5f, [this]()
 	{
 		if (Car.IsValid())
@@ -331,24 +379,7 @@ void APeopleShow::Plan()
 	Then(1.2f, [this]()
 	{
 		SceneName = TEXT("windscreen");
-		// The cars only feel boxes
-		AActor* Wall = GetWorld()->SpawnActor<AActor>();
-		if (Wall)
-		{
-			UBoxComponent* Hard = NewObject<UBoxComponent>(Wall);
-			Wall->SetRootComponent(Hard);
-			Hard->SetBoxExtent(FVector(40.0, 200.0, 45.0));
-			Hard->SetCollisionProfileName(TEXT("BlockAll"));
-			Hard->RegisterComponent();
-			UStaticMeshComponent* Concrete = NewObject<UStaticMeshComponent>(Wall);
-			Concrete->SetupAttachment(Hard);
-			Concrete->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-			Concrete->SetRelativeScale3D(FVector(0.8, 4.0, 0.9));
-			Concrete->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Concrete->RegisterComponent();
-			Wall->SetActorLocationAndRotation(Home.TransformPosition(FVector(1150.0, 0.0, -45.0)), Home.Rotator());
-			Block = Wall;
-		}
+		PutBlock(1150.0, FVector(40.0, 200.0, 45.0));
 		if (Camera)
 		{
 			const FVector Place = Home.TransformPosition(FVector(1050.0, -700.0, 90.0));

@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
+#include "HasanClimb.h"
 #include "CarRadio.h"
 #include "HasanEars.h"
 #include "HasanHealth.h"
@@ -122,6 +123,7 @@ AHasanCharacter::AHasanCharacter()
 	Weapons = CreateDefaultSubobject<UHasanWeaponsComponent>(TEXT("Weapons"));
 	Melee = CreateDefaultSubobject<UHasanMeleeComponent>(TEXT("Melee"));
 	Health = CreateDefaultSubobject<UHasanHealthComponent>(TEXT("Health"));
+	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
 	Radio = CreateDefaultSubobject<UCarRadioComponent>(TEXT("Radio"));
 }
@@ -402,7 +404,7 @@ void AHasanCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 
 void AHasanCharacter::Move(const FInputActionValue& Value)
 {
-	if (!Controller || bTumbling || DownTime >= 0.f || IsRolling())
+	if (!Controller || bTumbling || DownTime >= 0.f || IsRolling() || IsClimbing())
 	{
 		return;
 	}
@@ -518,7 +520,7 @@ void AHasanCharacter::StartJump()
 		bSneaking = false; // first up, then jump
 		return;
 	}
-	if (!bTumbling && !IsRolling() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	if (!bTumbling && !IsRolling() && !IsClimbing() && DownTime < 0.f && JumpCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
 	{
 		if (Weapons->IsAiming())
 		{
@@ -530,10 +532,28 @@ void AHasanCharacter::StartJump()
 			Melee->Dodge();
 			return;
 		}
+		// Something in front of him? Then over it or up on it. The faster he runs the earlier he sees it
+		const float Fast = static_cast<float>(GetVelocity().Size2D());
+		if (!Body->IsBusyWithCar() && EnterCarCountdown < 0.f && Climb->TryStart(FindWay(), 105.f + 0.22f * Fast, Fast > 260.f))
+		{
+			bSneaking = false;
+			return;
+		}
 		// Bend the knees first. Short, so the button still feels direct, and shorter in a run
 		JumpCountdown = GetVelocity().Size2D() > 260.0 ? 0.05f : 0.12f;
 		Body->SetAboutToJump(true);
 	}
+}
+
+FVector AHasanCharacter::FindWay() const
+{
+	const FVector Stick = GetLastMovementInputVector().GetSafeNormal2D();
+	return Stick.IsNearlyZero() ? GetActorForwardVector() : Stick;
+}
+
+bool AHasanCharacter::IsClimbing() const
+{
+	return Climb->IsClimbing();
 }
 
 void AHasanCharacter::StartRoll()
@@ -600,6 +620,7 @@ void AHasanCharacter::EndRoll()
 
 void AHasanCharacter::Tumble(const FVector& LaunchVelocity)
 {
+	Climb->Cancel();
 	EndRoll();
 	bTumbling = true;
 	TumbleTime = 0.f;
@@ -775,6 +796,16 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	}
 
 	UpdateRoll(DeltaSeconds);
+	Climb->Update(DeltaSeconds);
+	if (Controller && !IsClimbing() && !bTumbling && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
+	{
+		// In the air he grabs an edge by himself, if the stick points there
+		const FVector Stick = GetLastMovementInputVector();
+		if (Stick.Size2D() > 0.4)
+		{
+			Climb->TryStart(Stick, 78.f, false);
+		}
+	}
 
 	if (EnterCarCountdown >= 0.f)
 	{
@@ -838,6 +869,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 		SetSlowMotion(false);
 		CloseTrunk();
 		EndRoll();
+		Climb->Cancel();
 		DownTime = 0.f;
 		SetSlowMotion(true);
 		StopAiming();
@@ -995,7 +1027,7 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || bTumbling || IsRolling() || Trunk.IsValid())
+	if (!Controller || bTumbling || IsRolling() || IsClimbing() || Trunk.IsValid())
 	{
 		return;
 	}
@@ -1182,7 +1214,7 @@ void AHasanCharacter::Interact()
 		CloseTrunk();
 		return;
 	}
-	if (!GetWorld() || bTumbling || IsRolling() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
+	if (!GetWorld() || bTumbling || IsRolling() || IsClimbing() || DownTime >= 0.f || Weapons->IsWheelOpen() || EnterCarCountdown >= 0.f || GetWorld()->GetTimeSeconds() - ControlChangedTime < 0.4f)
 	{
 		return;
 	}

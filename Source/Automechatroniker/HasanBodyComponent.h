@@ -52,12 +52,29 @@ struct FHasanPose
 	static FHasanPose OutOfBreath(float Time);
 	/** Curled up for a roll. */
 	static FHasanPose Curl();
+	/** Climbing. 1 hangs with stretched arms, 2 chest over the edge, 3 a knee on top, 4 low on both feet, 5 to 7 vaulting: takes off, over it, down */
+	static FHasanPose Climb(int32 Stage, float Time);
 	/** Small things he does while waiting. Kind: 0 phone, 1 scratches his belly, 2 stretches. */
 	static FHasanPose Bored(int32 Kind, float Time);
 	/** Halfway into the car: one leg in, head down. */
 	static FHasanPose StepIntoCar();
 	/** Steer: -1 (left) to 1 (right) */
 	static FHasanPose Drive(float Steer);
+};
+
+/** Where he is while he climbs: see UHasanClimbComponent. */
+struct FClimbPose
+{
+	/** Between these two poses (0 = as always), and how far (0..1) */
+	float StageA = 0.f;
+	float StageB = 0.f;
+	float Part = 0.f;
+	float Seconds = 0.f;
+	/** 1 = the lower foot stands on something */
+	float Floor = 1.f;
+	/** Left, right: 1 = holds on to its place in the world */
+	float Hands[2] = { 0.f, 0.f };
+	FVector Places[2] = { FVector::ZeroVector, FVector::ZeroVector };
 };
 
 /** What the body has to know about the gun in his hands. In the gun's own space: its middle is where the right hand holds it. */
@@ -125,6 +142,8 @@ public:
 	int32 GetStepCount() const { return StepCount; }
 
 	/** Low and quiet */
+	/** Climbing: 1 = follow this pose, 0 = finished, glide back to normal */
+	void SetClimb(float Amount, const FClimbPose& NewClimb) { WantedClimb = Amount; if (Amount > 0.f) { ClimbPose = NewClimb; } }
 	void SetSneaking(bool bNewSneaking) { bSneaking = bNewSneaking; }
 	float GetSneak() const { return SneakAlpha; }
 	/** 0 = fine, 1 = he drags one leg and holds his side */
@@ -173,7 +192,7 @@ public:
 	const TArray<FVector>& GetBentPositions() const { return BentPositions.Num() > 0 ? BentPositions : RestSections[0].Positions; }
 	const TArray<FVector>& GetBentNormals() const { return BentNormals.Num() > 0 ? BentNormals : RestSections[0].Normals; }
 	/** Does he need his left hand for a car right now? */
-	bool IsLeftHandBusy() const { return Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
+	bool IsLeftHandBusy() const { return WantedClimb > 0.f || Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
 	/** On: his legs give way and he falls on his back. Off: he stands again, at once. */
@@ -239,6 +258,9 @@ private:
 	TArray<FColor> BloodColors;
 	float PaintPause = 0.f;
 	bool bPaintNeeded = false;
+	FClimbPose ClimbPose;
+	float WantedClimb = 0.f;
+	float ClimbAlpha = 0.f;
 	bool bSneaking = false;
 	float SneakAlpha = 0.f;
 	float WantedLimp = 0.f;
