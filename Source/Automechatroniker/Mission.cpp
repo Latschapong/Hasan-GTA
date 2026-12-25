@@ -1,16 +1,17 @@
 // Grand Theft Automechatroniker
 
 #include "Mission.h"
-#include "Flat.h"
 #include "EdiDeals.h"
 #include "Automechatroniker.h"
 #include "AutoSave.h"
+#include "Flat.h"
 #include "GarageJobs.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
+#include "KebabStand.h"
 #include "MissionNightShift.h"
 #include "Police.h"
 #include "UsePlace.h"
@@ -430,7 +431,14 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	{
 		if (It->IsOwned())
 		{
-			OutMarkers.Add({ It->GetActorLocation(), It->GetFlatName(), true });
+			OutMarkers.Add({ It->GetActorLocation(), It->GetFlatName(), true, true });
+		}
+	}
+	for (TActorIterator<AKebabStand> It(GetWorld()); It; ++It)
+	{
+		if (It->IsOwned())
+		{
+			OutMarkers.Add({ It->GetActorLocation(), It->GetStandName(), true, true });
 		}
 	}
 	bool bJobs = false;

@@ -54,7 +54,7 @@ struct FMissionMarker
 	FString Name;
 	/** A mission begins there. Otherwise it is where he has to go now */
 	bool bStart = false;
-	/** Only a job at the garage: no need to see it from far away */
+	/** Only a job at the garage, or a place that he owns: no need to see it from far away */
 	bool bJob = false;
 };
 

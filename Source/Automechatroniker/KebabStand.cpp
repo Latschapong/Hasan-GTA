@@ -2,12 +2,14 @@
 
 #include "KebabStand.h"
 #include "AutoModel.h"
+#include "AutoSave.h"
 #include "GameClock.h"
 #include "GunSounds.h"
 #include "HasanBelly.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "Mission.h"
@@ -113,6 +115,24 @@ namespace
 		TEXT("Closer! My arm isn't two metres long!"),
 		TEXT("Shall I throw it? I throw badly. Closer!") };
 
+	const TCHAR* const CookSoldLines[] = {
+		TEXT("Sold! From today you're the Chef, Chef. I stay the one who works."),
+		TEXT("Thank you, Chef. The fat trap is yours now too. Congratulations.") };
+	const TCHAR* const CookBossLines[] = {
+		TEXT("Chef! The real one this time! What will it be?"),
+		TEXT("Boss! Business is good! Don't look at the fridge!"),
+		TEXT("Chef, somebody wanted to pay with a bus ticket. I gave change.") };
+	const TCHAR* const CookTillLines[] = {
+		TEXT("Here, Chef. It's all there. Almost all. It's most of it."),
+		TEXT("Count it at home, not in front of the customers."),
+		TEXT("Smells of onions, but the bank takes it.") };
+	const TCHAR* const CookEmptyLines[] = { TEXT("Chef, you've only just emptied it. Let the people get hungry first.") };
+
+	constexpr int32 StandFrancs = 14000;
+	/** Per hour of the game clock. After two days the till is full, and the cook stops counting */
+	constexpr float StandEarns = 60.f;
+	constexpr float StandTillFull = 48.f * StandEarns;
+
 	void AddKebabWall(AActor& Owner, const FVector& Low, const FVector& Top)
 	{
 		UBoxComponent* Wall = NewObject<UBoxComponent>(&Owner);
@@ -128,9 +148,9 @@ namespace
 AKebabStand::AKebabStand()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	const auto AddMesh = [this](const TCHAR* Name, const FVector& Place)
+	const auto AddMesh = [this](const TCHAR* MeshName, const FVector& Place)
 	{
-		UProceduralMeshComponent* Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(Name);
+		UProceduralMeshComponent* Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(MeshName);
 		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		if (RootComponent)
 		{
@@ -143,9 +163,9 @@ AKebabStand::AKebabStand()
 		}
 		return Mesh;
 	};
-	const auto AddLamp = [this](const TCHAR* Name, const FVector& Place, float Radius)
+	const auto AddLamp = [this](const TCHAR* LampName, const FVector& Place, float Radius)
 	{
-		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(Name);
+		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(LampName);
 		Light->SetupAttachment(RootComponent);
 		Light->SetRelativeLocation(Place);
 		Light->SetLightColor(FLinearColor(1.f, 0.88f, 0.68f));
@@ -164,7 +184,7 @@ AKebabStand::AKebabStand()
 	OutsideLamps.Add(AddLamp(TEXT("RoofLamp"), FVector(150.0, 0.0, 400.0), 500.f));
 }
 
-AKebabStand* AKebabStand::Put(UWorld* World, const FVector& Ground, float Yaw)
+AKebabStand* AKebabStand::Put(UWorld* World, const FVector& Ground, float Yaw, const FString& NewName)
 {
 	if (!World)
 	{
@@ -172,7 +192,34 @@ AKebabStand* AKebabStand::Put(UWorld* World, const FVector& Ground, float Yaw)
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	return World->SpawnActor<AKebabStand>(AKebabStand::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	AKebabStand* Stand = World->SpawnActor<AKebabStand>(AKebabStand::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	if (!Stand || NewName.IsEmpty())
+	{
+		return Stand;
+	}
+	Stand->Name = NewName;
+	const TWeakObjectPtr<AKebabStand> Self(Stand);
+	const FString Key = TEXT("Stand.") + NewName;
+	AutoSaves::AddPart(Key,
+		[Self, Key](UAutoSaveGame& Game)
+		{
+			if (Self.IsValid())
+			{
+				Game.Numbers.Add(Key, Self->bOwned ? 1.0 : 0.0);
+				Game.Numbers.Add(Key + TEXT(".Till"), Self->Till);
+			}
+		},
+		[Self, Key](const UAutoSaveGame& Game)
+		{
+			if (Self.IsValid())
+			{
+				Self->bOwned = Game.Numbers.FindRef(Key) > 0.5;
+				Self->Till = static_cast<float>(Game.Numbers.FindRef(Key + TEXT(".Till")));
+				// The clock has been set as well: that is not time that has passed
+				Self->LastHour = -1.0;
+			}
+		});
+	return Stand;
 }
 
 void AKebabStand::BeginPlay()
@@ -316,7 +363,7 @@ void AKebabStand::OpenList(AHasanCharacter& Hasan, AHasanCar* NewCar)
 	Car = NewCar;
 	const FVector Customer = NewCar ? NewCar->GetActorLocation() + FVector(0.0, 0.0, 60.0) : Hasan.GetActorLocation() + FVector(0.0, 0.0, 60.0);
 	Cook->LookTo(Customer, 8.f);
-	if (Hasan.Belly->IsFull())
+	if (Hasan.Belly->IsFull() && !HasBusiness())
 	{
 		SayOne(CookFullLines);
 		Car = nullptr;
@@ -336,7 +383,7 @@ void AKebabStand::OpenList(AHasanCharacter& Hasan, AHasanCar* NewCar)
 	OrderTime = 0.f;
 	Menu.Row = 0;
 	Menu.Title = TEXT("Dürüm Drive");
-	SayOne(NewCar ? MakeArrayView(CookWindowLines) : MakeArrayView(CookHelloLines));
+	SayOne(bOwned ? MakeArrayView(CookBossLines) : NewCar ? MakeArrayView(CookWindowLines) : MakeArrayView(CookHelloLines));
 	Describe(Hasan);
 	FListMenu::Show(this, &Menu);
 }
@@ -348,15 +395,25 @@ void AKebabStand::Describe(const AHasanCharacter& Hasan)
 	Menu.Rows.Reset();
 	if (Order == EOrder::Dish)
 	{
-		for (const FDish& Each : Dishes)
+		for (int32 Which = 0; Which < NumDishes; ++Which)
 		{
 			FListRow OnList;
-			OnList.Name = Each.Name;
-			OnList.State = UHasanWalletComponent::ToText(Each.Francs);
-			OnList.Look = Each.Francs > Money ? EListLook::Red : EListLook::Normal;
+			OnList.Name = Dishes[Which].Name;
+			OnList.State = UHasanWalletComponent::ToText(GetPrice(Which));
+			OnList.Look = GetPrice(Which) > Money ? EListLook::Red : EListLook::Normal;
 			Menu.Rows.Add(OnList);
 		}
-		Menu.Text = Dishes[FMath::Clamp(Menu.Row, 0, NumDishes - 1)].Text;
+		if (HasBusiness())
+		{
+			FListRow Business;
+			Business.Name = bOwned ? TEXT("Take the till") : TEXT("Buy the stand");
+			Business.State = UHasanWalletComponent::ToText(bOwned ? GetTill() : StandFrancs);
+			Business.Look = !bOwned && StandFrancs > Money ? EListLook::Red : EListLook::Normal;
+			Menu.Rows.Add(Business);
+		}
+		Menu.Text = Menu.Row < NumDishes ? FString(Dishes[FMath::Max(0, Menu.Row)].Text)
+			: bOwned ? FString::Printf(TEXT("About %s in an hour. After two days the till is full, and what comes then is eaten by the cook."), *UHasanWalletComponent::ToText(FMath::RoundToInt32(StandEarns)))
+			: FString(TEXT("The hut, the spit, the cook and the smell. It earns money day and night, and the owner eats for half the price."));
 		Menu.Keys = Car.IsValid() ? TEXT("Enter / A: order      Backspace / B: drive on") : TEXT("Enter / A: order      Backspace / B: leave");
 		return;
 	}
@@ -378,9 +435,19 @@ void AKebabStand::Confirm(AHasanCharacter& Hasan)
 		Pay(Hasan);
 		return;
 	}
+	if (Menu.Row >= NumDishes)
+	{
+		DoBusiness(Hasan);
+		return;
+	}
+	if (Hasan.Belly->IsFull())
+	{
+		SayOne(CookFullLines);
+		return;
+	}
 	Dish = FMath::Clamp(Menu.Row, 0, NumDishes - 1);
 	Style = 0;
-	if (Dishes[Dish].Francs > Hasan.Wallet->GetCash() + Hasan.Wallet->GetAccount())
+	if (GetPrice(Dish) > Hasan.Wallet->GetCash() + Hasan.Wallet->GetAccount())
 	{
 		SayOne(CookPoorLines);
 		return;
@@ -398,7 +465,7 @@ void AKebabStand::Confirm(AHasanCharacter& Hasan)
 
 void AKebabStand::Pay(AHasanCharacter& Hasan)
 {
-	if (!Hasan.Wallet->Pay(Dishes[Dish].Francs))
+	if (!Hasan.Wallet->Pay(GetPrice(Dish)))
 	{
 		SayOne(CookPoorLines);
 		EndOrder(Hasan);
@@ -414,6 +481,53 @@ void AKebabStand::Pay(AHasanCharacter& Hasan)
 	{
 		WatchSpit(true);
 	}
+}
+
+int32 AKebabStand::GetPrice(int32 Which) const
+{
+	return bOwned ? (Dishes[Which].Francs + 1) / 2 : Dishes[Which].Francs;
+}
+
+void AKebabStand::DoBusiness(AHasanCharacter& Hasan)
+{
+	if (bOwned)
+	{
+		const int32 Francs = GetTill();
+		if (Francs <= 0)
+		{
+			SayOne(CookEmptyLines);
+			return;
+		}
+		Till -= Francs;
+		Hasan.Wallet->AddCash(Francs);
+		SayOne(CookTillLines);
+	}
+	else
+	{
+		if (!Hasan.Wallet->Pay(StandFrancs))
+		{
+			SayOne(CookPoorLines);
+			return;
+		}
+		bOwned = true;
+		Till = 0.f;
+		SayOne(CookSoldLines);
+		Hasan.Phone->Bring(EContact::Mama, TEXT("Zemi, the whole stairwell says you have bought a kebab stand. My son, a businessman! Papa asks if family eats for free."));
+		UE_LOG(LogTemp, Log, TEXT("Bought: the stand %s"), *Name);
+	}
+	UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, ToWorld(CookHatch + FVector(60.0, 60.0, 100.0)), 0.7f);
+	Describe(Hasan);
+}
+
+void AKebabStand::Earn()
+{
+	const double Hour = GameClock::GetHour(GetWorld());
+	// A spit without a cook earns nothing
+	if (bOwned && LastHour >= 0.0 && (!Cook.IsValid() || HasCook()))
+	{
+		Till = FMath::Min(StandTillFull, Till + StandEarns * static_cast<float>(FMath::Fmod(Hour - LastHour + 24.0, 24.0)));
+	}
+	LastHour = Hour;
 }
 
 void AKebabStand::WatchSpit(bool bWatch)
@@ -536,7 +650,10 @@ void AKebabStand::UpdateOrder(AHasanCharacter& Hasan, float DeltaSeconds)
 		}
 		else if (Key == EListKey::Back)
 		{
-			SayOne(CookNothingLines);
+			if (!bOwned)
+			{
+				SayOne(CookNothingLines);
+			}
 			EndOrder(Hasan);
 		}
 		return;
@@ -592,6 +709,7 @@ void AKebabStand::Tick(float DeltaSeconds)
 		Light->SetIntensity(GameClock::IsNight(GetWorld()) ? 7000.f : 0.f);
 	}
 	UpdateCook(*Hasan);
+	Earn();
 	if ((Hasan->GetActorLocation() - GetActorLocation()).Size2D() < 20000.0)
 	{
 		Turned = FMath::Fmod(Turned + DeltaSeconds, 3600.0);

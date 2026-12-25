@@ -31,7 +31,13 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	static AKebabStand* Put(UWorld* World, const FVector& Ground, float Yaw);
+	/** Name: of the place, for the map and the saved game, so it should never change. Without one the stand is not for sale */
+	static AKebabStand* Put(UWorld* World, const FVector& Ground, float Yaw, const FString& Name = FString());
+
+	const FString& GetStandName() const { return Name; }
+	bool IsOwned() const { return bOwned; }
+	/** What it has earned for him, in francs */
+	int32 GetTill() const { return FMath::FloorToInt32(Till); }
 
 	enum class EOrder : uint8
 	{
@@ -72,6 +78,12 @@ private:
 	/** He goes on, with or without something to eat */
 	void EndOrder(AHasanCharacter& Hasan);
 	void WatchSpit(bool bWatch);
+	/** The row below the food: buying the stand, or taking what it has earned */
+	bool HasBusiness() const { return !Car.IsValid() && !Name.IsEmpty(); }
+	void DoBusiness(AHasanCharacter& Hasan);
+	int32 GetPrice(int32 Which) const;
+	/** The stand earns while the clock runs, also while he sleeps */
+	void Earn();
 
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UProceduralMeshComponent> Hut;
@@ -112,4 +124,9 @@ private:
 	float LinePause = 0.f;
 	int32 Topic = 0;
 	double Turned = 0.0;
+
+	FString Name;
+	bool bOwned = false;
+	float Till = 0.f;
+	double LastHour = -1.0;
 };
