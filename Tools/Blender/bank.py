@@ -310,7 +310,7 @@ def vault_door():
     g = VAULT_R / 80
     ring = lambda x, r: tube_ring((x, c, 0), (1, 0, 0), r * g, r * g, 44, ref=(0, 1, 0))
     m.loft([ring(x, r) for x, r in ((-20, .1), (-20, 69), (-16, 72), (4, 73), (4, 79), (8, 80), (17, 80), (20, 77), (20, 60), (17, 58), (17, .1))], STEEL, smooth=False)
-    m.loft([ring(x, r) for x, r in ((17.2, 44), (21, 43), (21, 36), (17.2, 35))], BRASS, smooth=False)
+    m.loft([ring(x, r) for x, r in ((17.2, 44), (21, 43), (21, 36), (17.2, 35))], BRASS, smooth=False, cap0=False, cap1=False)
     for i in range(12):                                                          # bolts all around
         a = 2 * math.pi * i / 12
         y, z = math.cos(a), math.sin(a)

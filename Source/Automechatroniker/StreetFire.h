@@ -41,6 +41,8 @@ public:
 	void SetAlight(ACharacter* Who, float Seconds);
 
 	bool IsBurning(const ACharacter* Who) const;
+	/** Does the ground burn there? */
+	bool IsBurningAt(const FVector& Place, double Radius) const;
 	int32 CountBurning() const;
 	int32 CountSpots() const;
 

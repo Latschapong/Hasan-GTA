@@ -379,6 +379,18 @@ bool AStreetFire::IsBurning(const ACharacter* Who) const
 	return People.ContainsByPredicate([Who](const FBurning& Person) { return Person.Who == Who; });
 }
 
+bool AStreetFire::IsBurningAt(const FVector& Place, double Radius) const
+{
+	for (const FSpot& Spot : Spots)
+	{
+		if (Spot.Radius > 0.f && Spot.Burnt >= 0.f && !Spot.bSoot && (Spot.Place - Place).Size() < Radius + Spot.Radius)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void AStreetFire::UpdatePeople(float DeltaSeconds)
 {
 	// ---- Who stands in it? ----

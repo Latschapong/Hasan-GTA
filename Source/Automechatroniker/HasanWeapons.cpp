@@ -10,6 +10,7 @@
 #include "Citizen.h"
 #include "CrashEffects.h"
 #include "Crate.h"
+#include "PetrolStation.h"
 #include "SpeedCamera.h"
 #include "DemoStreet.h"
 #include "Explosive.h"
@@ -1497,7 +1498,7 @@ ESurfaceKind UHasanWeaponsComponent::FindSurface(const FBulletHit& Hit)
 	{
 		return ESurfaceKind::Wood;
 	}
-	if (Hit.Actor && Hit.Actor->IsA<ASpeedCamera>())
+	if (Hit.Actor && (Hit.Actor->IsA<ASpeedCamera>() || Hit.Actor->IsA<APetrolStation>()))
 	{
 		return ESurfaceKind::Metal;
 	}
@@ -1645,6 +1646,10 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 	if (ASpeedCamera* Camera = Cast<ASpeedCamera>(Hit.Actor))
 	{
 		Camera->TakeHit(Hit.Point, Power);
+	}
+	if (APetrolStation* Station = Cast<APetrolStation>(Hit.Actor))
+	{
+		Station->TakeHit(Hit.Point, Power, GetOwner());
 	}
 	return false;
 }

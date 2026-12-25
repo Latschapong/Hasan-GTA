@@ -8,6 +8,7 @@
 #include "Crate.h"
 #include "ImpoundYard.h"
 #include "Laedeli.h"
+#include "PetrolStation.h"
 #include "SpeedCamera.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
@@ -336,6 +337,10 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 		It->TakeBlast(Away, Push);
 	}
 	for (TActorIterator<ALaedeli> It(World); It; ++It)
+	{
+		It->TakeBlast(Location, Power);
+	}
+	for (TActorIterator<APetrolStation> It(World); It; ++It)
 	{
 		It->TakeBlast(Location, Power);
 	}

@@ -30,6 +30,7 @@
 #include "ModelData/Laedeli.inl"
 #include "ModelData/SafeDial.inl"
 #include "ModelData/SafeDoor.inl"
+#include "ModelData/StationShop.inl"
 
 namespace
 {
@@ -54,6 +55,10 @@ namespace
 		TEXT("Grüezi mitenand. The gipfeli are fresh. From yesterday, but fresh."),
 		TEXT("Another apprentice. Hands out of the pockets."),
 		TEXT("Grüezi. No, we have no toilet. Everybody asks.") };
+	const TCHAR* const StationHelloLines[] = {
+		TEXT("Hoi. Which pump? No car? What are you doing at a petrol station then?"),
+		TEXT("Hoi. No smoking. Not outside either. Especially not outside."),
+		TEXT("Hoi. The toilet key is on that hubcap. Bring back both.") };
 	const TCHAR* const ClerkHandsLines[] = {
 		TEXT("Jesses! Take it easy, take it easy!"),
 		TEXT("Again?! It is only Tuesday!"),
@@ -106,6 +111,13 @@ namespace
 		{ TEXT("Energy drink \"Muni\""), 3, EGoods::Drink, 100.f, TEXT("Tastes like melted gummy bears and bad decisions. Fills up his breath.") },
 		{ TEXT("Rubbellos"), 5, EGoods::Ticket, 0.f, TEXT("You can win up to 5'000 francs. You can also not.") } };
 	constexpr int32 NumShopGoods = UE_ARRAY_COUNT(ShopGoods);
+	const FShopGoods StationGoods[] = {
+		{ TEXT("Hot dog"), 7, EGoods::Food, 45.f, TEXT("It has been turning since Tuesday. By now it knows everybody.") },
+		{ TEXT("Sandwich in a triangle"), 9, EGoods::Food, 60.f, TEXT("Egg and something. The something is a trade secret.") },
+		{ TEXT("Landjäger, two pieces"), 5, EGoods::Food, 40.f, TEXT("Dried sausage. Lasts longer than the car.") },
+		{ TEXT("Energy drink \"Muni XXL\""), 6, EGoods::Drink, 100.f, TEXT("One litre. The doctor on the can is not a real doctor. Fills up his breath.") },
+		{ TEXT("Rubbellos"), 5, EGoods::Ticket, 0.f, TEXT("You can win up to 5'000 francs. You can also not.") } };
+	static_assert(UE_ARRAY_COUNT(StationGoods) == UE_ARRAY_COUNT(ShopGoods), "Both shops have as many rows");
 
 	/** How near the dial has to be for a click, in numbers */
 	constexpr double DialClose = 7.0;
@@ -143,7 +155,7 @@ ALaedeli::ALaedeli()
 	OfficeLamp->SetCastShadows(false);
 }
 
-ALaedeli* ALaedeli::Put(UWorld* World, const FVector& Ground, float Yaw)
+ALaedeli* ALaedeli::Put(UWorld* World, const FVector& Ground, float Yaw, ELaedeliStyle NewStyle)
 {
 	if (!World)
 	{
@@ -151,7 +163,15 @@ ALaedeli* ALaedeli::Put(UWorld* World, const FVector& Ground, float Yaw)
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	return World->SpawnActor<ALaedeli>(ALaedeli::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	ALaedeli* Shop = World->SpawnActor<ALaedeli>(ALaedeli::StaticClass(), Ground, FRotator(0.0, Yaw, 0.0), Params);
+	if (Shop && NewStyle == ELaedeliStyle::Station)
+	{
+		Shop->Style = NewStyle;
+		Shop->Place->ClearAllMeshSections();
+		AutoModels::Build(Shop->Place, AutoData_StationShop::Model);
+		Shop->SignLamp->SetLightColor(FLinearColor(1.f, 0.7f, 0.42f));
+	}
+	return Shop;
 }
 
 void ALaedeli::BeginPlay()
@@ -287,7 +307,14 @@ void ALaedeli::Greet()
 {
 	if (Robbery == ERobbery::None)
 	{
-		SayOne(ClerkHelloLines);
+		if (Style == ELaedeliStyle::Station)
+		{
+			SayOne(StationHelloLines);
+		}
+		else
+		{
+			SayOne(ClerkHelloLines);
+		}
 	}
 }
 
@@ -647,7 +674,7 @@ void ALaedeli::OpenList(AHasanCharacter& Hasan)
 {
 	bListOpen = true;
 	Menu.Row = 0;
-	Menu.Title = TEXT("Lädeli 24");
+	Menu.Title = Style == ELaedeliStyle::Station ? TEXT("Spritzli Shop") : TEXT("Lädeli 24");
 	Menu.Keys = TEXT("Enter / A: buy      Backspace / B: leave");
 	Hasan.Freeze(true);
 	DescribeList(Hasan);
@@ -660,7 +687,7 @@ void ALaedeli::DescribeList(const AHasanCharacter& Hasan)
 	const int32 Money = Hasan.Wallet->GetCash() + Hasan.Wallet->GetAccount();
 	Menu.Purse = UHasanWalletComponent::ToText(Money);
 	Menu.Rows.Reset();
-	for (const FShopGoods& Each : ShopGoods)
+	for (const FShopGoods& Each : Style == ELaedeliStyle::Station ? StationGoods : ShopGoods)
 	{
 		FListRow Goods;
 		Goods.Name = Each.Name;
@@ -668,12 +695,12 @@ void ALaedeli::DescribeList(const AHasanCharacter& Hasan)
 		Goods.Look = Each.Francs > Money ? EListLook::Red : EListLook::Normal;
 		Menu.Rows.Add(Goods);
 	}
-	Menu.Text = ShopGoods[FMath::Clamp(Menu.Row, 0, NumShopGoods - 1)].Text;
+	Menu.Text = (Style == ELaedeliStyle::Station ? StationGoods : ShopGoods)[FMath::Clamp(Menu.Row, 0, NumShopGoods - 1)].Text;
 }
 
 void ALaedeli::Buy(AHasanCharacter& Hasan)
 {
-	const FShopGoods& Goods = ShopGoods[FMath::Clamp(Menu.Row, 0, NumShopGoods - 1)];
+	const FShopGoods& Goods = (Style == ELaedeliStyle::Station ? StationGoods : ShopGoods)[FMath::Clamp(Menu.Row, 0, NumShopGoods - 1)];
 	if (!Hasan.Wallet->Pay(Goods.Francs))
 	{
 		Clerk->Say(TEXT("This is not a charity. The charity is opposite."), 3.f);

@@ -13,6 +13,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `radar.py` | The speed camera and its foot |
 | `gunparts.py` | Silencer, torch, sights and magazines for the guns, and the stand on Edi's table |
 | `headwear.py` | Hats and glasses for Hasan |
+| `station.py` | The petrol station: roof and price column, a pump, its wreck, the nozzle. Its shop is the second look in `laedeli.py` |
 | `bank.py` | The bank: hall and counter, the vault with its round door, and the notes in it |
 | `laedeli.py` | The village shop, its door, the safe with its dial, and the bag for the loot |
 | `stylists.py` | The clothes shop and the barber. The same walls, window and door as the village shop |

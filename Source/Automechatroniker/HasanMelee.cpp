@@ -6,6 +6,7 @@
 #include "Citizen.h"
 #include "CrashEffects.h"
 #include "Crate.h"
+#include "PetrolStation.h"
 #include "SpeedCamera.h"
 #include "Explosive.h"
 #include "Gore.h"
@@ -722,6 +723,15 @@ void UHasanMeleeComponent::LandOnThings()
 		}
 		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitMetal, Hit.Point, bTool ? 0.9f : 0.4f);
 		Camera->TakeHit(Hit.Point, bTool ? 0.4f : bHeavyBlow ? 0.2f : 0.05f);
+	}
+	else if (APetrolStation* Station = Cast<APetrolStation>(Hit.Actor))
+	{
+		if (bTool && Effects)
+		{
+			Effects->AddSparks(Hit.Point, Hit.Normal, FVector::ZeroVector, 8, 0.4f);
+		}
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitMetal, Hit.Point, bTool ? 0.9f : 0.4f);
+		Station->TakeHit(Hit.Point, bTool ? 0.4f : 0.05f, GetOwner());
 	}
 	else
 	{
