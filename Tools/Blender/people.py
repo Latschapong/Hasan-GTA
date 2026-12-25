@@ -342,13 +342,23 @@ class Person:
         q = np.stack([x * 0.25, (y * 0.75 - z * 0.55) * 0.35 + side * 5, z * 0.8 + y * 0.6], -1)
         tight = 0.6 if self.c.top in ("suit", "tee", "denim") else 1.0
         out = out + (1 - sleeve) * ridges(q, 8.0, 8) * (0.3 + 0.35 * np.exp(-((z - 104) / 9) ** 2)) * tight
-        return out - 0.2 + noise(p, 9, 8, 2) * 0.25
+        out = out - 0.2 + noise(p, 9, 8, 2) * 0.25
+        if self.c.top == "tank":                                 # skin has no folds
+            return out * ramp(m[..., 1], self.tank_strap(z) + 1.5, self.tank_strap(z) - 1.5) * ramp(z, 139, 134)
+        return out
+
+    def tank_strap(self, z):
+        """How wide the tank top is at this height"""
+        return 5.6 + 5.4 * ramp(z, 134, 124) + 6.0 * ramp(z, 124, 116)
 
     def sleeve(self, m):
         a = self.c.arm + self.loose
         end = self.elbow + V(0.0, -0.4, 7.0) if self.bare_arms else self.wrist
+        if self.c.top == "tank":                                 # bare: the shoulder muscle, then it disappears below the skin of the arm
+            muscle = ellipsoid(m, self.shoulder + V(0.2, 0.9, -4.5), (a * 0.98, a * 0.86, a * 1.35))
+            return join(chain(m, [self.shoulder, self.elbow + V(0, -0.4, 14), self.elbow + V(0, -0.4, 8)], [a + 0.2, a - 0.45, a - 2.2], 1.0), muscle, 2.0)
         if self.bare_arms:
-            return chain(m, [self.shoulder, end], [a + 1.0, a - 0.4 if self.c.top == "tank" else a + 0.5], 1.5)
+            return chain(m, [self.shoulder, end], [a + 1.0, a + 0.5], 1.5)
         return chain(m, [self.shoulder, self.elbow, end], [a + 1.1, a * 0.93, a * 0.72 + (1.0 if self.c.top == "puffer" else 0.6)], 1.5)
 
     def trunk(self, m, grow):
@@ -382,11 +392,15 @@ class Person:
         d = np.where(free > 0, np.maximum(d, 2.6 * free - arm - 6 * (1 - free)), d)
         fold = self.cloth_folds(p, arm)
         d = np.where(free >= 1, np.minimum(d, arm), join(d, arm, 4.0)) - fold
+        if c.top == "tank":                                      # from the neck to the shoulder
+            d = join(d, cone(m, (-3.6, 3.0, 150.0), (-2.0, self.shoulder[1] - 6.0, 141.5), 3.0, 4.4), 4.0)
         # hem and cuffs are cut straight
         on_arm = (arm < 2.4) & (z < 130)
         low = (self.wrist - self.elbow) / np.linalg.norm(self.wrist - self.elbow)
-        tip = (m - (self.elbow + V(0, -0.4, 6.0) if self.bare_arms else self.wrist)) @ (V(0.02, 0.15, -1) if self.bare_arms else low)
+        tip = (m - (self.elbow + V(0, -0.4, 7.0 if c.top == "tank" else 6.0) if self.bare_arms else self.wrist)) @ (V(0.02, 0.15, -1) if self.bare_arms else low)
         d = np.where(on_arm, np.maximum(d, tip), np.maximum(d, self.low_hem - z))
+        if c.top == "tank":                                      # the skin goes on into the neck
+            return d
         # neck: a collar, with a hole for the neck
         width = 6.0 if c.female else 7.2 + max(0, c.jaw - 1) * 6
         high = {"coat": 1.9, "puffer": 2.4, "work": 1.7, "suit": 1.0, "denim": 1.2, "cardigan": 0.8, "tee": 0.3, "police": 1.6, "tank": 0.05, "vest": 1.7, "track": 1.9}[c.top]
@@ -679,7 +693,7 @@ class Person:
             col = lay(col, gold * (0.75 + 0.45 * np.sign(np.sin(np.arctan2(z - 143.0, p[..., 1]) * 26)))[..., None], opening * (z < 143) * ramp(link, 0.16, 0.09))
         if style == "tank":
             skin = self.colour("skin") * V(1.02, 0.98, 0.96)
-            strap = 5.6 + 5.4 * ramp(z, 134, 124) + 6.0 * ramp(z, 124, 116)     # how wide the shirt is at this height
+            strap = self.tank_strap(z)
             neck = np.where(n[..., 0] > 0, 131.0 + 0.16 * y ** 2, 139.0 + 0.16 * y ** 2)
             bare = np.maximum(ramp(y, strap - 0.25, strap + 0.25), ramp(z, neck - 0.3, neck + 0.3)) * (z > 104)
             bare = np.maximum(bare, ramp(arm, 1.0, 0.6) * (y > strap - 1))

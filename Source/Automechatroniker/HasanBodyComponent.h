@@ -224,6 +224,10 @@ public:
 	bool IsLeftHandBusy() const { return WantedClimb > 0.f || Seated > 0.f || ScriptedSpeed >= 0.f || (Reach > 0.f && DoorSide < 0.f); }
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
+	/** What he wears, one of the outfits in his wardrobe. 0 = the black hoodie */
+	void Dress(int32 NewOutfit);
+	int32 GetOutfit() const { return Outfit; }
+	static int32 GetNumOutfits();
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
@@ -334,6 +338,7 @@ private:
 	FTransform LeftCarryPlace;
 	FTransform ChestMove;
 	bool bAttentive = false;
+	int32 Outfit = 0;
 
 	TUniquePtr<class FPersonRagdoll> Ragdoll;
 	bool bLimp = false;

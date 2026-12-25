@@ -6,6 +6,7 @@
 #include "GunSounds.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanHome.h"
 #include "HasanWeapons.h"
 #include "StreetPeople.h"
 #include "UsePlace.h"
@@ -156,6 +157,8 @@ void ATiefgarage::BeginPlay()
 		return true;
 	};
 	UsePlaces::Add(Fuses);
+
+	AHasanHome::Put(this);
 }
 
 bool ATiefgarage::IsAtFuses(const AHasanCharacter& Hasan) const

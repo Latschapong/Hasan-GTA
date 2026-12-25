@@ -133,7 +133,7 @@ def main():
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
-        export_sculpture(hasan, "Hasan", 2048, 100, [joint_list(hasan.joints())])
+        export_sculpture(hasan, "Hasan", 2048, 100, [joint_list(hasan.joints())], [hasan.Outfit(wear) for wear in hasan.OUTFITS[1:]])
     for name in people.names():
         if "people" in parts or f"people:{name}" in parts:
             looks = [people.Person(name, i) for i in range(len(people.BODIES[name]["looks"]))]

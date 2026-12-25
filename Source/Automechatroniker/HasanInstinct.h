@@ -23,6 +23,8 @@ public:
 	/** On, if there is enough in the bar, or off */
 	void Switch();
 	void Stop() { bOn = false; }
+	/** Something with a lot of caffeine */
+	void Fill() { Part = 1.f; }
 	bool IsOn() const { return bOn; }
 	/** 0..1: what is left in the bar */
 	float GetPart() const { return Part; }

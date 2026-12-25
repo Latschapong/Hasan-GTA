@@ -40,7 +40,15 @@ enum class EPersonAct : uint8
 	/** Something small in the right hand, eyes on it: his phone */
 	Read,
 	/** Holds a phone up with both hands and films */
-	Film
+	Film,
+	/** Deep in a sofa */
+	Lounge,
+	/** Asleep on the back, hands on the belly */
+	Sleep,
+	/** Both hands in the hair, under a shower */
+	Wash,
+	/** Something in the right hand goes to the mouth again and again */
+	Eat
 };
 
 /** A short movement on top of that. */

@@ -99,6 +99,27 @@ void AMate::PutAt(const FVector& Ground, float Yaw)
 	GetCharacterMovement()->StopMovementImmediately();
 	SetActorLocationAndRotation(Ground + FVector(0.0, 0.0, MateHalfHeight), FRotator(0.0, Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
 	Stay();
+	if (bSitsDown)
+	{
+		bSitsDown = false;
+		StandAct = EPersonAct::None;
+		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void AMate::SitAt(const FVector& Ground, float Yaw)
+{
+	if (!IsUpright())
+	{
+		return;
+	}
+	PutAt(Ground, Yaw);
+	bSitsDown = true;
+	StandAct = EPersonAct::Lounge;
+	// The furniture would push him out
+	GetCharacterMovement()->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 }
 
 void AMate::PutInCar(AHasanCar* Car)
@@ -414,7 +435,7 @@ bool AMate::Act(float DeltaSeconds)
 	else if (!bInSeat)
 	{
 		const bool bStands = WantedSpeed <= 0.f;
-		const bool bWave = TalkTime > 0.f && bLoudTalk && Thing == EMateThing::None && StandAct == EPersonAct::None;
+		const bool bWave = TalkTime > 0.f && bLoudTalk && !bSitsDown && Thing == EMateThing::None && StandAct == EPersonAct::None;
 		Body->Acting.SetAct(Thing == EMateThing::Wheel ? EPersonAct::Fiddle : bWave ? EPersonAct::Scold : bStands ? StandAct : EPersonAct::None);
 	}
 	return true;

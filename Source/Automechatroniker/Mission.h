@@ -25,6 +25,8 @@ struct FSceneShot
 	/** At least this long, and until everything is said */
 	float Seconds = 2.f;
 	TArray<FTalkLine> Lines;
+	/** For the recordings, if the same scene can have other words. Empty: the name of the scene and the number of the shot */
+	FString Voice;
 	/** Happens when it begins, also if the player skips the scene */
 	TFunction<void()> Begin;
 	/** Every frame while one sees it */

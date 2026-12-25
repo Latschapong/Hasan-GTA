@@ -1155,7 +1155,7 @@ void FMissionNightShift::PlayTheEscape()
 	Scene.Shots.Add(MakeShot(At(420.0, -110.0 * Side, 165.0), At(520.0, -90.0 * Side, 160.0), At(1400.0, 230.0 * Side, 120.0), 48.f, EscapeLines1));
 	Scene.Shots.Add(MakeShot(At(900.0, 40.0, 155.0), At(880.0, 30.0, 155.0), At(660.0, -5.0, 145.0), 45.f, EscapeLines2));
 
-	FSceneShot Attack = MakeShot(At(1290.0, -470.0 * Side, 150.0), At(1330.0, -420.0 * Side, 145.0), At(1190.0, 90.0 * Side, 110.0), 58.f, EscapeLines3);
+	FSceneShot Attack = MakeShot(At(985.0, -215.0 * Side, 165.0), At(1010.0, -200.0 * Side, 160.0), At(1290.0, 190.0 * Side, 118.0), 62.f, EscapeLines3);
 	Attack.Seconds = 4.4f;
 	Attack.Begin = [this, At, Side]()
 	{

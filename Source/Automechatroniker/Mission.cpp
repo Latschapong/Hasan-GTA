@@ -469,7 +469,7 @@ void AMissions::NextShot()
 	const FSceneShot Now = Scene.Shots[Shot];
 	if (Now.Lines.Num() > 0)
 	{
-		Talk.Start(*FString::Printf(TEXT("%s%d"), *Scene.Name, Shot + 1), Now.Lines);
+		Talk.Start(Now.Voice.IsEmpty() ? *FString::Printf(TEXT("%s%d"), *Scene.Name, Shot + 1) : *Now.Voice, Now.Lines);
 	}
 	if (Now.Begin)
 	{

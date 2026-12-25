@@ -1256,7 +1256,7 @@ void AHasanCharacter::SwapInTrunk()
 
 void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 {
-	Body->SetAttentive(Trunk.IsValid());
+	Body->SetAttentive(Trunk.IsValid() || bFrozen);
 	bAtTrunk = Controller && !Trunk.IsValid() && !IsHelpless() && DownTime < 0.f && FindTrunk() != nullptr;
 	AHasanCar* Car = Trunk.Get();
 	if (!Car)
@@ -1498,6 +1498,11 @@ void AHasanCharacter::WorkOn(const FVector& Thing)
 	const float Wanted = static_cast<float>((Thing - GetActorLocation()).Rotation().Yaw);
 	const FRotator Now = GetActorRotation();
 	SetActorRotation(FRotator(0.0, FMath::FixedTurn(static_cast<float>(Now.Yaw), Wanted, 300.f * GetWorld()->GetDeltaSeconds()), 0.0));
+}
+
+bool AHasanCharacter::AreHandsBusy() const
+{
+	return WorkTime > 0.f || Phone->IsOpen() || bFrozen;
 }
 
 void AHasanCharacter::UpdateSurrender()

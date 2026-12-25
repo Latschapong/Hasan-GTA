@@ -8440,6 +8440,7 @@ static const int32 Indices[] = {
 	13718,13725,13726,13720,13719,13727,13720,13727,13728,13722,13721,13729,13722,13729,13730,13724,13723,13731,13724,13731,13732,
 };
 static const FAutoModelSection Sections[] = { { 0x55555a, 0, 13733, 0, 51117 } };
-static const FAutoModel Model = { Positions, Normals, Skin, Indices, Sections, 1, 0.01f, -1, UVs, TEXT("T_Hasan.jpg") };
+static const FAutoModel Model = { Positions, Normals, Skin, Indices, Sections, 1, 0.01f, -1, UVs, TEXT("T_Hasan1.jpg") };
 static const FVector3f Joints[] = { FVector3f(0.00f, -0.00f, 94.00f), FVector3f(0.00f, -0.00f, 104.00f), FVector3f(-1.00f, -0.00f, 150.00f), FVector3f(-0.50f, -21.00f, 137.00f), FVector3f(-1.50f, -28.20f, 110.50f), FVector3f(-0.50f, 21.00f, 137.00f), FVector3f(-1.50f, 28.20f, 110.50f), FVector3f(0.00f, -9.80f, 88.00f), FVector3f(0.80f, -10.80f, 49.00f), FVector3f(-1.00f, -11.40f, 9.00f), FVector3f(0.00f, 9.80f, 88.00f), FVector3f(0.80f, 10.80f, 49.00f), FVector3f(-1.00f, 11.40f, 9.00f) };
+static const TCHAR* const Looks[] = { TEXT("T_Hasan1.jpg"), TEXT("T_Hasan2.jpg"), TEXT("T_Hasan3.jpg"), TEXT("T_Hasan4.jpg") };
 }

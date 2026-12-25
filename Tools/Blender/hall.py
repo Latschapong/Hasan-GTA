@@ -207,7 +207,7 @@ def home():
         m.rbox((-714 + i * 64, -772, 66), (62, 22, 62), "#33363d", 8)
     for i in (0, 2):
         m.rbox((-714 + i * 64, -774, 103), (26, 9, 18), "#26282d", 4)
-    m.box((-690, -712, 46), (34, 30, 3), "#b3271e", yaw=20)                     # a pillow
+    m.rbox((-731, -728, 47), (30, 46, 9), "#b3271e", 4)                     # a pillow
     # a table out of a wheel and a pane of glass, and what was for dinner
     tyre(m, -655, -585, 13)
     tyre(m, -655, -585, 35)

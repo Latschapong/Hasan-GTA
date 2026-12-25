@@ -47,6 +47,8 @@ public:
 	/** Puts them there at once, on their feet */
 	void PutAt(const FVector& Ground, float Yaw);
 	void PutInCar(AHasanCar* Car);
+	/** On something soft: Ground is where the feet are, Yaw where they look. Ends with PutAt */
+	void SitAt(const FVector& Ground, float Yaw);
 
 	/** What they do while they stand */
 	void Play(EPersonAct NewAct) { StandAct = NewAct; }
@@ -103,6 +105,7 @@ private:
 	float LookTime = 0.f;
 	FVector LookPlace = FVector::ZeroVector;
 	bool bQuiet = false;
+	bool bSitsDown = false;
 
 	TWeakObjectPtr<AHasanCar> Ride;
 	/** Seconds since they began to get in or out, negative = does neither */

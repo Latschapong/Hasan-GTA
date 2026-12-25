@@ -89,6 +89,8 @@ public:
 	bool HasSurrendered() const { return bSurrendered; }
 	/** Both hands at this thing, for as long as somebody calls it every frame */
 	void WorkOn(const FVector& Thing);
+	/** With a screw, his phone, or whatever a scene wants */
+	bool AreHandsBusy() const;
 	/** While a story scene goes on: he stops whatever he does, and the player only watches. */
 	void Freeze(bool bNewFrozen);
 	bool IsFrozen() const { return bFrozen; }
