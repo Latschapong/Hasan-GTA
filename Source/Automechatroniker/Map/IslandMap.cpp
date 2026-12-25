@@ -1,0 +1,632 @@
+// Grand Theft Automechatroniker
+
+#include "IslandMap.h"
+#include "AutoMaterials.h"
+#include "Automechatroniker.h"
+#include "DayTime.h"
+#include "HasanCar.h"
+#include "IslandMaterials.h"
+#include "StreetLife.h"
+#include "Traffic.h"
+#include "StreetPeople.h"
+#include "WalkingLines.h"
+#include "Weather.h"
+
+#include "Async/Async.h"
+#include "Components/BoxComponent.h"
+#include "Components/SceneComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PawnMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Compression.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+	constexpr int32 MaxJobs = 4;
+	constexpr double UploadSeconds = 0.004;   // how long one frame may spend on new pieces
+
+	FAutoConsoleCommandWithWorldAndArgs TravelCommand(
+		TEXT("auto.Travel"),
+		TEXT("Travel on the island map, for example: auto.Travel Luzern"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			for (TActorIterator<AIslandMap> It(World); It; ++It)
+			{
+				It->TravelTo(FString::Join(Args, TEXT(" ")));
+			}
+		}));
+
+	/** "Zuerich" with or without its dots are the same place for the travel command. */
+	FString Simplify(const FString& Name)
+	{
+		FString Result = Name.ToLower();
+		Result.ReplaceInline(TEXT("\u00e4"), TEXT("a"));
+		Result.ReplaceInline(TEXT("\u00f6"), TEXT("o"));
+		Result.ReplaceInline(TEXT("\u00fc"), TEXT("u"));
+		return Result;
+	}
+}
+
+AIslandMap::AIslandMap()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AIslandMap::BeginPlay()
+{
+	Super::BeginPlay();
+
+	const double StartTime = FPlatformTime::Seconds();
+	if (!LoadData())
+	{
+		SetActorTickEnabled(false);
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(INDEX_NONE, 20.f, FColor::Red, TEXT("The island map is missing: Art/Map/Island.bin"));
+		}
+		return;
+	}
+
+	BlocksPerSide = Data->TilesPerSide / FIslandData::BlockTiles;
+	Blocks.SetNum(BlocksPerSide * BlocksPerSide);
+	for (int32 Layer = 0; Layer < static_cast<int32>(EIslandLayer::Count); ++Layer)
+	{
+		Materials.Add(IslandMaterials::Get(static_cast<EIslandLayer>(Layer), this));
+	}
+	Overview = AutoMaterials::LoadTexture(TEXT("T_MapOverview.jpg"));
+	AddSea();
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params);
+	if (Streets)
+	{
+		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], Materials[static_cast<int32>(EIslandLayer::Leaves)], IslandMaterials::GetGrass(this));
+	}
+	if (ATraffic* Traffic = GetWorld()->SpawnActor<ATraffic>(ATraffic::StaticClass(), GetActorTransform(), Params))
+	{
+		Traffic->Setup(this, Data);
+	}
+	if (ADayTime* Clock = GetWorld()->SpawnActor<ADayTime>(ADayTime::StaticClass(), FTransform::Identity, Params))
+	{
+		Clock->Setup(this, Streets);
+		if (AWeather* Weather = GetWorld()->SpawnActor<AWeather>(AWeather::StaticClass(), FTransform::Identity, Params))
+		{
+			Weather->Setup(this, Clock);
+		}
+	}
+	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
+	{
+		People->AddSource([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FVector& Near, double Radius, TArray<FWalkway>& OutWays)
+		{
+			if (const AIslandMap* Island = Weak.Get())
+			{
+				Island->FindWalkways(Near, Radius, OutWays);
+			}
+		});
+	}
+	UE_LOG(LogAuto, Log, TEXT("Island loaded in %.2f s: %d roads, %d buildings, %d trees, %d things along the streets"),
+		FPlatformTime::Seconds() - StartTime, Data->Roads.Num(), Data->Buildings.Num(), Data->Trees.Num(), Data->Things.Num());
+}
+
+void AIslandMap::ShowNight(float Darkness, float LitWindows, float LitShops, float Sun)
+{
+	for (int32 Layer = 0; Layer < Materials.Num(); ++Layer)
+	{
+		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[Layer]))
+		{
+			IslandMaterials::ShowNight(*Material, static_cast<EIslandLayer>(Layer), Darkness, LitWindows, LitShops, Sun);
+		}
+	}
+}
+
+void AIslandMap::ShowWet(float Wetness)
+{
+	for (const EIslandLayer Layer : { EIslandLayer::Ground, EIslandLayer::Asphalt, EIslandLayer::Pavement })
+	{
+		if (UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Materials[static_cast<int32>(Layer)]))
+		{
+			Material->SetScalarParameterValue(TEXT("Wet"), Wetness);
+		}
+	}
+}
+
+bool AIslandMap::LoadData()
+{
+	const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Art"), TEXT("Map"), TEXT("Island.bin"));
+	TArray<uint8> File;
+	if (!FFileHelper::LoadFileToArray(File, *Path))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("Map not found: %s"), *Path);
+		return false;
+	}
+
+	// "ISLE", version, size in memory, size in the file
+	constexpr int32 HeaderSize = 16;
+	int32 Header[3] = { 0, 0, 0 };
+	if (File.Num() < HeaderSize || FMemory::Memcmp(File.GetData(), "ISLE", 4) != 0)
+	{
+		UE_LOG(LogAuto, Warning, TEXT("Not a map file: %s"), *Path);
+		return false;
+	}
+	FMemory::Memcpy(Header, File.GetData() + 4, sizeof(Header));
+	if (Header[0] != 5 || Header[1] <= 0 || Header[1] > 512 * 1024 * 1024 || Header[2] != File.Num() - HeaderSize)
+	{
+		UE_LOG(LogAuto, Warning, TEXT("The map file is damaged or has another version: %s"), *Path);
+		return false;
+	}
+
+	TArray<uint8> Bytes;
+	Bytes.SetNumUninitialized(Header[1]);
+	if (!FCompression::UncompressMemory(NAME_Zlib, Bytes.GetData(), Header[1], File.GetData() + HeaderSize, Header[2]))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("The map file could not be unpacked: %s"), *Path);
+		return false;
+	}
+
+	const TSharedPtr<FIslandData> NewData = MakeShared<FIslandData>();
+	if (!NewData->Parse(Bytes.GetData(), Bytes.Num()))
+	{
+		UE_LOG(LogAuto, Warning, TEXT("The map file could not be read: %s"), *Path);
+		return false;
+	}
+	Data = NewData;
+	return true;
+}
+
+void AIslandMap::AddSea()
+{
+	constexpr double Far = 2500000.0;
+	const double Z = (Data->SeaLevel - Data->Start.Z) * 100.0;
+	const TArray<FVector> Vertices = { FVector(-Far, -Far, Z), FVector(Far, -Far, Z), FVector(Far, Far, Z), FVector(-Far, Far, Z) };
+	const TArray<int32> Triangles = { 0, 2, 1, 0, 3, 2 };
+	const TArray<FVector> Normals = { FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector };
+	const TArray<FVector2D> UVs = { FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1) };
+
+	UProceduralMeshComponent* Sea = MakeMeshComponent(false);
+	Sea->CreateMeshSection(0, Vertices, Triangles, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+	Sea->SetMaterial(0, Materials[static_cast<int32>(EIslandLayer::Water)]);
+}
+
+void AIslandMap::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	APawn* Player = Controller ? Controller->GetPawn() : nullptr;
+	const FVector Viewer = Player ? MapPosition(Player->GetActorLocation()) : Data->Start;
+
+	UpdateBlocks(Viewer);
+	FinishJobs();
+	StartJobs(Viewer);
+
+	if (Player && Hold.IsSet())
+	{
+		HoldTime += DeltaSeconds;
+		HoldPlayer(Player);
+	}
+	NextCheck -= DeltaSeconds;
+	if (NextCheck <= 0.f)
+	{
+		NextCheck = 0.25f;
+		UpdateCars();
+		if (Player && !Hold.IsSet())
+		{
+			RescuePlayer(Player);
+			FindPlaceName(Viewer);
+		}
+	}
+}
+
+// ---- Blocks ----
+
+double AIslandMap::DistanceToBlock(int32 Index, const FVector& Viewer) const
+{
+	const double Size = Data->TileSize() * FIslandData::BlockTiles;
+	const double X = (Index % BlocksPerSide) * Size - Data->Border;
+	const double Y = (Index / BlocksPerSide) * Size - Data->Border;
+	const double Dx = FMath::Max3(X - Viewer.X, Viewer.X - X - Size, 0.0);
+	const double Dy = FMath::Max3(Y - Viewer.Y, Viewer.Y - Y - Size, 0.0);
+	return FMath::Sqrt(Dx * Dx + Dy * Dy);
+}
+
+void AIslandMap::UpdateBlocks(const FVector& Viewer)
+{
+	constexpr uint32 AllTiles = (1u << TilesInBlock) - 1;
+	for (int32 Index = 0; Index < Blocks.Num(); ++Index)
+	{
+		FBlock& Block = Blocks[Index];
+		const double Distance = DistanceToBlock(Index, Viewer);
+		if (Distance < DetailDistance)
+		{
+			Block.bWantNear = true;
+		}
+		else if (Block.bWantNear && Distance > ForgetDistance)
+		{
+			Block.bWantNear = false;
+			ForgetDetails(Block);
+		}
+
+		// Swap the simple version for the detailed one only when all of it is there
+		if (Block.bWantNear && !Block.bShowsNear && Block.TilesReady == AllTiles)
+		{
+			Block.bShowsNear = true;
+			for (const TWeakObjectPtr<UProceduralMeshComponent>& Tile : Block.Near)
+			{
+				if (Tile.IsValid())
+				{
+					Tile->SetVisibility(true);
+				}
+			}
+			if (Block.Far.IsValid())
+			{
+				Block.Far->SetVisibility(false);
+			}
+		}
+	}
+}
+
+void AIslandMap::ForgetDetails(FBlock& Block)
+{
+	for (int32 Tile = 0; Tile < TilesInBlock; ++Tile)
+	{
+		if (Block.Near[Tile].IsValid())
+		{
+			Block.Near[Tile]->ClearAllMeshSections(); // the memory is free at once, not only at the next clean-up
+			Block.Near[Tile]->DestroyComponent();
+		}
+		if (Block.Solid[Tile].IsValid())
+		{
+			Block.Solid[Tile]->ClearAllMeshSections();
+			Block.Solid[Tile]->DestroyComponent();
+		}
+		Block.Near[Tile].Reset();
+		Block.Solid[Tile].Reset();
+	}
+	Block.TilesAsked = 0;
+	Block.TilesReady = 0;
+	Block.bShowsNear = false;
+	if (Block.Far.IsValid())
+	{
+		Block.Far->SetVisibility(true);
+	}
+}
+
+void AIslandMap::StartJobs(const FVector& Viewer)
+{
+	while (Jobs.Num() < MaxJobs)
+	{
+		// The most urgent piece: details close by first, then the simple version of everything else
+		double Best = TNumericLimits<double>::Max();
+		int32 BestBlock = INDEX_NONE;
+		int32 BestTile = INDEX_NONE;
+		for (int32 Index = 0; Index < Blocks.Num(); ++Index)
+		{
+			const FBlock& Block = Blocks[Index];
+			const int32 BlockX = Index % BlocksPerSide;
+			const int32 BlockY = Index / BlocksPerSide;
+			if (Block.bWantNear)
+			{
+				for (int32 Tile = 0; Tile < TilesInBlock; ++Tile)
+				{
+					if (Block.TilesAsked & (1u << Tile))
+					{
+						continue;
+					}
+					const double X = Data->CellX((BlockX * FIslandData::BlockTiles + Tile % FIslandData::BlockTiles) * FIslandData::TileCells) + Data->TileSize() / 2;
+					const double Y = Data->CellX((BlockY * FIslandData::BlockTiles + Tile / FIslandData::BlockTiles) * FIslandData::TileCells) + Data->TileSize() / 2;
+					const double Distance = FVector2D(X - Viewer.X, Y - Viewer.Y).Size();
+					if (Distance < Best)
+					{
+						Best = Distance;
+						BestBlock = Index;
+						BestTile = Tile;
+					}
+				}
+			}
+			if (!Block.bFarAsked)
+			{
+				const double Distance = 1000.0 + DistanceToBlock(Index, Viewer);
+				if (Distance < Best)
+				{
+					Best = Distance;
+					BestBlock = Index;
+					BestTile = INDEX_NONE;
+				}
+			}
+		}
+		if (BestBlock == INDEX_NONE)
+		{
+			return;
+		}
+
+		FBlock& Block = Blocks[BestBlock];
+		const int32 BlockX = BestBlock % BlocksPerSide;
+		const int32 BlockY = BestBlock / BlocksPerSide;
+		if (BestTile == INDEX_NONE)
+		{
+			Block.bFarAsked = true;
+		}
+		else
+		{
+			Block.TilesAsked |= 1u << BestTile;
+		}
+
+		FJob& Job = Jobs.AddDefaulted_GetRef();
+		Job.Block = BestBlock;
+		Job.Tile = BestTile;
+		// The thread keeps its own reference to the data, so it does not matter if the game ends meanwhile
+		Job.Result = Async(EAsyncExecution::ThreadPool, [Source = Data, BlockX, BlockY, BestTile]() -> TSharedPtr<FBuilt>
+		{
+			const TSharedPtr<FBuilt> Built = MakeShared<FBuilt>();
+			if (BestTile == INDEX_NONE)
+			{
+				IslandMesher::BuildBlock(*Source, BlockX, BlockY, Built->Visible);
+			}
+			else
+			{
+				IslandMesher::BuildTile(*Source,
+					BlockX * FIslandData::BlockTiles + BestTile % FIslandData::BlockTiles,
+					BlockY * FIslandData::BlockTiles + BestTile / FIslandData::BlockTiles, Built->Visible);
+				IslandMesher::MergeSolid(Built->Visible, Built->Solid);
+			}
+			return Built;
+		});
+	}
+}
+
+void AIslandMap::FinishJobs()
+{
+	const double Start = FPlatformTime::Seconds();
+	for (int32 Index = 0; Index < Jobs.Num() && FPlatformTime::Seconds() - Start < UploadSeconds;)
+	{
+		if (!Jobs[Index].Result.IsReady())
+		{
+			++Index;
+			continue;
+		}
+		const int32 BlockIndex = Jobs[Index].Block;
+		const int32 Tile = Jobs[Index].Tile;
+		const TSharedPtr<FBuilt> Built = Jobs[Index].Result.Get();
+		Jobs.RemoveAt(Index);
+
+		FBlock& Block = Blocks[BlockIndex];
+		if (Tile == INDEX_NONE)
+		{
+			UProceduralMeshComponent* Far = MakeMeshComponent(false);
+			Far->SetVisibility(!Block.bShowsNear);
+			Fill(Far, Built->Visible);
+			Block.Far = Far;
+			continue;
+		}
+		const uint32 Bit = 1u << Tile;
+		if (!(Block.TilesAsked & Bit) || (Block.TilesReady & Bit))
+		{
+			continue; // the player has already left again
+		}
+
+		UProceduralMeshComponent* Near = MakeMeshComponent(true);
+		Near->SetVisibility(Block.bShowsNear);
+		Fill(Near, Built->Visible);
+		Block.Near[Tile] = Near;
+
+		if (Built->Solid.Triangles.Num() > 0)
+		{
+			// Invisible, only for touching. One piece, so that Unreal prepares it just once, in the background
+			UProceduralMeshComponent* Solid = MakeMeshComponent(false);
+			Solid->SetVisibility(false);
+			Solid->bUseAsyncCooking = true;
+			Solid->SetCollisionProfileName(TEXT("BlockAll"));
+			Solid->CreateMeshSection(0, Built->Solid.Vertices, Built->Solid.Triangles, TArray<FVector>(), TArray<FVector2D>(),
+				TArray<FColor>(), TArray<FProcMeshTangent>(), /*bCreateCollision*/ true);
+			Block.Solid[Tile] = Solid;
+		}
+		Block.TilesReady |= Bit;
+	}
+}
+
+UProceduralMeshComponent* AIslandMap::MakeMeshComponent(bool bShadow)
+{
+	UProceduralMeshComponent* Component = NewObject<UProceduralMeshComponent>(this);
+	Component->SetupAttachment(RootComponent);
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetGenerateOverlapEvents(false);
+	Component->SetCanEverAffectNavigation(false);
+	Component->SetCastShadow(bShadow);
+	Component->RegisterComponent();
+	return Component;
+}
+
+void AIslandMap::Fill(UProceduralMeshComponent* Target, const FIslandMeshSet& Meshes)
+{
+	int32 Section = 0;
+	for (int32 Layer = 0; Layer < static_cast<int32>(EIslandLayer::Count); ++Layer)
+	{
+		const FIslandMesh& Part = Meshes.Layers[Layer];
+		if (Part.Triangles.Num() == 0)
+		{
+			continue;
+		}
+		Target->CreateMeshSection(Section, Part.Vertices, Part.Triangles, Part.Normals, Part.UVs, Part.Colors, TArray<FProcMeshTangent>(), false);
+		Target->SetMaterial(Section, Materials[Layer]);
+		++Section;
+	}
+}
+
+// ---- The player ----
+
+void AIslandMap::FindWalkways(const FVector& Near, double Radius, TArray<FWalkway>& OutWays) const
+{
+	TArray<TArray<FVector>> Lines;
+	WalkingLines::Find(*Data, MapPosition(Near), Radius / 100.0, Lines);
+	for (const TArray<FVector>& Line : Lines)
+	{
+		FWalkway& Way = OutWays.AddDefaulted_GetRef();
+		Way.HalfWidth = WalkingLines::HalfWidth * 100.f;
+		Way.Points.Reserve(Line.Num());
+		for (const FVector& Point : Line)
+		{
+			Way.Points.Add(GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Point)));
+		}
+	}
+}
+
+FVector AIslandMap::MapPosition(const FVector& World) const
+{
+	return IslandMesher::ToMap(*Data, GetActorTransform().InverseTransformPosition(World));
+}
+
+FVector AIslandMap::WorldPosition(const FVector& Map) const
+{
+	return GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Map));
+}
+
+bool AIslandMap::FindSolidGround(const FVector& MapPlace, double& OutHeight) const
+{
+	const int32 TileX = Data->TileOf(MapPlace.X);
+	const int32 TileY = Data->TileOf(MapPlace.Y);
+	const FBlock& Block = Blocks[(TileY / FIslandData::BlockTiles) * BlocksPerSide + TileX / FIslandData::BlockTiles];
+	const int32 Tile = (TileY % FIslandData::BlockTiles) * FIslandData::BlockTiles + TileX % FIslandData::BlockTiles;
+	UProceduralMeshComponent* Solid = Block.Solid[Tile].Get();
+	if (!Solid)
+	{
+		return false;
+	}
+	FHitResult Hit;
+	const FVector Top = WorldPosition(MapPlace + FVector(0, 0, 3.0));
+	const FVector Bottom = WorldPosition(MapPlace - FVector(0, 0, 10.0));
+	if (!Solid->LineTraceComponent(Hit, Top, Bottom, FCollisionQueryParams(SCENE_QUERY_STAT(IslandGround), /*bTraceComplex*/ true)))
+	{
+		return false;
+	}
+	OutHeight = MapPosition(Hit.ImpactPoint).Z;
+	return true;
+}
+
+bool AIslandMap::TravelTo(const FString& PlaceName)
+{
+	const APlayerController* Controller = GetWorld()->GetFirstPlayerController();
+	APawn* Player = Controller ? Controller->GetPawn() : nullptr;
+	const FString Wanted = Simplify(PlaceName);
+	if (!Data || !Player || Wanted.IsEmpty())
+	{
+		return false;
+	}
+	for (const FIslandPlace& Place : Data->Places)
+	{
+		if (Simplify(Place.Name).Contains(Wanted))
+		{
+			return PutOnRoad(Player, Place.X, Place.Y);
+		}
+	}
+	UE_LOG(LogAuto, Warning, TEXT("No place called \"%s\" on the map"), *PlaceName);
+	return false;
+}
+
+bool AIslandMap::PutOnRoad(APawn* Player, double MapX, double MapY)
+{
+	FVector Point;
+	float Yaw = 0.f;
+	if (!Data->NearestRoad(MapX, MapY, Point, Yaw))
+	{
+		return false;
+	}
+	// Map angles turn the other way round than Unreal's
+	const FRotator Turn(0.0, GetActorRotation().Yaw - FMath::RadiansToDegrees(Yaw), 0.0);
+	Hold = FTransform(Turn, WorldPosition(Point + FVector(0, 0, 1.2)));
+	HoldTime = 0.f;
+	HoldPlayer(Player);
+	return true;
+}
+
+void AIslandMap::HoldPlayer(APawn* Player)
+{
+	// Stay in the air until there is ground to stand on
+	Player->SetActorLocationAndRotation(Hold->GetLocation(), Hold->GetRotation(), false, nullptr, ETeleportType::ResetPhysics);
+	if (UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(Player->GetRootComponent()); Body && Body->IsSimulatingPhysics())
+	{
+		Body->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Body->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+	if (UPawnMovementComponent* Movement = Player->GetMovementComponent())
+	{
+		Movement->StopMovementImmediately();
+	}
+
+	double Height = 0.0;
+	if (HoldTime > 0.1f && (FindSolidGround(MapPosition(Hold->GetLocation()), Height) || HoldTime > 20.f))
+	{
+		Hold.Reset();
+	}
+}
+
+void AIslandMap::RescuePlayer(APawn* Player)
+{
+	const FVector Place = MapPosition(Player->GetActorLocation());
+	const float Ground = Data->GroundHeight(Place.X, Place.Y);
+	const float Water = Data->WaterHeight(Place.X, Place.Y);
+
+	// Nobody can swim yet. Under a bridge or knee-deep is fine
+	const bool bInWater = Water > FIslandData::NoWater && Place.Z < Water - 0.3;
+	const bool bUnderGround = Place.Z < Ground - 12.0;
+	if ((bInWater || bUnderGround) && PutOnRoad(Player, Place.X, Place.Y) && GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(/*Key*/ 4714, 4.f, FColor::Cyan,
+			bInWater ? TEXT("Baden verboten! Gemeinde Schlieren") : TEXT("Zur\u00fcck auf die Strasse"), true, FVector2D(1.8f, 1.8f));
+	}
+}
+
+void AIslandMap::UpdateCars()
+{
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		AHasanCar* Car = *It;
+		const FVector Place = MapPosition(Car->GetActorLocation());
+		const int32 BlockX = Data->TileOf(Place.X) / FIslandData::BlockTiles;
+		const int32 BlockY = Data->TileOf(Place.Y) / FIslandData::BlockTiles;
+		const bool bGround = Blocks[BlockY * BlocksPerSide + BlockX].bWantNear;
+		const bool bSleeps = SleepingCars.Contains(Car);
+		if (!bGround && !bSleeps && !Car->HasDriver() && Car->Chassis->IsSimulatingPhysics())
+		{
+			Car->Chassis->SetSimulatePhysics(false);
+			Car->SetActorTickEnabled(false);
+			SleepingCars.Add(Car);
+		}
+		else if (bGround && bSleeps)
+		{
+			double Height = 0.0;
+			if (FindSolidGround(Place, Height))
+			{
+				Car->Chassis->SetSimulatePhysics(true);
+				Car->SetActorTickEnabled(true);
+				SleepingCars.Remove(Car);
+			}
+		}
+	}
+}
+
+void AIslandMap::FindPlaceName(const FVector& MapPlace)
+{
+	// The closest place counts, big places reach further
+	double Best = TNumericLimits<double>::Max();
+	for (const FIslandPlace& Place : Data->Places)
+	{
+		const double Share = FVector2D(Place.X - MapPlace.X, Place.Y - MapPlace.Y).Size() / Place.Radius;
+		if (Share < Best)
+		{
+			Best = Share;
+			CurrentPlace = Place.Name;
+		}
+	}
+	CurrentRoad = Data->RoadName(MapPlace.X, MapPlace.Y);
+}

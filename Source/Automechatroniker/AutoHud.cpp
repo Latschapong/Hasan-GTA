@@ -13,6 +13,10 @@
 void AAutoHud::DrawHUD()
 {
 	Super::DrawHUD();
+	if (Canvas && Map.Draw(*this, *Canvas))
+	{
+		return; // the big map covers everything
+	}
 	DrawCrosshair();
 
 	const APlayerController* Player = GetOwningPlayerController();

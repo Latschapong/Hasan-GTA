@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "HasanHud.h"
+#include "Map/HudMap.h"
 #include "AutoHud.generated.h"
 
 /** What is drawn over the picture: everything about Hasan, the crosshair and the white of a flashbang. */
@@ -25,4 +26,5 @@ private:
 	/** Health, weapons, trunk */
 	FHasanHud HasanHud;
 	float Blinded = 0.f;
+	FHudMap Map;
 };

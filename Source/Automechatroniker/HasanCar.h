@@ -119,11 +119,11 @@ public:
 	void GetVisibleMeshes(TArray<UProceduralMeshComponent*>& OutMeshes) const;
 
 	// ---- Trunk ----
-	/** Hasan's own car: his weapons are in its trunk. */
 	/** Turns the camera around the car (degrees from its nose), as if the player did it */
 	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
 	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
 	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
+	/** Hasan's own car: his weapons are in its trunk. */
 	void SetOwnedByHasan(bool bOwned) { bHasansCar = bOwned; }
 	bool IsOwnedByHasan() const { return bHasansCar; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }

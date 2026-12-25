@@ -211,7 +211,9 @@ void UCarElectricsComponent::ShowLamps()
 			Light->SetupAttachment(GetOwner()->GetRootComponent());
 			Light->SetRelativeLocation(FVector(212.0, Side, -4.0));
 			Light->SetLightColor(FLinearColor(1.f, 0.93f, 0.8f));
-			Light->SetCastShadows(Side < 0.0); // two shadows next to each other cost twice and look the same
+			// Two shadows next to each other cost twice and look the same. The many cars in the traffic have none
+			const AHasanCar* Car = Cast<AHasanCar>(GetOwner());
+			Light->SetCastShadows(Side < 0.0 && !(Car && Car->HasTrafficDriver()));
 			Light->RegisterComponent();
 			Beams.Add(Light);
 		}
