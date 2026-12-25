@@ -44,6 +44,8 @@ public:
 	const FIslandData& GetData() const { return *Data; }
 	/** Unreal position to map metres (x east, y north). */
 	FVector MapPosition(const FVector& World) const;
+	/** ... and back */
+	FVector WorldPosition(const FVector& Map) const;
 
 	/** Windows, shops and lamps. Darkness: 0 by day, 1 at night. The shares of lit windows go from 0 to 1, Sun is the brightness of the sun. */
 	void ShowNight(float Darkness, float LitWindows, float LitShops, float Sun);
@@ -120,8 +122,6 @@ private:
 	/** Cars far away sleep, or they would fall through the ground that is not there. */
 	void UpdateCars();
 	void FindPlaceName(const FVector& MapPlace);
-
-	FVector WorldPosition(const FVector& Map) const;
 
 	TSharedPtr<FIslandData> Data;
 	TArray<FBlock> Blocks;

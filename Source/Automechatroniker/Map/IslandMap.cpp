@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "DayTime.h"
 #include "HasanCar.h"
+#include "Herds.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
 #include "Traffic.h"
@@ -96,6 +97,10 @@ void AIslandMap::BeginPlay()
 	if (ATraffic* Traffic = GetWorld()->SpawnActor<ATraffic>(ATraffic::StaticClass(), GetActorTransform(), Params))
 	{
 		Traffic->Setup(this, Data);
+	}
+	if (AHerds* Herds = GetWorld()->SpawnActor<AHerds>(AHerds::StaticClass(), GetActorTransform(), Params))
+	{
+		Herds->Setup(this);
 	}
 	if (ADayTime* Clock = GetWorld()->SpawnActor<ADayTime>(ADayTime::StaticClass(), FTransform::Identity, Params))
 	{

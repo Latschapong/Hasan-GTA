@@ -14,6 +14,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanMelee.h"
+#include "Map/Cow.h"
 #include "StreetFire.h"
 
 #include "Camera/CameraComponent.h"
@@ -1104,6 +1105,10 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 	{
 		TraceParams.AddIgnoredActor(*It);
 	}
+	for (TActorIterator<ACow> It(World); It; ++It)
+	{
+		TraceParams.AddIgnoredActor(*It);
+	}
 	FCollisionObjectQueryParams Objects(ECC_WorldStatic);
 	Objects.AddObjectTypesToQuery(ECC_WorldDynamic);
 	Objects.AddObjectTypesToQuery(ECC_PhysicsBody);
@@ -1172,6 +1177,15 @@ FBulletHit UHasanWeaponsComponent::Trace(UWorld* World, const FVector& Start, co
 			Look(*It, It->Body);
 		}
 	}
+	for (TActorIterator<ACow> It(World); It; ++It)
+	{
+		const FVector ToMiddle = It->GetMiddle() - Start;
+		const double Along = FMath::Clamp(FVector::DotProduct(ToMiddle, Way), 0.0, Best.Distance);
+		if ((ToMiddle - Way * Along).Size() < 190.0)
+		{
+			Look(*It, It->Body);
+		}
+	}
 	return Best;
 }
 
@@ -1192,6 +1206,11 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Blow.Range = static_cast<float>((Hit.Point - Hasan->GetActorLocation()).Size());
 		Blow.By = Hasan;
 		return Somebody->TakeHit(Blow);
+	}
+	if (ACow* Cow = Cast<ACow>(Hit.Actor))
+	{
+		Cow->TakeHit(Hit.Point, Way, Gun.Power * 100.f);
+		return true;
 	}
 	if (AHasanCar* Car = Cast<AHasanCar>(Hit.Actor))
 	{

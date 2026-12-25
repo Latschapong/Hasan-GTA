@@ -13,7 +13,7 @@ BONES = ["Body", "Neck", "Head", "Tail", "FrontL", "FrontLowL", "FrontR", "Front
 
 def pair(a, b, w):
     w = np.asarray(w, float)
-    return np.stack([np.full(w.shape, BONES.index(a), float), np.full(w.shape, BONES.index(b), float), 1 - w], -1)
+    return np.stack([np.full(w.shape, BONES.index(a), float), np.full(w.shape, BONES.index(b), float), w], -1)
 
 
 class Animal:

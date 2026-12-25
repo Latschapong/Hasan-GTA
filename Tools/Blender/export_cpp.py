@@ -12,6 +12,7 @@ from PIL import Image
 
 import bake
 import car
+import cattle
 import hasan
 import people
 import preview
@@ -123,7 +124,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"car", "hasan", "people", "weapons", "world"}
+    parts = set(sys.argv[1:]) or {"car", "hasan", "people", "cattle", "weapons", "world"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -132,6 +133,10 @@ def main():
         if "people" in parts or f"people:{name}" in parts:
             looks = [people.Person(name, i) for i in range(len(people.BODIES[name]["looks"]))]
             export_sculpture(looks[0], f"Person{name}", 1024, 100, [joint_list(looks[0].joints())], looks[1:])
+    if "cattle" in parts:
+        for name, size in (("Cow", 1024), ("Goat", 512)):
+            looks = cattle.looks(name)
+            export_sculpture(looks[0], name, size, 100, [joint_list(looks[0].joints())], looks[1:])
     if "car" in parts:
         export(car.build(), 100, offset=(0, 0, GROUND_IN_CAR), paint=car.PAINT)
         export(car.build_door(1), 100, paint=car.PAINT)

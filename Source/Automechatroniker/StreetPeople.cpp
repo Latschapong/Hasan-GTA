@@ -7,6 +7,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWeapons.h"
+#include "Map/Herds.h"
 #include "PersonModels.h"
 #include "Police.h"
 #include "Throwable.h"
@@ -461,6 +462,10 @@ void AStreetPeople::Report(UWorld* World, EStreetNoise Noise, const FVector& Pla
 		}
 		return;
 	}
+	if (Noise == EStreetNoise::Shot)
+	{
+		AHerds::Startle(World, Place);
+	}
 	const double Reach = Noise == EStreetNoise::Explosion ? 7000.0 : Noise == EStreetNoise::Shot ? 4200.0 : Noise == EStreetNoise::Scream ? 2200.0 : 1300.0;
 	for (const TObjectPtr<ACitizen>& Somebody : People->Citizens)
 	{
@@ -536,6 +541,7 @@ void AStreetPeople::ReportBlast(UWorld* World, const FVector& Location, float Po
 			Somebody->TakeBlast(Location, Power, Radius);
 		}
 	}
+	AHerds::ReportBlast(World, Location, Power, Radius);
 	Report(World, EStreetNoise::Explosion, Location, People->Hasan.Get());
 }
 
