@@ -135,7 +135,9 @@ def build():
         if s < 0 or s > line.length:
             return
         p, z, u, slope, bridge = line.at(s)
-        if bridge and kind not in (LAMP, SIGN):
+        if bridge and kind == BARRIER:
+            out -= .63  # on the wall of the bridge
+        elif bridge and kind not in (LAMP, SIGN):
             return
         left = np.array([-u[1], u[0]])
         q = p + left * side * out
@@ -224,6 +226,10 @@ def build():
     height = np.where(grass & (kind < 0), sample(ground, w[:, 0], w[:, 1]), z)
     ok = np.select([w[:, 8] == 0, w[:, 8] == 1], [np.isin(kind, (1, 4)), np.isin(kind, (0,))], kind < 0)
     ok &= np.abs(height - w[:, 2]) < np.where(grass, 1.0, .7)
+    bars = w[:, 5] == BARRIER  # no crossing without them
+    height = np.where(bars & ~(np.abs(height - w[:, 2]) < .7), w[:, 2], height)
+    ok |= bars
+    print("barriers beside the usual ground:", int((bars & (np.where(grass, kind >= 0, ~np.isin(kind, (1, 4))))).sum()))
     ok &= ~in_pad(w[:, 0], w[:, 1], 4) & ~in_airport(w[:, 0], w[:, 1], 4)
     # long things need room at both ends too
     for shift_u, shift_v, who, layer in [(a, b, k, l) for k, l, u, v in ((SHELTER, (1, 4), 1.9, .5), (BENCH, (1, 4), .9, .2), (PARKING, (0,), 2.9, .95)) for a in (-u, u) for b in (-v, v)]:

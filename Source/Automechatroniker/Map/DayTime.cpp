@@ -6,6 +6,7 @@
 #include "IslandMap.h"
 #include "IslandMaterials.h"
 #include "StreetLife.h"
+#include "Trains.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
@@ -282,5 +283,9 @@ void ADayTime::Show()
 	if (Streets)
 	{
 		Streets->SetNight(Fixed, SunIntensity);
+	}
+	if (ATrains* Trains = ATrains::Find(GetWorld()))
+	{
+		Trains->ShowNight(Fixed, SunIntensity);
 	}
 }

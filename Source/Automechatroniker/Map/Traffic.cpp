@@ -16,6 +16,7 @@
 #include "Police.h"
 #include "PoliceCar.h"
 #include "StreetPeople.h"
+#include "Trains.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
@@ -223,6 +224,11 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 	if (Hasan && !HasansCar)
 	{
 		AddPerson(Hasan->GetActorLocation() - FVector(0.0, 0.0, 90.0), Hasan->GetVelocity());
+	}
+
+	if (const ATrains* Trains = ATrains::Find(GetWorld()))
+	{
+		Trains->AddGates(Things);
 	}
 
 	// ---- What the drivers see, and what they do ----

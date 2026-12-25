@@ -11,6 +11,7 @@
 #include "Police.h"
 #include "StreetLife.h"
 #include "Traffic.h"
+#include "Trains.h"
 #include "StreetPeople.h"
 #include "WalkingLines.h"
 #include "Weather.h"
@@ -103,6 +104,10 @@ void AIslandMap::BeginPlay()
 	if (AHerds* Herds = GetWorld()->SpawnActor<AHerds>(AHerds::StaticClass(), GetActorTransform(), Params))
 	{
 		Herds->Setup(this);
+	}
+	if (ATrains* Trains = GetWorld()->SpawnActor<ATrains>(ATrains::StaticClass(), GetActorTransform(), Params))
+	{
+		Trains->Setup(this);
 	}
 	if (ADayTime* Clock = GetWorld()->SpawnActor<ADayTime>(ADayTime::StaticClass(), FTransform::Identity, Params))
 	{

@@ -115,6 +115,8 @@ struct FTrafficThing
 	FVector2D Way = FVector2D(1.0, 0.0);
 	FVector2D Speed = FVector2D(0.0, 0.0);
 	bool bPerson = false;
+	/** A closed barrier at the tracks. Place: the middle of the lane, Way: whoever drives in this direction waits */
+	bool bGate = false;
 	/** One of the cars in FTrafficDrivers, INDEX_NONE for all others */
 	int32 Driver = INDEX_NONE;
 };

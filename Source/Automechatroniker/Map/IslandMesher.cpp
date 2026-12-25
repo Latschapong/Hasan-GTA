@@ -1911,17 +1911,10 @@ void IslandMesher::AddThing(const FIslandData& Data, const FIslandThing& Thing, 
 	}
 	case EIslandThing::Barrier:
 	{
-		// At a level crossing: the bar stands open beside its post, with lights and a St Andrew's cross
+		// At a level crossing: a post with lights and a St Andrew's cross
 		const FColor Red = Paint(0xC2221D), White = Paint(0xF0EFEA);
-		const double Size = Thing.Variant / 10.0;
 		AddPole(Builder, F, 0.0, 0.0, -0.4, 3.0, 0.06, 0.06, Steel);
 		Box(0.0, 0.32, 0.2, 0.16, 0.0, 1.05, Paint(0xB9BDBF));
-		const int32 Stripes = FMath::Max(4, FMath::RoundToInt32(Size / 0.6));
-		for (int32 Stripe = 0; Stripe < Stripes; ++Stripe)
-		{
-			const double From = 1.0 + Size * Stripe / Stripes, To = 1.0 + Size * (Stripe + 1) / Stripes;
-			Box(0.0, 0.32, 0.05, 0.035, From, To, Stripe % 2 ? White : Red);
-		}
 		Box(0.0, -0.09, 0.36, 0.03, 1.85, 2.2, Dark);
 		for (const double U : { -0.18, 0.18 })
 		{

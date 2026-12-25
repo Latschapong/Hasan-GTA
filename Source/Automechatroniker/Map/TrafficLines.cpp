@@ -768,10 +768,14 @@ float FTrafficDrivers::FindGap(int32 Index, const TArray<FTrafficThing>& Things,
 		{
 			continue;
 		}
-		// A car is three circles in a row, a person is one, and also where that person will be in a moment
-		for (int32 Circle = -1; Circle <= 1; ++Circle)
+		if (Thing.bGate && (DotOf(Thing.Way, Me.Facing) < 0.3 || DotOf(There, Me.Facing) < 2.4 + Me.Speed * Me.Speed / 14.0))
 		{
-			const FVector2D Off = Thing.bPerson ? Thing.Speed * (0.45 * (Circle + 1)) : Thing.Way * (1.3 * Circle);
+			continue; // the bar is on the other side, or it is too late to stop: quickly across
+		}
+		// A car is three circles in a row, a person is one, and also where that person will be in a moment
+		for (int32 Circle = Thing.bGate ? 1 : -1; Circle <= 1; ++Circle)
+		{
+			const FVector2D Off = Thing.bGate ? FVector2D(0.0, 0.0) : Thing.bPerson ? Thing.Speed * (0.45 * (Circle + 1)) : Thing.Way * (1.3 * Circle);
 			const FVector Middle = Thing.Place + FVector(Off.X, Off.Y, 0.0);
 			const double Side = Thing.bPerson ? TrafficCarHalfWidth + 0.65 : TrafficCarHalfWidth * 2 + 0.2;
 			for (float Ahead = 0.f; Ahead < Best + 3.f; Ahead += 1.f)
@@ -991,7 +995,7 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	if (InTheWay != INDEX_NONE)
 	{
 		// Something that does not move by itself: leaves room to drive around it
-		const float Room = bAround && ItsSpeed < 1.f ? 0.4f : Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || ItsSpeed > 1.f ? 2.f - Me.Anger : 5.8f;
+		const float Room = bAround && ItsSpeed < 1.f ? 0.4f : Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || Things[InTheWay].bGate || ItsSpeed > 1.f ? 2.f - Me.Anger : 5.8f;
 		Acceleration = FMath::Min(Acceleration, Strong * (1.f - Pressure(Gap, FMath::Max(ItsSpeed, 0.f), Room, 1.1f - 0.7f * Me.Anger)));
 	}
 	if (Stop < 60.f)
@@ -1012,7 +1016,7 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	// ---- Stuck ----
 	Me.Waiting = Me.Speed < 0.4f && !Me.bResting ? Me.Waiting + DeltaSeconds : 0.f;
 	const bool bStands = InTheWay != INDEX_NONE && Gap < 7.f && Things[InTheWay].Speed.Size() < 0.5;
-	const bool bQueue = bStands && Things[InTheWay].Driver != INDEX_NONE && !Drivers[Things[InTheWay].Driver].bResting;
+	const bool bQueue = bStands && (Things[InTheWay].bGate || (Things[InTheWay].Driver != INDEX_NONE && !Drivers[Things[InTheWay].Driver].bResting));
 	Me.Blocked = bStands && !bQueue && Me.Speed < 0.6f && !Me.bResting ? Me.Blocked + DeltaSeconds : 0.f;
 	if (Me.Blocked > 3.f && Me.WantedSwerve <= 0.f && !Me.bMakesRoom && (!Things[InTheWay].bPerson || Me.Blocked > 6.f))
 	{
