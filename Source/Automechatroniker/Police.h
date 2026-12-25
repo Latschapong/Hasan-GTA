@@ -11,6 +11,7 @@ class AHasanCar;
 class AHasanCharacter;
 class AOfficer;
 class ASpikes;
+class AHelicopter;
 
 enum class ECrime : uint8
 {
@@ -37,12 +38,17 @@ struct FPoliceEye
 	/** How far they recognise him (cm) */
 	double Reach = 0.0;
 	bool bCar = false;
+	/** The helicopter: Place is where its light meets the ground, Reach how wide it is */
+	bool bAir = false;
 };
 
 /** A free place on a lane, Nearest to Furthest METRES from Near. Out: on the road, turned along the lane. */
 using FPoliceFindPlace = TFunction<bool(const FVector& Near, double Nearest, double Furthest, FTransform& Out)>;
 /** The way along the roads: a point every one or two metres, and how fast one may go there (cm/s). */
 using FPoliceFindRoute = TFunction<bool(const FVector& From, const FVector& Facing, const FVector& To, TArray<FVector>& OutPoints, TArray<float>& OutPaces)>;
+
+/** Is something above this place that nobody can look through, but that has no collision? The crown of a tree. */
+using FPoliceIsCovered = TFunction<bool(const FVector& Place)>;
 
 /** One patrol car with its people */
 struct FPatrol
@@ -95,6 +101,9 @@ public:
 	/** Whoever knows the roads tells how to find a way. bOnlyIfNone: does not replace somebody else's. */
 	void SetRoads(const FPoliceFindPlace& NewFindPlace, const FPoliceFindRoute& NewFindRoute, bool bOnlyIfNone = false);
 
+	/** Whoever has trees tells where they are. Roofs and tunnels are found without it. */
+	void SetCover(const FPoliceIsCovered& NewIsCovered) { IsCovered = NewIsCovered; }
+
 	/** Hasan did something. Who has seen it? Victim: does not count as a witness if dead. */
 	void NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim);
 	/** For a while they shoot, no matter how many stars. */
@@ -107,6 +116,8 @@ public:
 	void SetOnHoliday(bool bNewHoliday) { bHoliday = bNewHoliday; EndHunt(); }
 	/** For tests: so many stars at once. */
 	void SetStars(int32 Num);
+	/** Two patrol cars, their officers and a strip of nails across the road. Place: in the middle of the lane, Way: where he comes from and drives to */
+	void PutRoadblock(const FVector& Place, const FVector& Way);
 
 	// ---- How things stand ----
 	/** 0 to 6 */
@@ -128,6 +139,7 @@ public:
 	const FVector& GetHisSpeed() const { return HisSpeed; }
 	/** The car he sits in, or null */
 	AHasanCar* GetHisCar() const { return HisCar.Get(); }
+	AHelicopter* GetHelicopter() const { return Helicopter.Get(); }
 	int32 GetNumPatrols() const { return Patrols.Num(); }
 
 private:
@@ -137,6 +149,7 @@ private:
 	void UpdateCalls(float DeltaSeconds);
 	void UpdateSearch(float DeltaSeconds);
 	void UpdatePatrols(float DeltaSeconds);
+	void UpdateHelicopter(float DeltaSeconds);
 	void SendPatrol();
 	/** Two cars and a strip of nails across the road, somewhere in front of him. False: found no place */
 	bool BuildRoadblock();
@@ -192,7 +205,13 @@ private:
 	float BlockPause = 6.f;
 	TArray<TWeakObjectPtr<ASpikes>> Strips;
 
+	// ---- The helicopter ----
+	TWeakObjectPtr<AHelicopter> Helicopter;
+	float HelicopterPause = 0.f;
+	bool bHelicopterSees = false;
+
 	FPoliceFindPlace FindPlace;
 	FPoliceFindRoute FindRoute;
+	FPoliceIsCovered IsCovered;
 	bool bRoadsAreSpare = false;
 };

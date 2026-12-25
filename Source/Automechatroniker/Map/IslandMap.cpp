@@ -7,6 +7,7 @@
 #include "HasanCar.h"
 #include "Herds.h"
 #include "IslandMaterials.h"
+#include "Police.h"
 #include "StreetLife.h"
 #include "Traffic.h"
 #include "StreetPeople.h"
@@ -109,6 +110,14 @@ void AIslandMap::BeginPlay()
 		{
 			Weather->Setup(this, Clock);
 		}
+	}
+	if (APolice* Police = APolice::Get(GetWorld()))
+	{
+		Police->SetCover([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FVector& Place)
+		{
+			const AIslandMap* Island = Weak.Get();
+			return Island && Island->IsUnderTree(Place);
+		});
 	}
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
 	{
@@ -513,6 +522,28 @@ FVector AIslandMap::MapPosition(const FVector& World) const
 FVector AIslandMap::WorldPosition(const FVector& Map) const
 {
 	return GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, Map));
+}
+
+bool AIslandMap::IsUnderTree(const FVector& World) const
+{
+	const FVector Place = MapPosition(World);
+	constexpr double Widest = 8.0;
+	for (int32 TileY = Data->TileOf(Place.Y - Widest); TileY <= Data->TileOf(Place.Y + Widest); ++TileY)
+	{
+		for (int32 TileX = Data->TileOf(Place.X - Widest); TileX <= Data->TileOf(Place.X + Widest); ++TileX)
+		{
+			for (const int32 Index : Data->Tile(TileX, TileY).Trees)
+			{
+				const FIslandTree& Tree = Data->Trees[Index];
+				const double Reach = Tree.Height * (Tree.IsLeafy() ? 0.28 : 0.18);
+				if (FMath::Square(Tree.X - Place.X) + FMath::Square(Tree.Y - Place.Y) < Reach * Reach && Place.Z < Data->GroundHeight(Tree.X, Tree.Y) + Tree.Height * 0.6)
+				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
 }
 
 bool AIslandMap::FindSolidGround(const FVector& MapPlace, double& OutHeight) const

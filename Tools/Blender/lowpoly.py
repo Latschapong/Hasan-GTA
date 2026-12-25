@@ -186,11 +186,11 @@ class Model:
                 pts.append(hit + Vector((lift, 0, 0)))
             self.quad(pts, color, (1, 0, 0), skin)
 
-    def text(self, string, center, size, color, yaw=0.0, skin=None):
+    def text(self, string, center, size, color, yaw=0.0, skin=None, curves=1):
         """Flat lettering. yaw 0 = readable from +X."""
         curve = bpy.data.curves.new("t", 'FONT')
         curve.body, curve.size, curve.align_x, curve.align_y = string, size, 'CENTER', 'CENTER'
-        curve.resolution_u = 1
+        curve.resolution_u = curves
         obj = bpy.data.objects.new("t", curve)
         bpy.context.collection.objects.link(obj)
         mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))

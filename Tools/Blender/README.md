@@ -9,6 +9,7 @@ Hasan, his car and the demo street are Python scripts that build the models with
 | `sdf.py` | Sculpting: smooth shapes that melt into each other |
 | `bake.py` | Unfolds a sculpture and paints it into one texture |
 | `car.py` | The Göppel GTI, its two doors and its wheel |
+| `helicopter.py` | The police helicopter, its two rotors and its searchlight |
 | `cracks.py` | The picture of cracked glass (run it alone) |
 | `blood.py` | Splashes, pools, drips and footprints of blood (run it alone) |
 | `scratches.py` | The picture of scratched paint: bright spots go first (run it alone) |

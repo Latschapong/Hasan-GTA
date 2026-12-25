@@ -9,6 +9,7 @@
 #include "HasanCharacter.h"
 #include "HasanEars.h"
 #include "HasanWeapons.h"
+#include "Helicopter.h"
 #include "LoosePart.h"
 #include "StreetFire.h"
 #include "StreetPeople.h"
@@ -289,6 +290,14 @@ void AExplosive::Explode(UWorld* World, const FVector& Location, float Power, AA
 	UHasanWeaponsComponent::PlayAt(World, EGunSound::Explosion, Location);
 
 	for (TActorIterator<AHasanCar> It(World); It; ++It)
+	{
+		if (*It != Source)
+		{
+			It->TakeBlast(Location, Power, BlastRadius);
+		}
+	}
+
+	for (TActorIterator<AHelicopter> It(World); It; ++It)
 	{
 		if (*It != Source)
 		{

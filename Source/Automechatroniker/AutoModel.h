@@ -74,6 +74,8 @@ namespace AutoModels
 	const FAutoModel& Weapon(int32 Kind);
 	/** Kind: 0 bottle, 1 brick, 2 traffic cone */
 	const FAutoModel& Throwable(int32 Kind);
+	/** The police helicopter. Part: 0 body, 1 main rotor, 2 tail rotor, 3 searchlight */
+	const FAutoModel& Helicopter(int32 Part);
 
 	/** Parts of a gun with a job: the slide or the pump moves back with every shot, and the magazine comes out to reload. */
 	inline constexpr uint32 GunSlideColor = 0x474b52;

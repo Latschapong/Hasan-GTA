@@ -86,6 +86,12 @@ namespace
 		{
 			const FVector From = Island.MapPosition(Eye.Place), To = Island.MapPosition(Eye.Place + Eye.Way.GetSafeNormal2D() * Eye.Reach);
 			const FVector2D Spot = OnScreen(FVector2D(From.X, From.Y));
+			if (Eye.bAir)
+			{
+				// The light of the helicopter on the ground
+				Shapes.Disc(Spot, FMath::Max(3.f * Unit, static_cast<float>(Eye.Reach * 0.01 * PixelsPerMeter)), FLinearColor(1.f, 0.95f, 0.7f, 0.6f));
+				continue;
+			}
 			if (!Police->IsSeen())
 			{
 				const FVector2D Look = OnScreen(FVector2D(To.X, To.Y)) - Spot;
