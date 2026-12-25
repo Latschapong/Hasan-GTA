@@ -329,11 +329,11 @@ private:
 		FVector Way = Place->GetStart().GetUnitAxis(EAxis::X);
 		for (int32 Lap = 0; Lap < Place->GetLaps(); ++Lap)
 		{
-			for (const FVector& Gate : Place->GetCheckpoints())
+			for (const FVector& Point : Place->GetCheckpoints())
 			{
 				TArray<FVector> Points;
 				TArray<float> Fast;
-				if (!Police->FindWay(From, Way, Gate, Points, Fast) || Points.Num() < 2)
+				if (!Police->FindWay(From, Way, Point, Points, Fast) || Points.Num() < 2)
 				{
 					Route.Reset();
 					return;

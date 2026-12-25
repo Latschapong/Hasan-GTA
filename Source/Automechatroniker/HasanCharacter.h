@@ -20,6 +20,7 @@ class UHasanHealthComponent;
 class UHasanInstinctComponent;
 class UHasanStyleComponent;
 class UHasanSwimComponent;
+class UHasanVeloComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
@@ -207,6 +208,9 @@ public:
 	/** Lakes and rivers: on the surface and below it, and wet clothes after that */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanSwimComponent> Swim;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Velo")
+	TObjectPtr<UHasanVeloComponent> Velo;
 
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")

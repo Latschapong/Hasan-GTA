@@ -13,10 +13,14 @@ enum class EHissingSound : uint8
 	/** The nozzle of a spray can */
 	Spray,
 	/** With his ears below the surface */
-	Underwater
+	Underwater,
+	/** The back wheel of a bicycle that rolls by itself */
+	Freewheel,
+	/** The motor of an electric scooter */
+	Motor
 };
 
-/** The rushing of the water, the hissing of a spray can, or the world under water */
+/** The rushing of the water, the hissing of a spray can, the world under water, or what a bicycle does */
 UCLASS()
 class AUTOMECHATRONIKER_API UWaterSoundComponent : public ULiveSoundComponent
 {

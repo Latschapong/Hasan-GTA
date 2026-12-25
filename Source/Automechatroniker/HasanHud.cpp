@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "HasanHud.h"
+#include "HasanVelo.h"
 #include "Haul.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
@@ -731,6 +732,10 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 		float Part = -1.f;
 		const FString Here = UsePlaces::FindHint(Hasan, Part);
 		Write(Here.IsEmpty() ? FString(Hasan.Haul->GetHint()) : Here, HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
+	}
+	else if (!Hasan.Velo->GetHint().IsEmpty() && !Weapons.IsWheelOpen())
+	{
+		Write(Hasan.Velo->GetHint(), HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
 	}
 	else if (Hasan.IsAtTrunk() && !Weapons.IsWheelOpen())
 	{

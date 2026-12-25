@@ -10,6 +10,7 @@
 #include "HasanClimb.h"
 #include "HasanHealth.h"
 #include "HasanSwim.h"
+#include "HasanVelo.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
 #include "PersonRagdoll.h"
@@ -75,6 +76,15 @@ void UHasanBalanceComponent::Push(const FVector& NewSpeed)
 	{
 		Speed += Flat;
 		CalmTime = 0.f;
+		return;
+	}
+	if (Hasan->Velo->IsRiding())
+	{
+		// On two wheels there is no step to the side
+		if (Flat.Size() > 1.6 * SmallPush)
+		{
+			Fall(Hasan->GetVelocity() + NewSpeed + FVector(0.0, 0.0, 60.0));
+		}
 		return;
 	}
 	if (Flat.Size() < SmallPush || !MoveComp->IsMovingOnGround() || Hasan->Body->IsTumbling() || Hasan->IsRolling() || Hasan->IsClimbing())
@@ -308,6 +318,7 @@ void UHasanBalanceComponent::Fall(const FVector& Velocity)
 		FallenTime = FMath::Min(FallenTime, 0.3f);
 		return;
 	}
+	Hasan->Velo->ThrowOff(Velocity);
 	Hasan->Climb->Cancel();
 	Hasan->Melee->Interrupt();
 	Hasan->LoseControl();

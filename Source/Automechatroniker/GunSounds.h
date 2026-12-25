@@ -73,6 +73,9 @@ enum class EGunSound : uint8
 	Splash,
 	Stroke,
 	Gasp,
+	/** A bicycle: its bell, and when it falls over */
+	Bell,
+	VeloCrash,
 	Num
 };
 

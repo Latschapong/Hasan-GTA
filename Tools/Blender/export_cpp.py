@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [bank|car|flats|gunparts|gym|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|station|street|tank|towing|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [bank|car|flats|gunparts|gym|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|station|street|tank|towing|velo|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -33,6 +33,7 @@ import street
 import stylists
 import tank
 import towing
+import velo
 import villa
 import weapons
 import world
@@ -153,7 +154,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"bank", "car", "flats", "gunparts", "gym", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "station", "street", "stylists", "tank", "towing", "villa", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"bank", "car", "flats", "gunparts", "gym", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "station", "street", "stylists", "tank", "towing", "velo", "villa", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -193,6 +194,9 @@ def main():
         export(plate, 100)
     if "street" in parts:
         for part in street.build_all():
+            export(part, 100)
+    if "velo" in parts:
+        for part in velo.build_all():
             export(part, 100)
     if "tank" in parts:
         for part in tank.build_all():

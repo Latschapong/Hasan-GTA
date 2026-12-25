@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "UsePlace.h"
+#include "HasanVelo.h"
 #include "HasanCharacter.h"
 
 #include "Engine/World.h"
@@ -30,9 +31,9 @@ void UsePlaces::Add(const FUsePlace& Place)
 FString UsePlaces::FindHint(const AHasanCharacter& Hasan, float& OutPart)
 {
 	OutPart = -1.f;
-	if (!Hasan.GetController() || Hasan.IsFrozen())
+	if (!Hasan.GetController() || Hasan.IsFrozen() || Hasan.Velo->IsRiding())
 	{
-		return FString(); // sits in a car, or only watches
+		return FString(); // sits in a car or on a bicycle, or only watches
 	}
 	for (const FUsePlace& Place : KnownUsePlaces())
 	{
@@ -52,6 +53,10 @@ FString UsePlaces::FindHint(const AHasanCharacter& Hasan, float& OutPart)
 
 bool UsePlaces::Use(AHasanCharacter& Hasan)
 {
+	if (Hasan.Velo->IsRiding())
+	{
+		return false; // first he has to get off
+	}
 	// A place may add another one while it is used: go through a copy
 	const TArray<FUsePlace> Places = KnownUsePlaces();
 	for (const FUsePlace& Place : Places)

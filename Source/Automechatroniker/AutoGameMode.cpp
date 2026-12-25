@@ -27,6 +27,7 @@
 #include "StreetRace.h"
 #include "StuntRamp.h"
 #include "StyleShop.h"
+#include "Velo.h"
 #include "Villa.h"
 
 #include "Engine/Engine.h"
@@ -298,5 +299,17 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 			{ At(2300.0, -4500.0), At(6000.0, -5800.0), At(9700.0, 0.0), At(6000.0, 5800.0), At(2300.0, 1500.0) }, 2);
 	}
 	AStuntRamp::Mark(World, TEXT("Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7120.0, 900.0, 140.0)), static_cast<float>(StreetYaw.Yaw), 12.0);
+	{
+		// On the pavements: an old one and Kevin's near home, two for hire, and one that somebody has not locked
+		const auto PutVelo = [&](EVelo Kind, double X, double Y, double Turn, bool bOwned)
+		{
+			AVelo::Put(World, Kind, Ground + StreetYaw.RotateVector(FVector(X, Y, 14.0)), static_cast<float>(StreetYaw.Yaw + Turn), bOwned);
+		};
+		PutVelo(EVelo::Army, 1600.0, 4350.0, 80.0, false);
+		PutVelo(EVelo::Tuned, 1600.0, 4050.0, 95.0, false);
+		PutVelo(EVelo::Rent, 2590.0, 1250.0, -70.0, false);
+		PutVelo(EVelo::Rent, 9400.0, -900.0, 15.0, false);
+		PutVelo(EVelo::Trail, 6100.0, 6500.0, 5.0, true);
+	}
 	AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 }

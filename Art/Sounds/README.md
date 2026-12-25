@@ -1,6 +1,6 @@
 # Recorded sounds
 
-Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py`, `cut_spray.py`, `cut_tank.py` and `cut_swim.py` (wind and other noises filtered out, even loudness, seamless loops).
+Real recordings, cut for the game by `Tools/Sounds/cut_tyres.py`, `cut_engine.py`, `cut_people.py`, `cut_horn.py`, `cut_fire.py`, `cut_siren.py`, `cut_helicopter.py`, `cut_bullets.py`, `cut_water.py`, `cut_phone.py`, `cut_night.py`, `cut_kebab.py`, `cut_spray.py`, `cut_tank.py`, `cut_swim.py` and `cut_velo.py` (wind and other noises filtered out, even loudness, seamless loops).
 `GunSounds::ReadRecording` loads them in code, nothing has to be imported. Format: WAV, 16 bit, mono, 44.1 kHz.
 
 Only recordings that may be used in a game that is sold (best: CC0), and every one is listed here for the credits. Nothing from YouTube.
@@ -54,3 +54,7 @@ Only recordings that may be used in a game that is sold (best: CC0), and every o
 | `Gasp1.wav`, `Gasp3.wav` | [Man Gasping](https://freesound.org/people/ranman22/sounds/677888/) | ranman22, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Gasp2.wav` | [Male Gasp 1.wav](https://freesound.org/people/jawbutch/sounds/344407/) | jawbutch, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `Underwater.wav` | [Underwater (Loop) AMB.wav](https://freesound.org/people/DCSFX/sounds/366159/) | DCSFX, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Bell*.wav` | [Loose Classic Bike Bell, Double Ding 1](https://freesound.org/people/manofham/sounds/701038/) | manofham, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `VeloCrash*.wav` | [bicycle crash 1.wav](https://freesound.org/people/bouncyballblue/sounds/534159/) | bouncyballblue, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Freewheel.wav` | [Bike wheel, coasting, medium speed.wav](https://freesound.org/people/SpliceSound/sounds/218300/) | SpliceSound, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `ScooterMotor.wav` | [Electric motor](https://freesound.org/people/felix.blume/sounds/414060/) | felix.blume, freesound.org | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |

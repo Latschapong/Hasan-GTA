@@ -7,6 +7,7 @@
 #include "HasanCharacter.h"
 #include "HasanStyle.h"
 #include "HasanSwim.h"
+#include "HasanVelo.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
 
@@ -148,7 +149,7 @@ void UHasanSkillsComponent::Measure(float DeltaTime)
 			Practise(ESkill::Lungs, DeltaTime / DiveToLearn);
 		}
 	}
-	else if (Hasan->GetCharacterMovement()->IsMovingOnGround() && !Hasan->Balance->IsFallen())
+	else if (Hasan->GetCharacterMovement()->IsMovingOnGround() && !Hasan->Balance->IsFallen() && !Hasan->Velo->IsRiding())
 	{
 		Count(ECount::MetresWalked, Metres);
 		if (Hasan->IsSprinting() && Hasan->GetVelocity().Size2D() > 400.0)

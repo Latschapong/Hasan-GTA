@@ -19,6 +19,7 @@
 #include "HasanInstinct.h"
 #include "HasanStyle.h"
 #include "HasanSwim.h"
+#include "HasanVelo.h"
 #include "HasanPhone.h"
 #include "HasanWallet.h"
 #include "LootBag.h"
@@ -165,6 +166,7 @@ AHasanCharacter::AHasanCharacter()
 	Live = CreateDefaultSubobject<UTsueriLiveComponent>(TEXT("Live"));
 	Climb = CreateDefaultSubobject<UHasanClimbComponent>(TEXT("Climb"));
 	Swim = CreateDefaultSubobject<UHasanSwimComponent>(TEXT("Swim"));
+	Velo = CreateDefaultSubobject<UHasanVeloComponent>(TEXT("Velo"));
 	Cover = CreateDefaultSubobject<UHasanCoverComponent>(TEXT("Cover"));
 	Balance = CreateDefaultSubobject<UHasanBalanceComponent>(TEXT("Balance"));
 	Ears = CreateDefaultSubobject<UHasanEarsComponent>(TEXT("Ears"));
@@ -504,6 +506,11 @@ void AHasanCharacter::Move(const FInputActionValue& Value)
 		return;
 	}
 
+	if (Velo->IsRiding())
+	{
+		Velo->SetStick(Axis);
+		return;
+	}
 	if (Swim->IsSwimming())
 	{
 		Swim->SetStick(Axis);
@@ -544,6 +551,7 @@ void AHasanCharacter::Look(const FInputActionValue& Value)
 		return;
 	}
 	AimHelp.NoteMouse();
+	Velo->NoteLook();
 	const FVector2D Axis = Value.Get<FVector2D>() * Weapons->GetLookSpeed();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
@@ -559,6 +567,7 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 		return;
 	}
 	AimHelp.NoteStick(Axis);
+	Velo->NoteLook();
 	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * AimHelp.GetStickSpeed() * GetWorld()->GetDeltaSeconds();
 	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
@@ -600,6 +609,10 @@ void AHasanCharacter::ShakeCamera(float Strength)
 
 void AHasanCharacter::SwitchSneaking()
 {
+	if (Velo->IsRiding())
+	{
+		return;
+	}
 	if (Swim->IsSwimming())
 	{
 		Swim->Dive();
@@ -656,6 +669,11 @@ void AHasanCharacter::StartJump()
 	if (Trunk.IsValid())
 	{
 		SwapInTrunk();
+		return;
+	}
+	if (Velo->IsRiding())
+	{
+		Velo->Hop();
 		return;
 	}
 	if (Swim->IsSwimming())
@@ -947,7 +965,7 @@ bool AHasanCharacter::TakeHit(const FPersonHit& Hit)
 
 void AHasanCharacter::UpdateSteps()
 {
-	if (Swim->IsSwimming())
+	if (Swim->IsSwimming() || Velo->IsRiding())
 	{
 		LastStep = Body->GetStepCount();
 		return;
@@ -1036,9 +1054,10 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	UpdateRoll(DeltaSeconds);
 	Climb->Update(DeltaSeconds);
 	Swim->Update(DeltaSeconds);
+	Velo->Update(DeltaSeconds);
 	Balance->Update(DeltaSeconds);
 	Cover->Update(DeltaSeconds);
-	if (Controller && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
+	if (Controller && !Velo->IsRiding() && !IsClimbing() && !IsHelpless() && DownTime < 0.f && GetCharacterMovement()->IsFalling() && GetVelocity().Z < 180.0 && GetVelocity().Z > -650.0)
 	{
 		// In the air he grabs an edge by himself, if the stick points there
 		const FVector Stick = GetLastMovementInputVector();
@@ -1132,7 +1151,7 @@ void AHasanCharacter::UseCover()
 		Cover->Leave();
 		return;
 	}
-	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Haul->IsCarrying() || Weapons->IsWheelOpen())
+	if (Trunk.IsValid() || IsHelpless() || IsRolling() || IsClimbing() || DownTime >= 0.f || Body->IsBusyWithCar() || EnterCarCountdown >= 0.f || Melee->IsCarrying() || Haul->IsCarrying() || Weapons->IsWheelOpen() || Velo->IsRiding())
 	{
 		return;
 	}
@@ -1154,7 +1173,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 {
 	const float RealSeconds = DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
 	WakingUp = FMath::Max(0.f, WakingUp - RealSeconds / 1.4f);
-	Health->SetRunning(bSprinting && Controller && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling()
+	Health->SetRunning(bSprinting && Controller && !Velo->IsRiding() && !Health->IsExhausted() && !Weapons->IsFacingAim() && !IsRolling()
 		&& (Swim->IsSwimming() ? GetVelocity().Size() > WalkSpeed : GetCharacterMovement()->IsMovingOnGround() && GetVelocity().Size2D() > WalkSpeed + 80.f), Belly->GetEffort() * Skills->GetEffort());
 	if (!Health->IsDown() && !bArrested)
 	{
@@ -1196,6 +1215,7 @@ void AHasanCharacter::UpdateHealth(float DeltaSeconds)
 
 	// ---- Next morning at the garage ----
 	Swim->Stop();
+	Velo->Stop();
 	Balance->Stop();
 	// The notes in his pocket are gone. Whoever gives up by himself keeps most of them
 	Wallet->LoseCash(bArrested && bSurrendered ? 0.3f : 1.f);
@@ -1312,7 +1332,7 @@ void AHasanCharacter::UseTrunk()
 		}
 		return;
 	}
-	AHasanCar* Car = FindTrunk();
+	AHasanCar* Car = Velo->IsRiding() ? nullptr : FindTrunk();
 	if (!Car && DownTime < 0.f && !IsHelpless() && !IsRolling() && EnterCarCountdown < 0.f && !Weapons->IsWheelOpen())
 	{
 		UsePlaces::Use(*this);
@@ -1377,7 +1397,7 @@ void AHasanCharacter::SwapInTrunk()
 void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 {
 	Body->SetAttentive(Trunk.IsValid() || bFrozen);
-	bAtTrunk = Controller && !Trunk.IsValid() && !IsHelpless() && DownTime < 0.f && FindTrunk() != nullptr;
+	bAtTrunk = Controller && !Velo->IsRiding() && !Trunk.IsValid() && !IsHelpless() && DownTime < 0.f && FindTrunk() != nullptr;
 	AHasanCar* Car = Trunk.Get();
 	if (!Car)
 	{
@@ -1410,7 +1430,7 @@ void AHasanCharacter::UpdateTrunk(float DeltaSeconds)
 void AHasanCharacter::OpenWheel()
 {
 	Phone->Close();
-	if (Controller && !Trunk.IsValid() && DownTime < 0.f && !IsHelpless())
+	if (Controller && !Velo->IsRiding() && !Trunk.IsValid() && DownTime < 0.f && !IsHelpless())
 	{
 		Weapons->OpenWheel();
 		SetSlowMotion(true);
@@ -1428,7 +1448,7 @@ void AHasanCharacter::CloseWheel()
 
 void AHasanCharacter::UpdateFacing(float DeltaSeconds)
 {
-	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
+	if (!Controller || IsHelpless() || IsRolling() || IsClimbing() || Swim->IsSwimming() || Velo->IsRiding() || Trunk.IsValid() || (Cover->IsOn() && !Cover->IsPeeking()))
 	{
 		return;
 	}
@@ -1533,6 +1553,11 @@ void AHasanCharacter::StartAiming()
 		Phone->GoBack();
 		return;
 	}
+	if (Velo->IsRiding())
+	{
+		Velo->SetFrontBrake(true);
+		return;
+	}
 	Belly->Drop();
 	Weapons->SetAiming(true);
 	Melee->SetGuard(true);
@@ -1540,6 +1565,7 @@ void AHasanCharacter::StartAiming()
 
 void AHasanCharacter::StopAiming()
 {
+	Velo->SetFrontBrake(false);
 	Weapons->SetAiming(false);
 	Melee->SetGuard(false);
 }
@@ -1558,6 +1584,11 @@ void AHasanCharacter::StartFiring()
 	}
 	if (Weapons->IsWheelOpen() || DownTime >= 0.f)
 	{
+		return;
+	}
+	if (Velo->IsRiding())
+	{
+		Velo->RingBell();
 		return;
 	}
 	Belly->Drop();
@@ -1612,7 +1643,7 @@ void AHasanCharacter::SwitchSurrender()
 	{
 		bSurrendered = false;
 	}
-	else if (!Trunk.IsValid() && !IsHelpless() && !IsRolling() && !IsClimbing() && DownTime < 0.f && !Body->IsBusyWithCar() && EnterCarCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
+	else if (!Trunk.IsValid() && !IsHelpless() && !IsRolling() && !IsClimbing() && DownTime < 0.f && !Body->IsBusyWithCar() && !Velo->IsRiding() && EnterCarCountdown < 0.f && GetCharacterMovement()->IsMovingOnGround())
 	{
 		Melee->Interrupt();
 		StopAiming();
@@ -1635,7 +1666,7 @@ void AHasanCharacter::WorkOn(const FVector& Thing)
 
 bool AHasanCharacter::AreHandsBusy() const
 {
-	return WorkTime > 0.f || Phone->IsOpen() || bFrozen || Haul->IsCarrying() || Belly->IsEating();
+	return WorkTime > 0.f || Velo->IsRiding() || Phone->IsOpen() || bFrozen || Haul->IsCarrying() || Belly->IsEating();
 }
 
 void AHasanCharacter::UpdateSurrender()
@@ -1779,6 +1810,10 @@ void AHasanCharacter::StartSprint()
 		}
 		Phone->Close();
 	}
+	if (Velo->IsRiding())
+	{
+		Velo->Tap();
+	}
 	Cover->Leave();
 	bSneaking = false;
 	bSprinting = true; // UpdateFacing sets the speed
@@ -1800,7 +1835,12 @@ void AHasanCharacter::Interact()
 	{
 		return;
 	}
-	if (Melee->UseHands())
+	if (Velo->IsRiding())
+	{
+		Velo->GetOff();
+		return;
+	}
+	if (Melee->UseHands() || Velo->TryMount())
 	{
 		return;
 	}
