@@ -138,6 +138,13 @@ struct FTrafficDriver
 	float Swerve = 0.f;
 	float WantedSwerve = 0.f;
 	float SwerveUntil = 0.f;
+	/** Number of the thing that it overtakes while that moves, INDEX_NONE = nothing */
+	int32 Overtakes = INDEX_NONE;
+	float OvertakePause = 0.f;
+	/** 0..1: how much Hasan gets on their nerves. Then they tailgate, honk and overtake where they should not. */
+	float Anger = 0.f;
+	/** Seconds right behind somebody who is much slower */
+	float HeldUp = 0.f;
 };
 
 /** Everybody who drives by themselves: follows the lane, keeps the distance, gives way. Also without Unreal objects. */

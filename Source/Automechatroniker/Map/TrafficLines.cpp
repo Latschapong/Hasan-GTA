@@ -684,6 +684,29 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	Me.OffLane = static_cast<float>(Nearest);
 
 	// ---- Around something that stands there ----
+	Me.OvertakePause -= DeltaSeconds;
+	if (Me.Overtakes != INDEX_NONE)
+	{
+		if (!Things.IsValidIndex(Me.Overtakes) || Things[Me.Overtakes].Driver != INDEX_NONE || Things[Me.Overtakes].bPerson)
+		{
+			Me.Overtakes = INDEX_NONE;
+		}
+		else
+		{
+			// Back into the lane as soon as there is a car's length between them
+			const FVector2D Behind(Things[Me.Overtakes].Place.X - Me.Place.X, Things[Me.Overtakes].Place.Y - Me.Place.Y);
+			const double Before = DotOf(Behind, Me.Facing);
+			if (Before < -7.5 || Before > 30.0)
+			{
+				Me.Overtakes = INDEX_NONE;
+				Me.WantedSwerve = 0.f;
+			}
+			else
+			{
+				Me.SwerveUntil = Me.Along + 5.f;
+			}
+		}
+	}
 	const float SwerveStep = DeltaSeconds * FMath::Clamp(Me.Speed * 0.45f, 0.5f, 2.2f);
 	if (Me.WantedSwerve != 0.f && Me.Along > Me.SwerveUntil)
 	{
@@ -736,8 +759,8 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 	if (InTheWay != INDEX_NONE)
 	{
 		// Something that does not move by itself: leaves room to drive around it
-		const float Room = Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || ItsSpeed > 1.f ? 2.f : 4.8f;
-		Acceleration = FMath::Min(Acceleration, Strong * (1.f - Pressure(Gap, FMath::Max(ItsSpeed, 0.f), Room, 1.1f)));
+		const float Room = Things[InTheWay].Driver != INDEX_NONE || Things[InTheWay].bPerson || ItsSpeed > 1.f ? 2.f - Me.Anger : 4.8f;
+		Acceleration = FMath::Min(Acceleration, Strong * (1.f - Pressure(Gap, FMath::Max(ItsSpeed, 0.f), Room, 1.1f - 0.7f * Me.Anger)));
 	}
 	if (Stop < 60.f)
 	{
@@ -774,7 +797,27 @@ void FTrafficDrivers::Drive(int32 Index, const TArray<FTrafficThing>& Things, fl
 			}
 		}
 	}
-	if (Me.WantedSwerve != 0.f && Me.Speed < 1.f && FMath::Abs(Me.WantedSwerve - Me.Swerve) > 0.05f && !Me.bResting)
+
+	// ---- Somebody who does not belong to the traffic crawls along in front of it ----
+	const bool bCrawls = InTheWay != INDEX_NONE && Things[InTheWay].Driver == INDEX_NONE && !Things[InTheWay].bPerson && Gap < 12.f + Me.Speed && ItsSpeed > 0.5f && ItsSpeed < Wanted * 0.65f;
+	Me.HeldUp = bCrawls ? Me.HeldUp + DeltaSeconds : FMath::Max(0.f, Me.HeldUp - DeltaSeconds * 0.5f);
+	Me.Anger = FMath::Clamp(Me.Anger + DeltaSeconds * (bCrawls || Me.Blocked > 2.f ? 0.07f : -0.02f), 0.f, 1.f);
+	if (bCrawls && Me.HeldUp > 5.f && Me.Anger > 0.3f && Me.WantedSwerve == 0.f && Me.OvertakePause <= 0.f)
+	{
+		Me.OvertakePause = 0.7f;
+		const float Lane = 3.6f;
+		const float Need = 45.f + Me.Speed * 4.f;
+		const bool bJunction = Me.Way.Crossings.Num() > 0 && Me.Way.Crossings[0].From < Me.Along + 40.f - 20.f * Me.Anger;
+		float Speed = 0.f;
+		int32 Thing = INDEX_NONE;
+		if (!bJunction && FindGap(Index, Things, Need, Lane, Speed, Thing) >= Need - 1.f)
+		{
+			Me.WantedSwerve = Lane;
+			Me.SwerveUntil = Me.Along + 10.f;
+			Me.Overtakes = InTheWay;
+		}
+	}
+	if (Me.WantedSwerve != 0.f && Me.Overtakes == INDEX_NONE && Me.Speed < 1.f && FMath::Abs(Me.WantedSwerve - Me.Swerve) > 0.05f && !Me.bResting)
 	{
 		// Creeps out to the left; the gap in front only opens while it does
 		float Speed = 0.f;

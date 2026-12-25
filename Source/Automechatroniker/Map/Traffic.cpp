@@ -238,6 +238,7 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 				++NumKnocks;
 			}
 			Entry.bHurt = true;
+			Driver.Anger = bNearHasan ? FMath::Min(1.f, Driver.Anger + 0.6f) : Driver.Anger;
 			Entry.Shock = FMath::Max(Entry.Shock, FMath::Min(1.5f + Knock / 400.f, 6.f));
 			if (Knock < 900.f)
 			{
@@ -280,10 +281,10 @@ void ATraffic::UpdateCars(const FVector& Viewer, float DeltaSeconds)
 
 		// ---- "Move!" ----
 		Entry.HornPause -= DeltaSeconds;
-		if (Driver.Blocked > 1.8f && Entry.HornPause <= 0.f)
+		if ((Driver.Blocked > 1.8f || (Driver.HeldUp > 2.5f && Driver.Anger > 0.15f)) && Entry.HornPause <= 0.f)
 		{
 			Entry.HornTime = Dice.FRandRange(0.25f, 0.9f);
-			Entry.HornPause = Dice.FRandRange(2.5f, 6.f);
+			Entry.HornPause = Dice.FRandRange(2.5f, 6.f) * (1.2f - 0.7f * Driver.Anger);
 		}
 		if (Entry.HornTime > 0.f || Entry.HornPause > 0.f)
 		{
