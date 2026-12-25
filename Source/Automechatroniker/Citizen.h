@@ -112,6 +112,8 @@ public:
 	const TCHAR* GetLine() const { return Line; }
 	float GetLineTime() const { return LineTime; }
 	void Say(const TCHAR* Text, float Seconds = 2.6f);
+	/** Stands around at this place for so long, unless something happens. */
+	void WaitHere(float Seconds);
 
 private:
 	void Enter(ECitizenState NewState);

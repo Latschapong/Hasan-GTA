@@ -1,0 +1,272 @@
+// Grand Theft Automechatroniker
+
+#include "PeopleShow.h"
+#include "Automechatroniker.h"
+#include "Citizen.h"
+#include "Explosive.h"
+#include "HasanBodyComponent.h"
+#include "HasanCar.h"
+#include "HasanCharacter.h"
+#include "HasanHealth.h"
+#include "HasanMelee.h"
+#include "HasanWeapons.h"
+#include "PersonModels.h"
+#include "StreetPeople.h"
+#include "Throwable.h"
+
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	FAutoConsoleCommandWithWorldAndArgs ShowCommand(
+		TEXT("auto.Show"),
+		TEXT("Plays scenes with people and takes pictures of them (Saved/Show). \"auto.Show quit\" closes the game at the end."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APeopleShow* Show = World && World->IsGameWorld() ? World->SpawnActor<APeopleShow>() : nullptr;
+			if (Show)
+			{
+				Show->bQuitAtTheEnd = Args.Num() > 0 && Args[0] == TEXT("quit");
+			}
+		}));
+}
+
+APeopleShow::APeopleShow()
+{
+	PrimaryActorTick.bCanEverTick = true;
+}
+
+void APeopleShow::BeginPlay()
+{
+	Super::BeginPlay();
+	Camera = GetWorld()->SpawnActor<ACameraActor>();
+	if (Camera)
+	{
+		Camera->GetCameraComponent()->SetFieldOfView(58.f);
+		Camera->GetCameraComponent()->bConstrainAspectRatio = false;
+	}
+	Plan();
+}
+
+void APeopleShow::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!Hasan.IsValid())
+	{
+		// The game needs a moment to start
+		for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
+		{
+			Hasan = *It;
+			Home = FTransform(FRotator(0.0, It->GetActorRotation().Yaw, 0.0), It->GetActorLocation());
+		}
+		return;
+	}
+	Clock += DeltaSeconds;
+	PicturesTime += DeltaSeconds;
+	SlowestPicture = FMath::Max(SlowestPicture, DeltaSeconds);
+	++Pictures;
+	while (NextStep < Steps.Num() && Clock >= Steps[NextStep].Time)
+	{
+		Steps[NextStep++].What();
+	}
+}
+
+void APeopleShow::Then(float Pause, TFunction<void()> What)
+{
+	PlanTime += Pause;
+	Steps.Add({ PlanTime, MoveTemp(What) });
+}
+
+void APeopleShow::Picture(float Pause, const TCHAR* Name)
+{
+	Then(Pause, [this, Name]()
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Show"), FString(Name) + TEXT(".png")), /*bInShowUI*/ false, /*bAddFilenameSuffix*/ false);
+		Note(Name);
+	});
+}
+
+void APeopleShow::Note(const TCHAR* What) const
+{
+	FString Line;
+	for (const TWeakObjectPtr<ACitizen>& Person : Folks)
+	{
+		if (Person.IsValid())
+		{
+			Line += FString::Printf(TEXT(" [state %d health %.0f at %.0f %.0f %.0f]"), static_cast<int32>(Person->GetState()), Person->GetHealth(),
+				(Person->GetMiddle() - Home.GetLocation()).X, (Person->GetMiddle() - Home.GetLocation()).Y, (Person->GetMiddle() - Home.GetLocation()).Z);
+		}
+	}
+	UE_LOG(LogAuto, Log, TEXT("Show %s / %s: Hasan %.2f, picture %.1f ms (slowest %.1f)%s"), SceneName, What, Hasan->Health->GetPart(),
+		1000.f * PicturesTime / FMath::Max(1, Pictures), 1000.f * SlowestPicture, *Line);
+}
+
+void APeopleShow::Scene(const TCHAR* Name, const FVector& Eye, const FVector& Look)
+{
+	Then(0.8f, [this, Name, Eye, Look]()
+	{
+		SceneName = Name;
+		SlowestPicture = PicturesTime = 0.f;
+		Pictures = 0;
+		Folks.Reset();
+		for (TActorIterator<ACitizen> It(GetWorld()); It; ++It)
+		{
+			It->Destroy();
+		}
+		Hasan->Melee->SetGuard(false);
+		Hasan->Melee->Interrupt();
+		Hasan->Weapons->SetAiming(false);
+		Hasan->Weapons->SetTrigger(false);
+		Hasan->Weapons->Select(0);
+		Hasan->Health->Heal();
+		Hasan->GetCharacterMovement()->StopMovementImmediately();
+		Hasan->SetActorLocationAndRotation(Home.GetLocation(), Home.GetRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		APlayerController* Player = GetWorld()->GetFirstPlayerController();
+		if (Player && Camera)
+		{
+			Player->SetControlRotation(FRotator(-4.0, Home.Rotator().Yaw, 0.0));
+			const FVector Place = Home.TransformPosition(Eye);
+			Camera->SetActorLocationAndRotation(Place, (Home.TransformPosition(Look) - Place).Rotation());
+			Player->SetViewTarget(Camera);
+		}
+	});
+}
+
+ACitizen* APeopleShow::Somebody(double Ahead, double Side, float Yaw, int32 Kind, int32 Temper, int32 GunSlot)
+{
+	const FVector Place = Home.TransformPosition(FVector(Ahead, Side, -92.0));
+	ACitizen* Person = AStreetPeople::Get(GetWorld())->Make(Place, static_cast<float>(Home.Rotator().Yaw) + Yaw, Kind, (Kind + Folks.Num()) % 3, Temper, GunSlot);
+	if (Person)
+	{
+		Person->WaitHere(60.f);
+		Folks.Add(Person);
+	}
+	return Person;
+}
+
+void APeopleShow::Plan()
+{
+	using namespace PersonModels;
+	const FVector Beside(60.0, -330.0, 45.0);
+	const FVector Middle(55.0, 0.0, -5.0);
+
+	// ---- The street as it is, for the speed ----
+	Then(6.f, [this]() { SceneName = TEXT("street"); SlowestPicture = PicturesTime = 0.f; Pictures = 0; });
+	Picture(5.f, TEXT("street"));
+	Then(0.2f, [this]() { AStreetPeople::Get(GetWorld())->MaxPeople = 0; });
+
+	Scene(TEXT("line-up"), FVector(-120.0, 0.0, 40.0), FVector(400.0, 0.0, -10.0));
+	Then(0.1f, [this]()
+	{
+		for (int32 Kind = 0; Kind < Num; ++Kind)
+		{
+			Somebody(420.0 + 30.0 * (Kind % 2), (Kind - 3.5) * 82.0, 180.f, Kind, 1);
+		}
+		Hasan->SetActorLocation(Home.TransformPosition(FVector(-600.0, 0.0, 0.0)));
+	});
+	Picture(0.8f, TEXT("line-up"));
+
+	Scene(TEXT("fists"), Beside, Middle);
+	Then(0.1f, [this]() { Somebody(110.0, 0.0, 180.f, Gym, 3); Hasan->Melee->SetGuard(true); });
+	for (int32 Blow = 0; Blow < 4; ++Blow)
+	{
+		Then(0.45f, [this]() { Hasan->Melee->Press(); });
+		Then(0.05f, [this]() { Hasan->Melee->Release(); });
+		if (Blow == 1)
+		{
+			Picture(0.17f, TEXT("fists"));
+		}
+	}
+	Then(0.6f, [this]() { Note(TEXT("after four blows")); });
+
+	Scene(TEXT("belly"), Beside, Middle);
+	Then(0.1f, [this]() { Somebody(95.0, 0.0, 180.f, Manager, 3); });
+	Then(0.2f, [this]() { Hasan->Melee->Press(); });
+	Then(0.35f, [this]() { Hasan->Melee->Release(); });
+	Picture(0.25f, TEXT("belly"));
+	Then(1.5f, [this]() { Note(TEXT("after")); });
+
+	Scene(TEXT("wrench"), Beside, Middle);
+	Then(0.1f, [this]() { Hasan->Weapons->Select(9); });
+	Then(0.9f, [this]() { Somebody(110.0, 0.0, 180.f, Office, 2); });
+	Then(0.3f, [this]() { Hasan->Melee->Press(); });
+	Then(0.35f, [this]() { Hasan->Melee->Release(); });
+	Picture(0.3f, TEXT("wrench"));
+	Picture(1.8f, TEXT("wrench-after"));
+
+	Scene(TEXT("takedown"), Beside, Middle);
+	Then(0.1f, [this]() { Somebody(95.0, 0.0, 0.f, Casual, 1); });
+	Then(0.3f, [this]() { Hasan->Melee->Press(); });
+	Then(0.05f, [this]() { Hasan->Melee->Release(); });
+	Picture(0.4f, TEXT("takedown"));
+	Then(1.5f, [this]() { Note(TEXT("after")); });
+
+	Scene(TEXT("shield"), FVector(230.0, -300.0, 45.0), FVector(120.0, 0.0, 0.0));
+	Then(0.1f, [this]() { Somebody(95.0, 0.0, 0.f, Worker, 1); });
+	Then(0.3f, [this]() { Note(Hasan->Melee->UseHands() ? TEXT("grabbed") : TEXT("NOT grabbed")); });
+	Then(0.6f, [this]() { Hasan->Weapons->Select(1); });
+	Then(0.8f, [this]()
+	{
+		if (ACitizen* Gunner = Somebody(900.0, 40.0, 180.f, Heavy, 3, 4))
+		{
+			Gunner->Hear(EStreetNoise::Shot, Hasan->GetActorLocation(), Hasan.Get());
+		}
+		Hasan->Weapons->SetAiming(true);
+	});
+	Picture(1.f, TEXT("shield"));
+	Then(3.f, [this]() { Note(TEXT("after three seconds under fire")); });
+
+	Scene(TEXT("brick"), FVector(-160.0, -120.0, 70.0), FVector(500.0, 20.0, 0.0));
+	Then(0.1f, [this]() { AThrowable::Place(GetWorld(), EThrowable::Brick, Home.TransformPosition(FVector(50.0, 20.0, -92.0)), 0.f); Somebody(550.0, 0.0, 180.f, Senior, 1); });
+	Then(0.3f, [this]() { Note(Hasan->Melee->UseHands() ? TEXT("picks up") : TEXT("does NOT pick up")); });
+	Then(1.f, [this]() { Hasan->Melee->Press(); });
+	Picture(0.55f, TEXT("brick"));
+	Then(1.5f, [this]() { Note(TEXT("after")); });
+
+	Scene(TEXT("shotgun"), FVector(150.0, -380.0, 60.0), FVector(230.0, 0.0, -15.0));
+	Then(0.1f, [this]() { Hasan->Weapons->Select(3); });
+	Then(1.f, [this]() { Somebody(330.0, 0.0, 180.f, Casual, 0); Somebody(420.0, 70.0, 180.f, Grandma, 1); });
+	Then(0.1f, [this]() { Hasan->Weapons->SetAiming(true); });
+	Then(0.7f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Then(0.05f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Picture(0.1f, TEXT("shotgun"));
+	Then(1.f, [this]() { Hasan->Weapons->SetTrigger(true); });
+	Then(0.05f, [this]() { Hasan->Weapons->SetTrigger(false); });
+	Picture(2.5f, TEXT("shotgun-after"));
+
+	Scene(TEXT("blast"), FVector(-250.0, -420.0, 150.0), FVector(500.0, 0.0, -20.0));
+	Then(0.1f, [this]()
+	{
+		for (int32 Index = 0; Index < 6; ++Index)
+		{
+			Somebody(600.0 + 130.0 * FMath::Cos(Index * 1.05), 130.0 * FMath::Sin(Index * 1.05), 60.f * Index, Index, 1);
+		}
+	});
+	Then(0.6f, [this]() { AExplosive::Explode(GetWorld(), Home.TransformPosition(FVector(600.0, 0.0, -70.0)), 1.f, Hasan.Get()); });
+	Picture(0.3f, TEXT("blast"));
+	Picture(3.5f, TEXT("blast-after"));
+
+	Then(1.f, [this]()
+	{
+		Note(TEXT("end"));
+		UE_LOG(LogAuto, Log, TEXT("Show finished"));
+		if (APlayerController* Player = GetWorld()->GetFirstPlayerController())
+		{
+			Player->SetViewTarget(Hasan.Get());
+			if (bQuitAtTheEnd)
+			{
+				Player->ConsoleCommand(TEXT("quit"));
+			}
+		}
+		Destroy();
+	});
+}

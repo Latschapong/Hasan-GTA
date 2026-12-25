@@ -15,6 +15,7 @@
 #include "PersonModels.h"
 #include "Throwable.h"
 
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -134,6 +135,12 @@ void ACitizen::Say(const TCHAR* Text, float Seconds)
 	{
 		People->NoteSpeech(Seconds * 0.8f);
 	}
+}
+
+void ACitizen::WaitHere(float Seconds)
+{
+	Patience = Seconds;
+	Enter(ECitizenState::Pause);
 }
 
 AHasanCharacter* ACitizen::GetHasan() const
