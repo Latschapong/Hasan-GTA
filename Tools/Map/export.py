@@ -12,7 +12,7 @@ from scipy import ndimage
 
 import roads
 import street
-from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA
+from regions import BORDER, CELL, DATA, N, PAD, PLACES, SEA, grid, in_pad
 from terrain import PARK, TOWN
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Art", "Map")
@@ -57,6 +57,7 @@ def build():
     level = np.where((far <= 2.9) & (inland | ~road | (ground > level)), centimetres(level), 0)
 
     cover = np.where((t["cover"] == TOWN) & b["gardens"], PARK, t["cover"])
+    cover[in_pad(*grid())] = PARK  # the lawns around the start
     raw = [struct.pack("<iffffff", N, CELL, BORDER, SEA, *PAD), squeeze(centimetres(ground)), squeeze(level), cover.astype(np.uint8).tobytes()]
 
     # roads

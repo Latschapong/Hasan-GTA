@@ -15,6 +15,7 @@ from scipy.spatial import cKDTree
 
 import airport
 import roads
+import start as home_plan
 from regions import AIRPORT_Z, BORDER, CELL, DATA, N, PAD, PAD_RECT, SEA, grid, in_airport, in_pad, sample, to_cell
 from street import road_ends
 from terrain import TOWN, WORKS
@@ -727,6 +728,16 @@ def build():
     walk = without(walk, shapely.intersection(shapely.union_all([shapely.difference(d[0], c) for d, c in zip(decks, crossed)]), gates))
     decks = [(a, w and without(w, shapely.difference(lanes, c)), i, h) for (a, w, i, h), c in zip(decks, crossed)]
 
+    # the demo street where Hasan starts: everything at one height
+    def start_of(q):
+        return np.full(len(q), PAD[2])
+
+    def boxes(parts):
+        return shapely.union_all([shapely.box(PAD[0] + x0 / 100, PAD[1] + y0 / 100, PAD[0] + x1 / 100, PAD[1] + y1 / 100) for x0, x1, y0, y1 in parts])
+    paved_ = boxes(home_plan.ring(0) + home_plan.EXITS + home_plan.YARDS)
+    mesh(paved_, start_of, 0.0, out, 0)
+    mesh(shapely.difference(boxes(home_plan.ring(home_plan.PAVE)), paved_), start_of, 0.0, out, 1)
+
     def field_of(q):
         return np.full(len(q), AIRPORT_Z)
     mesh(flat, field_of, 0.0, out, 0)
@@ -780,6 +791,7 @@ def build():
         border(both, shapely.union_all(nearly + level), h, out, edges_ + 1, drop=0.0, wide=0.24, ground=(shapely.buffer(whole, .06), height))
     new, road = shape_ground(g.edges, [town(e, t["cover"]) for e in g.edges], ground, water, np.load(f"{DATA}/level2.npy"), whole, height)
     clear(new, out, np.array(joins))
+    new[in_pad(*grid())] = PAD[2] - 0.02  # the lawns of the demo street
     np.save(f"{DATA}/ground2.npy", new)
     np.save(f"{DATA}/roadcells.npy", road)
 

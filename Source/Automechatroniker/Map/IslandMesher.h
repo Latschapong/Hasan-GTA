@@ -60,6 +60,12 @@ namespace IslandMesher
 	/** Tufts of grass on one square, only for right around the player. Counted from the south-western corner of the map. */
 	void AddGrass(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out);
 
+	/** The same for the branches of trees. */
+	constexpr double BranchSquare = 32.0;
+
+	/** Branches and bunches of leaves for the trees on one square. The tile itself has just their trunks and pictures. */
+	void AddBranches(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out);
+
 	/** All solid layers in one, for bumping into. */
 	void MergeSolid(const FIslandMeshSet& In, FIslandMesh& Out);
 

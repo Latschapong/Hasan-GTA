@@ -708,10 +708,12 @@ def solve_heights(g, ground, water, level):
                     best_ = d, k, f
         d, k, f = best_
         both = (KINDS[e["kind"]][1] + KINDS[o["kind"]][1]) / 2
+        if {e["kind"], o["kind"]} == {"motorway", "link"}:
+            both += 5  # a slip road stays level with the motorway until the striped wedge between them ends
         if d < both + .5 and 0 < k + f < len(o["p"]) - 1:
             level_ids.append((e["ids"][place[p]], o["ids"][k], o["ids"][k + 1]))
             level_factors.append((1.0, f - 1, -f))
-            level_strength.append(2.5 * min(1.0, (both + 1 - d) / 2))
+            level_strength.append((5.0 if "link" in (e["kind"], o["kind"]) else 2.5) * min(1.0, (both + 1 - d) / 2))
     print("points where roads lie side by side", len(level_ids))
     rule(np.array(level_ids), np.array(level_factors), 0.0, np.array(level_strength))
     v = np.array(bends)

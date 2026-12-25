@@ -86,7 +86,7 @@ void AIslandMap::BeginPlay()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	if (AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params))
 	{
-		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], IslandMaterials::GetGrass(this));
+		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], Materials[static_cast<int32>(EIslandLayer::Leaves)], IslandMaterials::GetGrass(this));
 	}
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))
 	{

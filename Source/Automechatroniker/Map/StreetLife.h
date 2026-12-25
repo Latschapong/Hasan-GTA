@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "IslandData.h"
+#include "IslandMesher.h"
 #include "StreetLife.generated.h"
 
 class AHasanCar;
@@ -43,7 +44,7 @@ class AUTOMECHATRONIKER_API AStreetLife : public AActor
 public:
 	AStreetLife();
 
-	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InGrass);
+	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves, UMaterialInterface* InGrass);
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -55,9 +56,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
 	float DropDistance = 340.f;
 
+	/** Trees closer than this have real branches (metres), further away they are pictures. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
+	float BranchDistance = 110.f;
+
 	/** Tufts of grass grow this far around the player (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
-	float GrassDistance = 45.f;
+	float GrassDistance = 58.f;
 
 	/** Parked cars closer than this are real ones (metres). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Map")
@@ -92,7 +97,17 @@ private:
 	template <class FVisit>
 	void ForThingsNear(const FVector& Viewer, double Reach, FVisit Visit) const;
 
-	void UpdateGrass(const FVector& Viewer);
+	/** Something green that is only there around the player, on squares of the ground. */
+	struct FGreenery
+	{
+		TMap<FIntPoint, TWeakObjectPtr<UProceduralMeshComponent>> Squares;
+		/** Meshes that wait for the next square */
+		TArray<TWeakObjectPtr<UProceduralMeshComponent>> Spare;
+	};
+
+	/** Adds the closest missing square, forgets those that are too far away. Side: of a square, in metres. */
+	void UpdateGreenery(FGreenery& Greenery, const FVector& Viewer, double Side, double Distance, bool bShadow, UMaterialInterface* Look,
+		void (*Fill)(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out));
 	void UpdateSolids(const FVector& Viewer);
 	void KnockOver(AHasanCar& Car, float DeltaSeconds);
 	void Fall(int32 Index, const FVector& Velocity);
@@ -112,15 +127,17 @@ private:
 	TObjectPtr<UMaterialInterface> Material;
 
 	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> LeavesMaterial;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> GrassMaterial;
 
 	TSharedPtr<FIslandData> Data;
 	/** Tiles that are there, with their mesh (null if nothing stands in them). */
 	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> Tiles;
 	TMap<int32, TWeakObjectPtr<UProceduralMeshComponent>> SimpleCars;
-	/** Squares with tufts of grass around the player, and meshes that wait for the next one. */
-	TMap<FIntPoint, TWeakObjectPtr<UProceduralMeshComponent>> Grass;
-	TArray<TWeakObjectPtr<UProceduralMeshComponent>> SpareGrass;
+	FGreenery Grass;
+	FGreenery Branches;
 	/** Knocked over or driven away; stands there again when the player has been far away. */
 	TSet<int32> Gone;
 	TArray<FSolidBox> Solids;

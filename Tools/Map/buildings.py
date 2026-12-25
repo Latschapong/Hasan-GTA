@@ -12,12 +12,13 @@ from scipy.spatial import cKDTree
 
 import airport
 import roads
-from regions import AIRPORT_Z, BORDER, BY_KEY, CELL, DATA, N, REGIONS, RESERVED, TO_REAL, in_airport, in_pad, sample
+import start as home_plan
+from regions import AIRPORT_Z, BORDER, BY_KEY, CELL, DATA, N, PAD, REGIONS, RESERVED, TO_REAL, in_airport, in_pad, sample
 from terrain import FOREST, GRASS, PARK, SNOW, TOWN, VINEYARD, WORKS
 
 FINE = 1.5                       # grid for "is this spot still free"
 M = int((N - 1) * CELL / FINE) + 1
-# style: 0 old town, 1 city block, 2 apartment block, 3 house, 4 hall, 5 glass tower, 6 landmark stone, 7 plain
+# style: 0 old town, 1 city block, 2 apartment block, 3 house, 4 hall, 5 glass tower, 6 landmark stone, 7 plain, 8 wooden bridge with a roof
 # roof: 0 flat, 1 gable, 2 pyramid
 TILE, SLATE, COPPER = 0xA4553B, 0x5A5B60, 0x6F9C86
 WALLS = {
@@ -114,7 +115,7 @@ class Town:
             return False
         rows, cols = self.spots(x, y, yaw, w, d)
         self.taken[rows, cols] = True
-        z = float(np.percentile(gz, 60)) if base is None else base
+        z = float(np.percentile(gz, 80)) if base is None else base
         sink = max(1.0, z - float(gz.min()) + 1.0)
         if wall is None:
             wall = int(self.rng.choice(WALLS[style]))
@@ -138,7 +139,7 @@ LANDMARKS = [
     ("Bank Zollinger", "zh", (2683010, 1247080), 5, [(0, 0, 34, 24, 24, 6, 0, 0, 0xCFC4A8, SLATE, 0), (0, 0, 20, 14, 29, 6, 2, 5, 0xCFC4A8, COPPER, 0)]),
     ("Uetliberg-Turm", "zh", (2679376, 1245310), 0, [(0, 0, 7, 7, 78, 7, 2, 38, 0xD8D8D4, 0xB3271E, 0), (0, 0, 13, 13, 8, 7, 0, 0, 0xD8D8D4, 0xB3271E, 52), (0, 26, 26, 12, 9, 3, 1, 5, WHITE, TILE, 0)]),
     ("Gasometer Schlieren", "zh", (2676900, 1250550), 0, [(0, 0, 34, 34, 22, 7, 2, 6, 0x8D6F5B, 0x5A4A40, 0)]),
-    ("Wasserturm", "lu", (2666190, 1211560), 0, [(0, 0, 9, 9, 22, 6, 2, 12, STONE, TILE, -3)]),
+    ("Wasserturm", "lu", (2666190, 1211560), 0, [(0, 0, 9, 9, 22, 7, 2, 12, STONE, TILE, -3)]),
     ("Hofkirche", "lu", (2666750, 1211930), 0, [(0, 0, 26, 14, 14, 6, 1, 8, WHITE, SLATE, 0), (-16, -5, 6, 6, 28, 6, 2, 22, STONE, SLATE, 0), (-16, 5, 6, 6, 28, 6, 2, 22, STONE, SLATE, 0)]),
     ("KKL", "lu", (2666480, 1211270), 10, [(0, 0, 52, 30, 17, 5, 0, 0, 0x54707C, SLATE, 0), (0, 0, 70, 46, 1.6, 7, 0, 0, 0x3A3E44, 0x3A3E44, 18)]),
     # Hasan's Berufsschule: a long concrete school with a lower wing
@@ -151,6 +152,10 @@ LANDMARKS = [
     ("Villa Zollinger", "zh", (2686350, 1241750), 20, [(0, 0, 30, 15, 9, 6, 1, 6, 0xF4F0E6, SLATE, 0), (18, 8, 10, 10, 13, 6, 2, 7, 0xF4F0E6, SLATE, 0)]),
     ("Fort Steinbock", "gh", (2687300, 1164700), 40, [(0, 0, 34, 16, 6, 7, 0, 0, 0x7E7F78, 0x6E7068, 0), (0, 0, 10, 10, 10, 7, 0, 0, 0x7E7F78, 0x6E7068, 0)]),
 ]
+
+
+# The wooden bridge with a roof, past the Wasserturm. Its bend is where the tower stands
+KAPELLBRUECKE = [(1161.0, 1604.0), (1155.0, 1637.0), (1147.4, 1711.0)]
 
 
 def landmarks(town):
@@ -188,6 +193,12 @@ def landmarks(town):
         for u, v, pw, pd, h, style, roof, rise, wall, top, up in parts:
             town.put(x + u, y + v, 0.0, pw, pd, h, style, roof, rise, wall, top, force=True, base=AIRPORT_Z + up, hangs=up > 5)
         placed.append((name, x, y))
+    for (x, y), (x1, y1) in zip(KAPELLBRUECKE, KAPELLBRUECKE[1:]):
+        w = float(np.hypot(x1 - x, y1 - y)) + .5
+        town.put((x + x1) / 2, (y + y1) / 2, float(np.arctan2(y1 - y, x1 - x)), w, 3.6, 2.9, 8, 1, 1.3, 0x6B4A32, TILE, force=True, base=36.05)
+    placed.append(("Kapellbrücke", *KAPELLBRUECKE[1]))
+    for x, y, w, d, floors, color, *_ in home_plan.BLOCKS:  # around Garage Bünzli
+        town.put(PAD[0] + x / 100, PAD[1] + y / 100, 0.0, w / 100, d / 100, floors * 2.9 + .9, 2, wall=int(color[1:], 16), force=True, base=PAD[2])
     return placed
 
 
@@ -288,7 +299,9 @@ def trees(town, g):
     h = np.where(fir, rng.uniform(11, 20, len(x)), rng.uniform(8, 14, len(x))) * np.where(cover == FOREST, 1, .75)
     near = cKDTree(np.vstack([e["p"] for e in g.edges if e["kind"] != "rail"])).query(np.column_stack([x, y]))[0]
     close = (near < 32) | (cover != FOREST)
-    return np.column_stack([x, y, h, ~fir + 2 * close])
+    home = np.array(home_plan.TREES) / 100 + PAD[:2]
+    home = np.column_stack([home, rng.uniform(7, 11, len(home)), np.where(np.arange(len(home)) % 6 == 5, 2, 3)])
+    return np.vstack([np.column_stack([x, y, h, ~fir + 2 * close]), home])
 
 
 def lawns(out, share):

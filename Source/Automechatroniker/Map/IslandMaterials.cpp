@@ -11,9 +11,11 @@
 
 #if WITH_EDITOR
 #include "Materials/MaterialExpressionAdd.h"
+#include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionDistance.h"
 #include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionPanner.h"
@@ -99,6 +101,9 @@ namespace
 		return Node;
 	}
 
+	constexpr float GrassEnd = 4600.f;    // cm from the camera: here the last tufts are gone, see AStreetLife::GrassDistance
+	constexpr float GrassFade = 1800.f;
+
 	/** How far the wind pushes a tuft of grass: gusts run over the meadow, and only the tips move. */
 	UMaterialExpression* AddWind(UMaterial* Material)
 	{
@@ -119,7 +124,22 @@ namespace
 		Tip->B.Connect(0, Multiply(Material, Parts(Material, AddExpression<UMaterialExpressionTextureCoordinate>(Material), false, true, false), 4.f));
 		UMaterialExpressionConstant3Vector* Push = AddExpression<UMaterialExpressionConstant3Vector>(Material);
 		Push->Constant = FLinearColor(5.f, 3.f, 0.f);
-		return Multiply(Material, Multiply(Material, Gust, Tip), Push);
+
+		// Far away the tufts sink into the ground bit by bit, so that nobody sees where they end
+		UMaterialExpressionDistance* Away = AddExpression<UMaterialExpressionDistance>(Material);
+		Away->A.Connect(0, AddExpression<UMaterialExpressionWorldPosition>(Material));
+		Away->B.Connect(0, AddExpression<UMaterialExpressionCameraPositionWS>(Material));
+		UMaterialExpressionSubtract* Beyond = AddExpression<UMaterialExpressionSubtract>(Material);
+		Beyond->A.Connect(0, Multiply(Material, Away, 1.f / GrassFade));
+		Beyond->ConstB = GrassEnd / GrassFade - 1.f;
+		UMaterialExpressionSaturate* Gone = AddExpression<UMaterialExpressionSaturate>(Material);
+		Gone->Input.Connect(0, Beyond);
+		UMaterialExpressionConstant3Vector* Sink = AddExpression<UMaterialExpressionConstant3Vector>(Material);
+		Sink->Constant = FLinearColor(0.f, 0.f, -70.f);
+		UMaterialExpressionAdd* Both = AddExpression<UMaterialExpressionAdd>(Material);
+		Both->A.Connect(0, Multiply(Material, Multiply(Material, Gust, Tip), Push));
+		Both->B.Connect(0, Multiply(Material, Multiply(Material, Gone, Tip), Sink));
+		return Both;
 	}
 
 	/** One layer of waves that drifts over the water. Speeds in pictures per second. */
@@ -244,8 +264,8 @@ namespace
 					Node->Alpha.Connect(4, Picture);
 					return Node;
 				};
-				Inputs->Roughness.Connect(0, Blend(0.07f, 0.88f));
-				Inputs->Specular.Connect(0, Blend(0.9f, 0.2f));
+				Inputs->Roughness.Connect(0, Blend(0.14f, 0.88f));
+				Inputs->Specular.Connect(0, Blend(0.7f, 0.2f));
 			}
 			else
 			{
@@ -293,7 +313,7 @@ namespace
 			Both->B.Connect(0, Picture);
 			UMaterialExpressionMultiply* Through = AddExpression<UMaterialExpressionMultiply>(Material);
 			Through->A.Connect(0, Both);
-			Through->ConstB = 0.55f;
+			Through->ConstB = bWind ? 0.15f : 0.45f;
 
 			Inputs->BaseColor.Connect(0, Both);
 			Inputs->SubsurfaceColor.Connect(0, Through);
