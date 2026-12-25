@@ -168,6 +168,8 @@ public:
 	/** Something heavy lies over his right shoulder, and that arm holds it. 0..1 */
 	void SetLoad(float NewLoad) { Load = FMath::Clamp(NewLoad, 0.f, 1.f); }
 	void SetSneaking(bool bNewSneaking) { bSneaking = bNewSneaking; }
+	/** Something under the hoodie makes him this much thicker all around (cm). */
+	void SetPadding(float NewPadding) { WantedPadding = NewPadding; }
 	float GetSneak() const { return SneakAlpha; }
 	/** 0 = fine, 1 = he drags one leg and holds his side */
 	void SetLimping(float NewLimp) { WantedLimp = NewLimp; }
@@ -252,6 +254,8 @@ private:
 	{
 		TArray<FVector> Positions;
 		TArray<FVector> Normals;
+		/** Where a vest under the hoodie pushes every vertex, 0 to 1 long */
+		TArray<FVector> Outwards;
 	};
 
 	/** Draws him with the bones like this. In the space of this component */
@@ -304,6 +308,8 @@ private:
 	float ClimbAlpha = 0.f;
 	bool bSneaking = false;
 	float SneakAlpha = 0.f;
+	float Padding = 0.f;
+	float WantedPadding = 0.f;
 	float WantedLimp = 0.f;
 	float LimpAlpha = 0.f;
 	bool bStrafing = false;

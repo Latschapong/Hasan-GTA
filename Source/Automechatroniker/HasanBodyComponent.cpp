@@ -587,6 +587,17 @@ void UHasanBodyComponent::BeginPlay()
 	for (int32 SectionIndex = 0; SectionIndex < Model.NumSections; ++SectionIndex)
 	{
 		AutoModels::ReadSection(Model, SectionIndex, RestSections[SectionIndex].Positions, RestSections[SectionIndex].Normals);
+		// A vest covers the belly and the chest, and ends at the shoulders and at the belt
+		FSectionCopy& Rest = RestSections[SectionIndex];
+		const uint8* Skin = Model.Skin + Model.Sections[SectionIndex].FirstVertex * 3;
+		for (int32 Index = 0; Index < Rest.Positions.Num(); ++Index)
+		{
+			const FVector& Place = Rest.Positions[Index];
+			const double WeightB = Skin[Index * 3 + 2] / 255.0;
+			const double Torso = (Skin[Index * 3] <= static_cast<uint8>(EHasanBone::Chest) ? 1.0 - WeightB : 0.0) + (Skin[Index * 3 + 1] <= static_cast<uint8>(EHasanBone::Chest) ? WeightB : 0.0);
+			const double Covers = SmoothRamp(static_cast<float>((Place.Z - 86.0) / 10.0)) * SmoothRamp(static_cast<float>((152.0 - Place.Z) / 11.0));
+			Rest.Outwards.Add(FVector(Place.X, Place.Y * 0.55, 0.0).GetSafeNormal() * (Torso * Torso * Covers));
+		}
 	}
 	PrepareHands();
 
@@ -666,6 +677,7 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	RecoverTime += DeltaTime;
 
 	Steer = FMath::FInterpTo(Steer, TargetSteer, DeltaTime, 8.f);
+	Padding = FMath::FInterpTo(Padding, WantedPadding, DeltaTime, 6.f);
 	{
 		const FVector ToTarget = GetComponentTransform().InverseTransformPosition(GunAimAt) - FVector(0.0, 0.0, 145.0);
 		AimPitch = Gun.IsValid() && GunRaised > 0.f ? FMath::Clamp(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(ToTarget.Z, FMath::Max(1.0, ToTarget.Size2D())))), -60.f, 60.f) : 0.f;
@@ -1730,7 +1742,7 @@ void UHasanBodyComponent::BendSkin(const FQuat* BoneRotation, const FVector* Bon
 			// Both bones meet in the joint of the second one: turning around it keeps elbows, knees and shoulders full,
 			// a straight mix of two places would squash them flat
 			const int32 Pivot = WeightB > 0.0 ? BoneB : BoneA;
-			const FVector Arm = Rest.Positions[Index] - FVector(AutoData_Hasan::Joints[Pivot]);
+			const FVector Arm = Rest.Positions[Index] + Rest.Outwards[Index] * Padding - FVector(AutoData_Hasan::Joints[Pivot]);
 			FQuat Turn = TurnAt(BoneA, Rest.Positions[Index]);
 			if (WeightB > 0.0)
 			{

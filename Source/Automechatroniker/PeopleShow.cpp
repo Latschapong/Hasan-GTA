@@ -411,6 +411,14 @@ void APeopleShow::Plan()
 	Picture(0.35f, TEXT("crates-fall"));
 	Picture(1.5f, TEXT("crates-after"));
 
+	// ---- The vest: first without, then with it ----
+	Scene(TEXT("vest"), FVector(190.0, 120.0, 20.0), FVector(0.0, 0.0, 20.0));
+	Then(0.3f, [this]() { Hasan->Weapons->Select(0); });
+	Picture(0.5f, TEXT("vest-without"));
+	Then(0.1f, [this]() { Hasan->Health->PutOnVest(); });
+	Picture(1.f, TEXT("vest-with"));
+	Then(0.1f, [this]() { Hasan->Health->TakeOffVest(); });
+
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);
 	Scene(TEXT("climb"), BesideWall, FVector(90.0, 0.0, 40.0));
