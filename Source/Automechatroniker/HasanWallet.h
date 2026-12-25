@@ -19,7 +19,9 @@ enum class EOffence : uint8
 	/** He took his car out of the yard of the police, and everybody has heard it */
 	YardBreakIn,
 	/** He drove over the speed camera, and its last picture shows him */
-	CameraKilled
+	CameraKilled,
+	/** He has paid in more than an apprentice can have */
+	DirtyMoney
 };
 
 /** One of these, as the authorities know it */
@@ -78,6 +80,9 @@ public:
 	/** So much of his cash is on a list at the police. Whoever pays with it at a till gives them a hint */
 	int32 GetMarkedCash() const { return MarkedCash; }
 	void SetMarkedCash(int32 Francs) { MarkedCash = FMath::Clamp(Francs, 0, Cash); }
+	/** From his pocket to the account, and back. False: not enough. Large sums make the bank curious, and marked notes the police */
+	bool PayIn(int32 Francs);
+	bool Withdraw(int32 Francs);
 	/** Part: 0..1 of the notes in his pocket are gone */
 	void LoseCash(float Part);
 
@@ -122,6 +127,9 @@ private:
 	/** Seconds until the police know about a marked note, and where that was */
 	float HintTime = -1.f;
 	FVector HintPlace = FVector::ZeroVector;
+	/** What he has paid in lately. The bank forgets it slowly */
+	float PaidIn = 0.f;
+	void NoteMarked(int32 Marked);
 	int32 Reminders = 0;
 	float ReminderTime = 0.f;
 

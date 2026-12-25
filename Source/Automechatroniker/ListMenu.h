@@ -6,6 +6,7 @@
 
 class AActor;
 class AHUD;
+class AHasanCharacter;
 class APlayerController;
 class UFont;
 class UWorld;
@@ -64,6 +65,8 @@ public:
 	void Draw(AHUD& NewHud, UFont* Font, float FontHeight, float Unit, float Wide) const;
 
 	static EListKey ReadKey(const APlayerController& Player);
+	/** The same, but he also leaves when he lies on the ground or when the police see him */
+	static EListKey ReadKeyOrLeave(const AHasanCharacter& Hasan);
 
 	/** From now on this one is on the screen, as long as its owner exists. Null: none */
 	static void Show(const AActor* Owner, const FListMenu* Menu);

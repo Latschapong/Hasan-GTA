@@ -497,9 +497,7 @@ void UHasanStyleComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	{
 		Menu.Said.Reset();
 	}
-	const APlayerController* Player = Cast<APlayerController>(Hasan->GetController());
-	const APolice* Police = APolice::Find(GetWorld());
-	switch (Player && Hasan->GetDownTime() < 0.f && !(Police && Police->IsSeen()) ? FListMenu::ReadKey(*Player) : EListKey::Back)
+	switch (FListMenu::ReadKeyOrLeave(*Hasan))
 	{
 	case EListKey::Up: StepRow(-1); break;
 	case EListKey::Down: StepRow(1); break;

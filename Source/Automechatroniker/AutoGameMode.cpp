@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "AutoSave.h"
 #include "CarWash.h"
+#include "CashMachine.h"
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
@@ -14,6 +15,7 @@
 #include "JobBoard.h"
 #include "Laedeli.h"
 #include "Mission.h"
+#include "StreetLife.h"
 #include "StyleShop.h"
 
 #include "Engine/Engine.h"
@@ -65,6 +67,7 @@ void AAutoGameMode::StartPlay()
 	const FRotator YardTurn(0.0, StartTransform.Rotator().Yaw, 0.0);
 	AJobBoard::Put(World, FTransform(YardTurn, StartTransform.GetLocation()));
 	AMissions::Get(World);
+	AStreetLife::Get(World);
 
 	if (GEngine)
 	{
@@ -264,4 +267,5 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
 	AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 100.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), EStyleShop::Barber);
+	ACashMachine::Put(World, Ground + StreetYaw.RotateVector(FVector(2830.0, 900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 }

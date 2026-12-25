@@ -1,6 +1,7 @@
 ﻿// Grand Theft Automechatroniker
 
 #include "Citizen.h"
+#include "DroppedCash.h"
 #include "AutoModel.h"
 #include "AutoPlayerSettings.h"
 #include "Automechatroniker.h"
@@ -163,6 +164,48 @@ void ACitizen::WaitHere(float Seconds)
 	Enter(ECitizenState::Pause);
 }
 
+void ACitizen::Occupy(const FVector& What, EPersonAct Act, float Seconds)
+{
+	WaitHere(Seconds);
+	bOccupied = State == ECitizenState::Pause;
+	OccupiedWith = What;
+	if (bOccupied)
+	{
+		Body->Acting.SetAct(Act);
+	}
+}
+
+void ACitizen::LookBehind(const FVector& Place)
+{
+	if (State == ECitizenState::Pause)
+	{
+		bOccupied = true;
+		OccupiedWith = Place;
+		Body->Acting.SetAct(EPersonAct::None);
+	}
+}
+
+void ACitizen::SetPurse(int32 Francs, ACitizen* From)
+{
+	Purse = Francs;
+	PurseOwner = From;
+}
+
+int32 ACitizen::TakePurse()
+{
+	const int32 Francs = Purse;
+	Purse = 0;
+	return Francs;
+}
+
+void ACitizen::DropPurse()
+{
+	if (Purse > 0)
+	{
+		ADroppedCash::Put(GetWorld(), GetMiddle() + GetActorForwardVector() * 55.0, TakePurse(), PurseOwner.Get());
+	}
+}
+
 AHasanCharacter* ACitizen::GetHasan() const
 {
 	return People.IsValid() ? People->GetHasan() : nullptr;
@@ -202,6 +245,11 @@ void ACitizen::Enter(ECitizenState NewState)
 	}
 	CallTime = 0.f;
 	bFilming = false;
+	bOccupied = false;
+	if (NewState == ECitizenState::HandsUp || NewState >= ECitizenState::Fallen)
+	{
+		DropPurse();
+	}
 	State = NewState;
 	StateTime = 0.f;
 	bFacing = false;
@@ -287,6 +335,12 @@ void ACitizen::Tick(float DeltaSeconds)
 		break;
 
 	case ECitizenState::Pause:
+		if (bOccupied)
+		{
+			bFacing = true;
+			FacePlace = OccupiedWith;
+			Body->LookAt(OccupiedWith, 0.7f);
+		}
 		if (StateTime > Patience)
 		{
 			NextPause = FMath::FRandRange(20.f, 60.f);

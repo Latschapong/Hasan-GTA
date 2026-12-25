@@ -2,6 +2,8 @@
 
 #include "ListMenu.h"
 #include "AutoPlayerSettings.h"
+#include "HasanCharacter.h"
+#include "Police.h"
 
 #include "Engine/Font.h"
 #include "Engine/World.h"
@@ -52,6 +54,13 @@ EListKey FListMenu::ReadKey(const APlayerController& Player)
 		: IsPressed({ EKeys::Enter, EKeys::E, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom }) ? EListKey::Ok
 		: IsPressed({ EKeys::BackSpace, EKeys::F, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Right }) ? EListKey::Back
 		: EListKey::None;
+}
+
+EListKey FListMenu::ReadKeyOrLeave(const AHasanCharacter& Hasan)
+{
+	const APlayerController* Player = Cast<APlayerController>(Hasan.GetController());
+	const APolice* Police = APolice::Find(Hasan.GetWorld());
+	return Player && Hasan.GetDownTime() < 0.f && !(Police && Police->IsSeen()) ? ReadKey(*Player) : EListKey::Back;
 }
 
 void FListMenu::Draw(AHUD& NewHud, UFont* Font, float FontHeight, float Unit, float Wide) const

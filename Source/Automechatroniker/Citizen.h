@@ -10,6 +10,7 @@
 #include "StreetPeople.h"
 #include "Citizen.generated.h"
 
+enum class EPersonAct : uint8;
 class AHasanCar;
 class AHasanCharacter;
 class AThrowable;
@@ -154,6 +155,17 @@ public:
 	void Say(const TCHAR* Text, float Seconds = 2.6f);
 	/** Stands around at this place for so long, unless something happens. */
 	void WaitHere(float Seconds);
+	/** The same, but has something to do there and looks at it: somebody to talk to, the keys of a cash machine */
+	void Occupy(const FVector& What, EPersonAct Act, float Seconds);
+	bool IsOccupied() const { return bOccupied && State == ECitizenState::Pause; }
+	/** Turns to this place, if they stand around */
+	void LookBehind(const FVector& Place);
+	/** Has so many francs with them, and drops them as soon as somebody points a gun at them or hits them. From: whose money it is */
+	void SetPurse(int32 Francs, ACitizen* From);
+	/** All of it is gone. Returns how much it was */
+	int32 TakePurse();
+	/** The player should not lose sight of this one */
+	virtual bool IsMarked() const { return false; }
 
 protected:
 	/** For those who follow orders: called before anything else. True = that was all for now. */
@@ -188,6 +200,7 @@ protected:
 	void StandUp();
 	void Die(AActor* By);
 	void LoseGun();
+	void DropPurse();
 	void LosePart(PersonParts::EPart Part, const FVector& Way, float Strength);
 	void FireGun(const FVector& Target);
 	void FirePellet(const FVector& Muzzle, const FVector& Target);
@@ -292,6 +305,11 @@ protected:
 	FBloodyFoot Feet[2];
 	FVector LastSmear = FVector::ZeroVector;
 	FVector LastWound = FVector::ZeroVector;
+
+	bool bOccupied = false;
+	FVector OccupiedWith = FVector::ZeroVector;
+	int32 Purse = 0;
+	TWeakObjectPtr<ACitizen> PurseOwner;
 
 	const TCHAR* Line = nullptr;
 	float LineTime = 0.f;
