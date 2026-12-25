@@ -90,6 +90,24 @@ void FPersonRagdoll::Push(const FVector& Place, const FVector& Speed, double Rad
 	WakeUp();
 }
 
+void FPersonRagdoll::Hold(const FVector& Hips, const FVector& Right, const FVector& Axis, double Height)
+{
+	// Belly down and head behind him: the left hip is on his right side
+	const FVector Half = Right * (0.5 * (Drawn[HipR] - Drawn[HipL]).Size() * Scale);
+	if (!bHeld)
+	{
+		bHeld = true;
+		HeldBefore[0] = Points[HipL];
+		HeldBefore[1] = Points[HipR];
+	}
+	HeldHips[0] = Hips + Half;
+	HeldHips[1] = Hips - Half;
+	HeldAxis = Axis;
+	HeldHeight = Height;
+	Rest = 0.f;
+	Age = 0.f;
+}
+
 void FPersonRagdoll::PushAll(const FVector& Speed)
 {
 	for (FVector& Point : Before)
@@ -136,7 +154,7 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 	{
 		return;
 	}
-	Age += DeltaTime;
+	Age = bHeld ? 0.f : Age + DeltaTime;
 
 	// ---- What is below and in front of every point ----
 	FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(Ragdoll), /*bTraceComplex*/ false, Ignored);
@@ -174,6 +192,8 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 	const FVector Head = Points[HeadTop];
 	const FVector Hand = Points[WristL];
 	StepBehind = FMath::Min(StepBehind + DeltaTime, 0.1);
+	const int32 NumSteps = FMath::FloorToInt32(StepBehind / RagdollStep);
+	int32 StepsDone = 0;
 	while (StepBehind >= RagdollStep)
 	{
 		StepBehind -= RagdollStep;
@@ -186,6 +206,40 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 		for (int32 Round = 0; Round < RagdollRounds; ++Round)
 		{
 			Solve();
+			if (bHeld)
+			{
+				const double Part = (StepsDone + 1.0) / FMath::Max(1, NumSteps);
+				Points[HipL] = FMath::Lerp(HeldBefore[0], HeldHips[0], Part);
+				Points[HipR] = FMath::Lerp(HeldBefore[1], HeldHips[1], Part);
+				// The head goes to his back, the legs to his chest: turned round while he lifts it up
+				const FVector Ahead = FVector::CrossProduct((HeldHips[0] - HeldHips[1]).GetSafeNormal(), FVector(0.0, 0.0, 1.0));
+				const FVector Hips = GetMiddle();
+				for (const int32 Point : { Neck, KneeL, KneeR })
+				{
+					const double Way = Point == Neck ? -1.0 : 1.0;
+					if (FVector::DotProduct(Points[Point] - Hips, Ahead) * Way < 16.0)
+					{
+						Points[Point] = FMath::Lerp(Points[Point], Hips + Ahead * (Way * 32.0) - FVector(0.0, 0.0, 14.0), 0.12);
+					}
+				}
+			}
+		}
+		++StepsDone;
+		for (int32 Point = 0; bHeld && Point < NumPoints; ++Point)
+		{
+			// Around the back and the chest of the one who carries
+			FVector Out = Points[Point] - HeldAxis;
+			if (Point > HipR && Out.Z < HeldHeight)
+			{
+				Out.Z = 0.0;
+				const double Deep = 19.0 + 0.7 * PointRadius[Point] * Scale - Out.Size();
+				if (Deep > 0.0)
+				{
+					Points[Point] += Out.GetSafeNormal() * Deep;
+				}
+			}
+			// Swings less than somebody who falls
+			Before[Point] = FMath::Lerp(Before[Point], Points[Point], 0.02);
 		}
 		for (int32 Point = 0; Point < NumPoints; ++Point)
 		{
@@ -198,6 +252,11 @@ void FPersonRagdoll::Update(UWorld* World, float DeltaTime, const AActor* Ignore
 				KeepOut(Point, FloorPlace[Point], FloorNormal[Point]);
 			}
 		}
+	}
+	if (bHeld && NumSteps > 0)
+	{
+		HeldBefore[0] = HeldHips[0];
+		HeldBefore[1] = HeldHips[1];
 	}
 	const double Moved = (GetMiddle() - Middle).Size() + (Points[HeadTop] - Head).Size() + (Points[WristL] - Hand).Size();
 	Rest = Moved < 22.0 * DeltaTime ? Rest + DeltaTime : 0.f;

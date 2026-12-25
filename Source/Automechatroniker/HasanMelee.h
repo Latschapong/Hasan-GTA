@@ -8,6 +8,7 @@
 #include "HasanMelee.generated.h"
 
 class ACitizen;
+class AHasanCar;
 class AHasanCharacter;
 class AThrowable;
 struct FPersonHit;
@@ -43,7 +44,7 @@ public:
 	bool IsGuarding() const { return bGuard; }
 	bool IsStriking() const { return bStriking; }
 	/** Fights, holds or throws: the left hand has no time for a second gun */
-	bool NeedsBothHands() const { return bGuard || bStriking || bThrowing || IsHolding() || HasThing() || DodgeTime >= 0.f; }
+	bool NeedsBothHands() const { return bGuard || bStriking || bThrowing || IsHolding() || HasThing() || IsCarrying() || DodgeTime >= 0.f; }
 	/** Does he keep looking at somebody (or ahead), whichever way he walks? */
 	bool IsFacing() const { return bGuard || bStriking || IsHolding() || DodgeTime >= 0.f; }
 	float GetFacingYaw() const { return FacingYaw; }
@@ -53,6 +54,10 @@ public:
 	float GetSpeedLimit() const;
 	bool IsHolding() const { return Hostage.IsValid(); }
 	bool HasThing() const { return Thing.IsValid(); }
+	/** A dead body over his shoulder */
+	bool IsCarrying() const { return Load.IsValid(); }
+	/** Lets the body fall, or puts it into the trunk of his car if he stands there. */
+	void PutDown();
 	/** What the interact button would do, for the screen; null = nothing */
 	const TCHAR* GetHint() const { return Hint; }
 
@@ -78,6 +83,8 @@ private:
 	ACitizen* FindVictim() const;
 	FVector GetWantedWay() const;
 	void UpdateHint();
+	ACitizen* FindBody() const;
+	void UpdateLoad(float DeltaTime);
 
 	UPROPERTY(Transient)
 	TObjectPtr<AHasanCharacter> Hasan;
@@ -89,6 +96,14 @@ private:
 	FVector HostageFrom = FVector::ZeroVector;
 	float HostageYaw = 0.f;
 	float HoldTime = 0.f;
+	TWeakObjectPtr<ACitizen> WantedLoad;
+	TWeakObjectPtr<ACitizen> Load;
+	/** Goes into this trunk right now */
+	TWeakObjectPtr<AHasanCar> LoadInto;
+	float LoadTime = 0.f;
+	FVector LoadFrom = FVector::ZeroVector;
+	float StainPause = 0.f;
+	float WitnessPause = 0.f;
 	TWeakObjectPtr<AThrowable> Thing;
 	TWeakObjectPtr<AThrowable> WantedThing;
 

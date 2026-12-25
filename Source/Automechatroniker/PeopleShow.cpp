@@ -12,6 +12,7 @@
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
+#include "PersonHit.h"
 #include "PersonModels.h"
 #include "StreetFire.h"
 #include "StreetPeople.h"
@@ -278,6 +279,33 @@ void APeopleShow::Plan()
 	});
 	Picture(1.f, TEXT("shield"));
 	Then(3.f, [this]() { Note(TEXT("after three seconds under fire")); });
+
+	Scene(TEXT("body"), FVector(230.0, -300.0, 60.0), FVector(40.0, 0.0, 0.0));
+	Then(0.1f, [this]()
+	{
+		if (ACitizen* Victim = Somebody(110.0, 0.0, 180.f, Office, 1))
+		{
+			FPersonHit Hit;
+			Hit.Kind = EHitKind::Bullet;
+			Hit.Point = Victim->GetActorLocation() + FVector(0.0, 0.0, 35.0);
+			Hit.Way = Hasan->GetActorForwardVector();
+			Hit.Damage = 400.f;
+			Hit.By = Hasan.Get();
+			Victim->TakeHit(Hit);
+		}
+	});
+	Then(3.f, [this]()
+	{
+		if (Folks.Num() > 0 && Folks[0].IsValid())
+		{
+			const FVector Lies = Folks[0]->GetMiddle();
+			Hasan->SetActorLocation(FVector(Lies.X, Lies.Y, Hasan->GetActorLocation().Z) - Hasan->GetActorForwardVector() * 75.0);
+		}
+	});
+	Then(0.3f, [this]() { Note(Hasan->Melee->UseHands() ? TEXT("picks it up") : TEXT("does NOT pick it up")); });
+	Picture(2.2f, TEXT("body"));
+	Then(0.2f, [this]() { Hasan->Melee->UseHands(); });
+	Then(1.5f, [this]() { Note(TEXT("put down")); });
 
 	Scene(TEXT("brick"), FVector(-160.0, -120.0, 70.0), FVector(500.0, 20.0, 0.0));
 	Then(0.1f, [this]() { AThrowable::Place(GetWorld(), EThrowable::Brick, Home.TransformPosition(FVector(50.0, 20.0, -92.0)), 0.f); Somebody(550.0, 0.0, 180.f, Senior, 1); });

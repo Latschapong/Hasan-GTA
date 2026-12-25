@@ -63,6 +63,7 @@ There are people on the pavements. Everybody has a temper: some run, some stand 
 | Dodge (fists up). At the right moment the next blow hits twice as hard | Space | X |
 | Quiet takedown: from behind, before they notice | Left mouse button | RT |
 | Grab somebody from behind or with the hands up; again: push away. Attack button: neck. A pistol works at the same time | F | Y |
+| Shoulder a dead body, put it down. Behind his own car: into the trunk | F | Y |
 | Pick up a bottle, brick or cone, then throw it | F, left mouse button | Y, RT |
 
 The bar at the bottom left is his health. Explosions, crashes, deep falls and jumping out of a fast car hurt; up to the half it comes

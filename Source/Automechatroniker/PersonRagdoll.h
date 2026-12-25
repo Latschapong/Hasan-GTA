@@ -38,7 +38,15 @@ public:
 	/** The other way round: how the bones are turned now. All in the world. */
 	void GetBones(FQuat* BoneRotation, FVector* BonePosition) const;
 
-	bool IsResting() const { return Rest > 0.6f || Age > 12.f; }
+	/**
+	 * Hangs over a shoulder: the hips are kept at this place, the belly lies on it. Right: the right side of the one who carries.
+	 * Axis: his middle, on the ground; the body does not go through him up to this height (cm). Called for every picture.
+	 */
+	void Hold(const FVector& Hips, const FVector& Right, const FVector& Axis, double Height);
+	void LetGo() { bHeld = false; WakeUp(); }
+	bool IsHeld() const { return bHeld; }
+
+	bool IsResting() const { return !bHeld && (Rest > 0.6f || Age > 12.f); }
 	void WakeUp() { Rest = 0.f; Age = FMath::Min(Age, 6.f); }
 	FVector GetMiddle() const { return (Points[HipL] + Points[HipR]) * 0.5; }
 	FVector GetPoint(EPoint Point) const { return Points[Point]; }
@@ -73,6 +81,12 @@ private:
 	/** Near the hips, and surely outside of everything */
 	FVector Inside = FVector::ZeroVector;
 	double StepBehind = 0.0;
+	bool bHeld = false;
+	/** Left, right: now and in the last picture */
+	FVector HeldHips[2];
+	FVector HeldBefore[2];
+	FVector HeldAxis = FVector::ZeroVector;
+	double HeldHeight = 0.0;
 	float Rest = 0.f;
 	float Age = 0.f;
 	float Impact = 0.f;

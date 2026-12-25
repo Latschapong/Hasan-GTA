@@ -144,6 +144,8 @@ public:
 	/** Low and quiet */
 	/** Climbing: 1 = follow this pose, 0 = finished, glide back to normal */
 	void SetClimb(float Amount, const FClimbPose& NewClimb) { WantedClimb = Amount; if (Amount > 0.f) { ClimbPose = NewClimb; } }
+	/** Something heavy lies over his right shoulder, and that arm holds it. 0..1 */
+	void SetLoad(float NewLoad) { Load = FMath::Clamp(NewLoad, 0.f, 1.f); }
 	void SetSneaking(bool bNewSneaking) { bSneaking = bNewSneaking; }
 	float GetSneak() const { return SneakAlpha; }
 	/** 0 = fine, 1 = he drags one leg and holds his side */
@@ -260,6 +262,7 @@ private:
 	bool bPaintNeeded = false;
 	FClimbPose ClimbPose;
 	float WantedClimb = 0.f;
+	float Load = 0.f;
 	float ClimbAlpha = 0.f;
 	bool bSneaking = false;
 	float SneakAlpha = 0.f;

@@ -79,6 +79,8 @@ public:
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	/** Somebody points a gun at them. Called all the time while it lasts. */
 	void Threaten(AActor* By);
+	/** Dead, and lies there: somebody can shoulder the body. See FPersonRagdoll::Hold. */
+	bool CanBeCarried() const { return IsDead() && Body->IsLimp() && !Body->GetRagdoll().IsHeld() && Body->GetRagdoll().GetSpeed() < 80.0; }
 	/** In flames, called all the time while it lasts: runs around in panic, and gets black. By: who lit the fire */
 	void BurnOn(float DeltaSeconds, AActor* By);
 	void Hear(EStreetNoise Noise, const FVector& Place, AActor* By);
@@ -105,6 +107,7 @@ public:
 	// ---- What the others want to know ----
 	ECitizenState GetState() const { return State; }
 	ETemper GetTemper() const { return Temper; }
+	float GetBleeding() const { return Bleeding; }
 	bool IsDead() const { return State == ECitizenState::Dead; }
 	/** On the feet, or at least not lying on the ground */
 	bool IsCalm() const { return State <= ECitizenState::Stare; }

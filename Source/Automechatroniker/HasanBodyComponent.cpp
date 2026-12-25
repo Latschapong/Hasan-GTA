@@ -806,6 +806,13 @@ void UHasanBodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FA
 	{
 		Acting->Apply(Pose, MoveAlpha, StepPhase);
 	}
+	if (Load > 0.f)
+	{
+		// Bent under the weight, the loaded shoulder up, the head out of the way
+		Pose[EHasanBone::Chest] = Tip(-7.f * Load) * Lean(9.f * Load) * Pose[EHasanBone::Chest];
+		Pose[EHasanBone::Head] = Tip(-13.f * Load) * Lean(-7.f * Load) * Pose[EHasanBone::Head];
+		Pose[EHasanBone::UpperArmL] = Spread(12.f * Load, -1.f) * Pose[EHasanBone::UpperArmL];
+	}
 	Pose.Blend(FHasanPose::Crouch(), LandAlpha);
 	Pose.Blend(FHasanPose::BeforeJump(), JumpPrep * FMath::Lerp(0.85f, 0.35f, FMath::Clamp(Speed / 400.f, 0.f, 1.f)));
 	if (AirAlpha > 0.f)
@@ -1453,6 +1460,15 @@ void UHasanBodyComponent::ApplyPose(const FHasanPose& Pose, float GroundAlpha, c
 	if (LeftCarry > 0.f)
 	{
 		CarryOnTheLeft(BoneRotation, BonePosition);
+	}
+	if (Load > 0.01f)
+	{
+		// The right hand on the legs that hang down in front of him
+		const FQuat& ChestTurn = BoneRotation[static_cast<int32>(EHasanBone::Chest)];
+		const FVector Place = BonePosition[static_cast<int32>(EHasanBone::UpperArmR)] + ChestTurn.RotateVector(FVector(33.0, -4.0, -17.0));
+		const FQuat Turned = ChestTurn * FRotationMatrix::MakeFromXZ(FVector(0.35, -0.9, 0.1), FVector(0.0, 0.1, 1.0)).ToQuat();
+		PlaceHand(BoneRotation, BonePosition, true, Place, Turned, Load);
+		Fist[1] = 0.4f * Load;
 	}
 	for (int32 Hand = 0; Hand < 2 && WantedClimb > 0.f; ++Hand)
 	{

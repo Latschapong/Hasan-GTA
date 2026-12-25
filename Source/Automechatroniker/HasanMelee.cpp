@@ -5,6 +5,7 @@
 #include "Citizen.h"
 #include "CrashEffects.h"
 #include "Explosive.h"
+#include "Gore.h"
 #include "GunSounds.h"
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
@@ -15,6 +16,7 @@
 #include "Throwable.h"
 
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ProceduralMeshComponent.h"
 
@@ -67,7 +69,7 @@ bool UHasanMeleeComponent::IsInCharge() const
 
 float UHasanMeleeComponent::GetSpeedLimit() const
 {
-	return IsHolding() ? HostageSpeed : bStriking || bTakedown ? 60.f : bGuard ? 175.f : 10000.f;
+	return IsCarrying() ? 10000.f : IsHolding() ? HostageSpeed : bStriking || bTakedown ? 60.f : bGuard ? 175.f : 10000.f;
 }
 
 FVector UHasanMeleeComponent::GetWantedWay() const
@@ -114,6 +116,11 @@ void UHasanMeleeComponent::Press()
 	if (HasThing())
 	{
 		ThrowThing();
+		return;
+	}
+	if (IsCarrying())
+	{
+		PutDown();
 		return;
 	}
 	if (ACitizen* Held = Hostage.Get())
@@ -178,6 +185,11 @@ bool UHasanMeleeComponent::UseHands()
 		LetGoOfThing();
 		return true;
 	}
+	if (IsCarrying())
+	{
+		PutDown();
+		return true;
+	}
 	if (ACitizen* Victim = FindVictim())
 	{
 		if (Victim->Grab(Hasan))
@@ -201,7 +213,127 @@ bool UHasanMeleeComponent::UseHands()
 		Hasan->Body->Acting->Start(EPersonMove::PickUp, 0.7f);
 		return true;
 	}
+	if (ACitizen* Somebody = FindBody())
+	{
+		Hasan->Weapons->Select(0);
+		WantedLoad = Somebody;
+		Hasan->Body->Acting->Start(EPersonMove::PickUp, 1.1f);
+		return true;
+	}
 	return false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// A dead body over his shoulder
+// ---------------------------------------------------------------------------------------------
+
+ACitizen* UHasanMeleeComponent::FindBody() const
+{
+	ACitizen* Best = nullptr;
+	double Nearest = 115.0;
+	for (TActorIterator<ACitizen> It(GetWorld()); It; ++It)
+	{
+		const FVector Way = It->GetMiddle() - Hasan->GetActorLocation();
+		if (It->CanBeCarried() && FMath::Abs(Way.Z) < 140.0 && Way.Size2D() < Nearest && FVector::DotProduct(Way.GetSafeNormal2D(), Hasan->GetActorForwardVector()) > 0.1)
+		{
+			Nearest = Way.Size2D();
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+void UHasanMeleeComponent::PutDown()
+{
+	ACitizen* Somebody = Load.Get();
+	if (!Somebody || LoadInto.IsValid())
+	{
+		return;
+	}
+	if (AHasanCar* Car = Hasan->FindTrunk())
+	{
+		LoadInto = Car;
+		LoadTime = 0.f;
+		LoadFrom = Somebody->GetMiddle();
+		Car->OpenTrunk(true);
+		return;
+	}
+	Load = nullptr;
+	Hasan->Body->SetLoad(0.f);
+	Somebody->Body->GetRagdoll().LetGo();
+	Somebody->Body->GetRagdoll().PushAll(Hasan->GetActorForwardVector() * 130.0 + Hasan->GetActorRightVector() * 60.0 + Hasan->GetVelocity());
+}
+
+void UHasanMeleeComponent::UpdateLoad(float DeltaTime)
+{
+	const FPersonActing& Acting = *Hasan->Body->Acting;
+	if (ACitizen* Somebody = WantedLoad.Get())
+	{
+		if (Acting.GetMove() != EPersonMove::PickUp || !Somebody->CanBeCarried())
+		{
+			WantedLoad = nullptr;
+		}
+		else if (Acting.GetMovePart() >= FPersonActing::GetHitPart(EPersonMove::PickUp))
+		{
+			WantedLoad = nullptr;
+			Load = Somebody;
+			LoadInto = nullptr;
+			LoadTime = 0.f;
+			LoadFrom = Somebody->GetMiddle();
+			WitnessPause = 0.5f;
+			Hasan->Weapons->Say(TEXT("F / Y: put down. At the trunk of your car: hide it"));
+		}
+	}
+	ACitizen* Somebody = Load.Get();
+	if (!Somebody)
+	{
+		return;
+	}
+	LoadTime += DeltaTime;
+	Hasan->Weapons->PutAwayFor(0.3f);
+	const FVector Axis = Hasan->GetActorLocation() - FVector(0.0, 0.0, 92.0);
+	if (AHasanCar* Car = LoadInto.Get())
+	{
+		// Over the edge and in. Then the tailgate falls shut
+		const FVector Inside = Car->GetActorTransform().TransformPosition(FVector(-150.0, 0.0, 30.0));
+		const float Part = FMath::SmoothStep(0.25f, 1.f, LoadTime);
+		const FVector Way = FMath::Lerp(LoadFrom, Inside, Part) + FVector(0.0, 0.0, 45.0 * FMath::Sin(UE_PI * Part));
+		Hasan->Body->SetLoad(1.f - Part);
+		Somebody->Body->GetRagdoll().Hold(Way, Hasan->GetActorRightVector(), Axis, 0.0);
+		if (LoadTime > 1.05f)
+		{
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Thud, Inside, 0.7f);
+			Hasan->Weapons->Say(TEXT("The body is in the trunk"));
+			Somebody->Destroy();
+			Load = nullptr;
+			LoadInto = nullptr;
+			Hasan->Body->SetLoad(0.f);
+			Car->OpenTrunk(false);
+		}
+		return;
+	}
+	const float Up = FMath::SmoothStep(0.f, 0.55f, LoadTime);
+	Hasan->Body->SetLoad(Up);
+	const FVector Shoulder = Hasan->Body->GetComponentTransform().TransformPosition(Hasan->Body->GetChestMove().TransformPosition(FVector(1.0, 17.0, 161.0)));
+	Somebody->Body->GetRagdoll().Hold(FMath::Lerp(LoadFrom, Shoulder, Up), Hasan->GetActorRightVector(), Axis, 150.0 * Up);
+
+	// ---- It bleeds on him, and people see it ----
+	StainPause -= DeltaTime;
+	if (StainPause <= 0.f && Up >= 1.f && Somebody->GetBleeding() > 0.f)
+	{
+		StainPause = FMath::FRandRange(0.8f, 1.8f);
+		Hasan->Body->AddStain(Shoulder + Hasan->GetActorForwardVector() * FMath::FRandRange(-14.0, 14.0) - FVector(0.0, 0.0, FMath::FRandRange(8.0, 45.0)), FMath::FRandRange(3.f, 7.f));
+		if (AGore* Gore = AGore::Get(GetWorld()))
+		{
+			Gore->Drip(Somebody->Body->GetHeadPlace(), Hasan->GetVelocity() * 0.4, 1);
+		}
+	}
+	WitnessPause -= DeltaTime;
+	if (WitnessPause <= 0.f)
+	{
+		WitnessPause = 1.6f;
+		AStreetPeople::Report(GetWorld(), EStreetNoise::Scream, Hasan->GetActorLocation(), Hasan);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -222,6 +354,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 		Interrupt();
 		return;
 	}
+	UpdateLoad(DeltaTime);
 	SinceBlow += DeltaTime;
 	CounterTime = FMath::Max(0.f, CounterTime - DeltaTime);
 	UpdateHint();
@@ -270,7 +403,7 @@ void UHasanMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 	}
 
 	// ---- Fists up ----
-	bGuard = bGuardWanted && IsInCharge() && !IsHolding() && !HasThing();
+	bGuard = bGuardWanted && IsInCharge() && !IsHolding() && !HasThing() && !IsCarrying();
 	if (!IsHolding())
 	{
 		Acting.SetAct(bGuard ? EPersonAct::Guard : EPersonAct::None);
@@ -689,7 +822,15 @@ void UHasanMeleeComponent::Interrupt()
 	NextBlow = 0;
 	DodgeTime = -1.f;
 	WantedThing = nullptr;
+	WantedLoad = nullptr;
 	Hint = nullptr;
+	if (ACitizen* Somebody = Load.Get())
+	{
+		Load = nullptr;
+		LoadInto = nullptr;
+		Somebody->Body->GetRagdoll().LetGo();
+	}
+	Hasan->Body->SetLoad(0.f);
 	if (HasThing())
 	{
 		LetGoOfThing();
@@ -721,6 +862,10 @@ void UHasanMeleeComponent::UpdateHint()
 	{
 		Hint = bTakedown ? nullptr : TEXT("F / Y: push away");
 	}
+	else if (IsCarrying())
+	{
+		Hint = LoadInto.IsValid() ? nullptr : Hasan->IsAtTrunk() ? TEXT("F / Y: into the trunk") : nullptr;
+	}
 	else if (!HasThing() && !WantedThing.IsValid() && !bStriking)
 	{
 		if (FindVictim())
@@ -730,6 +875,10 @@ void UHasanMeleeComponent::UpdateHint()
 		else if (AThrowable::FindNear(GetWorld(), Hasan->GetActorLocation() - FVector(0.0, 0.0, 70.0), 125.0))
 		{
 			Hint = TEXT("F / Y: pick up");
+		}
+		else if (FindBody())
+		{
+			Hint = TEXT("F / Y: shoulder the body");
 		}
 	}
 }

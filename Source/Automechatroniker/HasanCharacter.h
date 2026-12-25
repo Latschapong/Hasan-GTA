@@ -62,6 +62,8 @@ public:
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
 	/** The weapon that is marked in the menu of the trunk (slot) */
 	int32 GetTrunkSlot() const { return TrunkSlot; }
+	/** His own car, if he stands behind it */
+	AHasanCar* FindTrunk() const;
 	/** He stands behind his own car and could open its trunk. */
 	bool IsAtTrunk() const { return bAtTrunk; }
 
@@ -263,7 +265,6 @@ private:
 	/** From the trunk to Hasan, or back */
 	void SwapInTrunk();
 	void UpdateTrunk(float DeltaSeconds);
-	AHasanCar* FindTrunk() const;
 
 	void UpdateHealth(float DeltaSeconds);
 

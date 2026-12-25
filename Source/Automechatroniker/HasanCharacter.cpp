@@ -69,6 +69,9 @@ namespace
 	constexpr float HarmlessFall = 900.f;
 	/** Part of his health (0..1): below it he limps */
 	constexpr float BadlyHurt = 0.25f;
+	/** With a body over his shoulder (cm/s) */
+	constexpr float CarrySpeed = 120.f;
+	constexpr float CarryRunSpeed = 220.f;
 }
 
 AHasanCharacter::AHasanCharacter()
@@ -505,6 +508,10 @@ float AHasanCharacter::FindWalkSpeed() const
 	{
 		return bSprinting ? LimpRunSpeed : LimpSpeed;
 	}
+	if (Melee->IsCarrying())
+	{
+		return bSprinting ? CarryRunSpeed : CarrySpeed;
+	}
 	return !bSprinting ? WalkSpeed : Health->IsExhausted() ? JogSpeed : SprintSpeed;
 }
 
@@ -514,6 +521,10 @@ void AHasanCharacter::StartJump()
 	{
 		SwapInTrunk();
 		return;
+	}
+	if (Melee->IsCarrying())
+	{
+		return; // too heavy
 	}
 	if (bSneaking && !Weapons->IsAiming())
 	{
@@ -930,6 +941,11 @@ void AHasanCharacter::UseTrunk()
 	if (Trunk.IsValid())
 	{
 		CloseTrunk();
+		return;
+	}
+	if (Melee->IsCarrying())
+	{
+		Melee->PutDown();
 		return;
 	}
 	AHasanCar* Car = FindTrunk();
