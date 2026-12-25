@@ -78,6 +78,9 @@ public:
 	/** Part: 0..1 of the notes in his pocket are gone */
 	void LoseCash(float Part);
 
+	/** The open fines, or as much of them as he has: first from the account, then the notes */
+	void PayFines();
+
 	/** As it was when the game was saved */
 	void Restore(int32 NewCash, int32 NewAccount, int32 NewUnpaid);
 

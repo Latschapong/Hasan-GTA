@@ -167,6 +167,10 @@ public:
 	void SetClimb(float Amount, const FClimbPose& NewClimb) { WantedClimb = Amount; if (Amount > 0.f) { ClimbPose = NewClimb; } }
 	/** Something heavy lies over his right shoulder, and that arm holds it. 0..1 */
 	void SetLoad(float NewLoad) { Load = FMath::Clamp(NewLoad, 0.f, 1.f); }
+	/** 0..1: holds something flat in his right hand, in front of his chest, to look at it. Where it lies then: GetReadPlace */
+	void SetReading(float NewReading) { Reading = FMath::Clamp(NewReading, 0.f, 1.f); }
+	/** In the world. X = to the top of the page, Z = to his eyes */
+	FTransform GetReadPlace() const;
 	void SetSneaking(bool bNewSneaking) { bSneaking = bNewSneaking; }
 	/** Something under the hoodie makes him this much thicker all around (cm). */
 	void SetPadding(float NewPadding) { WantedPadding = NewPadding; }
@@ -305,6 +309,8 @@ private:
 	FClimbPose ClimbPose;
 	float WantedClimb = 0.f;
 	float Load = 0.f;
+	float Reading = 0.f;
+	FTransform ReadPlace;
 	float ClimbAlpha = 0.f;
 	bool bSneaking = false;
 	float SneakAlpha = 0.f;

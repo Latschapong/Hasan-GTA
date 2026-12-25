@@ -199,6 +199,7 @@ void ACitizen::Enter(ECitizenState NewState)
 		PhoneMesh->SetVisibility(false);
 	}
 	CallTime = 0.f;
+	bFilming = false;
 	State = NewState;
 	StateTime = 0.f;
 	bFacing = false;
@@ -292,6 +293,14 @@ void ACitizen::Tick(float DeltaSeconds)
 		break;
 
 	case ECitizenState::Stare:
+		if (bFilming)
+		{
+			// The phone is upright in front of the face, and the back of it looks at him
+			Danger = Him;
+			const FVector Way = (Him - GetActorLocation()).GetSafeNormal2D();
+			const FTransform Hand = Body->GetRightHand();
+			PhoneMesh->SetWorldTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector(0.0, 0.0, 1.0), Way).ToQuat(), Hand.GetLocation() + FVector(0.0, 0.0, 5.0) + Way * 1.5));
+		}
 		bFacing = true;
 		FacePlace = Danger;
 		Body->LookAt(Danger);
@@ -572,6 +581,35 @@ bool ACitizen::StartCall(const FVector& About)
 	return true;
 }
 
+void ACitizen::ShowPhone()
+{
+	if (!PhoneMesh)
+	{
+		PhoneMesh = NewObject<UProceduralMeshComponent>(this);
+		PhoneMesh->SetupAttachment(Body);
+		PhoneMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PhoneMesh->RegisterComponent();
+		AutoModels::BuildBox(PhoneMesh, FVector(7.4, 0.45, 3.6), FLinearColor(0.012f, 0.012f, 0.014f));
+	}
+	PhoneMesh->SetVisibility(true);
+}
+
+bool ACitizen::Film(float Seconds)
+{
+	// Who runs away only turns round again when it is far enough
+	const bool bSafe = State == ECitizenState::Flee && People.IsValid() && (GetActorLocation() - People->GetHasanPlace()).Size() > 900.0;
+	if (Body->IsLimp() || bGunOut || bArmHurt || IsOfficer() || !(IsCalm() || State == ECitizenState::Wary || bSafe))
+	{
+		return false;
+	}
+	Enter(ECitizenState::Stare);
+	Patience = Seconds;
+	bFilming = true;
+	Body->Acting.SetAct(EPersonAct::Film);
+	ShowPhone();
+	return true;
+}
+
 float ACitizen::GetCallPart() const
 {
 	return State == ECitizenState::Call ? FMath::Clamp(CallTime / CallLength, 0.f, 1.f) : 0.f;
@@ -604,15 +642,7 @@ void ACitizen::Call(float DeltaSeconds)
 	if (CallTime <= 0.f)
 	{
 		Body->Acting.SetAct(EPersonAct::Phone);
-		if (!PhoneMesh)
-		{
-			PhoneMesh = NewObject<UProceduralMeshComponent>(this);
-			PhoneMesh->SetupAttachment(Body);
-			PhoneMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			PhoneMesh->RegisterComponent();
-			AutoModels::BuildBox(PhoneMesh, FVector(7.4, 0.45, 3.6), FLinearColor(0.012f, 0.012f, 0.014f));
-		}
-		PhoneMesh->SetVisibility(true);
+		ShowPhone();
 	}
 	const float Before = CallTime;
 	CallTime += DeltaSeconds;

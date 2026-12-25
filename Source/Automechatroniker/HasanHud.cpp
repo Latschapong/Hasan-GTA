@@ -300,6 +300,7 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	DrawNotes(Hasan);
 	DrawMoney(Hasan, bOnFoot);
 	DrawLetter(Hasan);
+	PhoneScreen.Draw(*Hud, Hasan, bOnFoot, Font, FontHeight, Unit, Wide);
 	DrawKnockout(Hasan);
 	Hud = nullptr;
 }

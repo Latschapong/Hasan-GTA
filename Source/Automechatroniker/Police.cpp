@@ -7,6 +7,7 @@
 #include "HasanBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanPhone.h"
 #include "HasanWeapons.h"
 #include "Officer.h"
 #include "Helicopter.h"
@@ -222,6 +223,8 @@ void APolice::NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victi
 		return;
 	}
 	CrimeTimes[Index] = Now;
+	static_assert(static_cast<int32>(EDeed::OfficerKilled) == static_cast<int32>(ECrime::OfficerKilled) + 1);
+	UHasanPhoneComponent::Report(GetWorld(), static_cast<EDeed>(Index + 1), Place);
 	const float Points = Crimes[Index].Points;
 
 	// ---- Right in front of the police ----
@@ -438,6 +441,7 @@ void APolice::SetStars(int32 Num)
 void APolice::EndHunt()
 {
 	Stars = 0;
+	MostStars = 0;
 	Heat = 0.f;
 	Hidden = 0.f;
 	HuntTime = 0.f;
@@ -454,6 +458,17 @@ void APolice::EndHunt()
 		Patrol.Points.Reset();
 		Patrol.RoutePause = 0.f;
 	}
+}
+
+void APolice::TakeTip(const FVector& Place)
+{
+	if (Stars == 0 || bHoliday || SinceSeen < 0.6f)
+	{
+		return; // they see him themselves
+	}
+	LastPlace = Place;
+	LastWay = HisSpeed;
+	Hidden *= 0.3f;
 }
 
 void APolice::SetSeen()
@@ -532,6 +547,7 @@ void APolice::UpdateSearch(float DeltaSeconds)
 		return;
 	}
 	HuntTime += DeltaSeconds;
+	MostStars = FMath::Max(MostStars, Stars);
 	SinceSeen += DeltaSeconds;
 	bool bSomebodyNear = Helicopter.IsValid() && Helicopter->IsFlying() && (Helicopter->GetActorLocation() - LastPlace).Size2D() < 9000.0;
 	bool bSeen = bHelicopterSees;
@@ -559,6 +575,10 @@ void APolice::UpdateSearch(float DeltaSeconds)
 	if (Hidden > GetEscapeTime(Stars))
 	{
 		UE_LOG(LogAuto, Log, TEXT("Police: lost him"));
+		if (MostStars >= 3)
+		{
+			UHasanPhoneComponent::Report(GetWorld(), EDeed::Escape, HisPlace);
+		}
 		EndHunt();
 	}
 }

@@ -17,7 +17,9 @@ class UHasanCoverComponent;
 class UHasanEarsComponent;
 class UHasanHealthComponent;
 class UHasanInstinctComponent;
+class UHasanPhoneComponent;
 class UHasanWalletComponent;
+class UTsueriLiveComponent;
 class UHasanMeleeComponent;
 class UCarRadioComponent;
 class UHasanWeaponsComponent;
@@ -137,6 +139,14 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Hasan")
 	TObjectPtr<UHasanWalletComponent> Wallet;
 
+	/** Mama, Kevin, his bank and the map */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UHasanPhoneComponent> Phone;
+
+	/** Whoever films him, and what everybody writes about it */
+	UPROPERTY(VisibleAnywhere, Category = "Hasan")
+	TObjectPtr<UTsueriLiveComponent> Live;
+
 	/** Pushed, hit, thrown over: steps, falls and gets up again */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanBalanceComponent> Balance;
@@ -235,6 +245,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> InstinctAction;
 
+	/** Arrow up or D-pad up: takes out his phone, and up in its menus */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PhoneAction;
+
+	/** Arrow down (D-pad down is the same as G) */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PhoneDownAction;
+
+	/** Enter and Backspace. A, B and the mouse work as well */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PhoneOkAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> PhoneBackAction;
+
 	/** G: sets off the sticky bombs */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> SetOffAction;
@@ -314,6 +339,10 @@ private:
 	void UpdateSurrender();
 	float FindWalkSpeed() const;
 
+	void UsePhone();
+	void PhoneDown();
+	void PhoneOk();
+	void PhoneBack();
 	void UseTrunk();
 	void CloseTrunk();
 	void StepInTrunk(int32 Step);
@@ -380,6 +409,8 @@ private:
 	float CameraLow = 0.f;
 	float CameraZoom = 0.f;
 	float CameraZoomSpeed = 0.f;
+	/** 1 = nearer, and he stands on the left so that there is place for the phone */
+	float CameraRead = 0.f;
 	/** Where the picture was before he jumped out of a car, seen from where his own camera is; glides to zero */
 	FVector CameraHop = FVector::ZeroVector;
 	float CameraHopAge = 0.f;

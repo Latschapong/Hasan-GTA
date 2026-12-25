@@ -7,6 +7,7 @@
 #include "DemoStreet.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanPhone.h"
 #include "HasanWeapons.h"
 #include "ImpoundYard.h"
 
@@ -206,6 +207,7 @@ void AAutoGameMode::BringHome(AHasanCharacter* Hasan)
 	if (Yard && (Yard->Holds(Car) || (Car->GetActorLocation() - Before).Size2D() < 20000.0))
 	{
 		Yard->TakeIn(Car);
+		Hasan->Phone->Hear(EDeed::Yard);
 		Hasan->Weapons->Say(TEXT("Your car stands in the yard of the police now"));
 	}
 	const FTransform Start = GetStartPlace();

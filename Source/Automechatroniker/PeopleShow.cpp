@@ -21,7 +21,9 @@
 #include "PersonHit.h"
 #include "PersonModels.h"
 #include "Helicopter.h"
+#include "HasanPhone.h"
 #include "Police.h"
+#include "TsueriLive.h"
 #include "StreetFire.h"
 #include "StreetPeople.h"
 #include "Throwable.h"
@@ -609,6 +611,45 @@ void APeopleShow::Plan()
 	Picture(0.1f, TEXT("windscreen"));
 	Then(0.4f, [this]() { Note(Car.IsValid() && Car->HasDriver() ? TEXT("he is still INSIDE") : TEXT("he flew out")); });
 	Picture(2.5f, TEXT("windscreen-after"));
+
+	// ---- Somebody films him, and then he looks at it on his phone ----
+	Scene(TEXT("phone"), FVector(-235.0, 52.0, 78.0), FVector(300.0, 40.0, 40.0));
+	Then(0.1f, [this]()
+	{
+		if (Block.IsValid())
+		{
+			Block->Destroy();
+		}
+		if (Car.IsValid())
+		{
+			Car->Destroy();
+		}
+		Somebody(260.0, -30.0, 180.f, Office, 1);
+		Somebody(620.0, 330.0, 205.f, Casual, 1);
+	});
+	Then(1.f, [this]()
+	{
+		if (ACitizen* Victim = Folks.Num() > 0 ? Folks[0].Get() : nullptr)
+		{
+			Hasan->Live->Note(EDeed::Fight, Victim->GetActorLocation());
+			Victim->Knock(Home.TransformVectorNoScale(FVector(330.0, -40.0, 160.0)));
+		}
+	});
+	Picture(0.5f, TEXT("phone-filmed"));
+	Then(1.6f, [this]()
+	{
+		Hasan->Live->HurryPosts();
+		Hasan->Phone->Hear(EDeed::Fight);
+		Note(Hasan->Phone->Open() ? TEXT("phone in his hand") : TEXT("phone NOT in his hand"));
+	});
+	Picture(1.f, TEXT("phone-home"));
+	Then(0.2f, [this]() { Hasan->Phone->Confirm(); Hasan->Phone->Confirm(); });
+	Picture(0.3f, TEXT("phone-mama"));
+	Then(0.2f, [this]() { Hasan->Phone->GoBack(); Hasan->Phone->GoBack(); Hasan->Phone->Step(1); Hasan->Phone->Confirm(); });
+	Picture(0.4f, TEXT("phone-live"));
+	Then(0.2f, [this]() { Hasan->Phone->GoBack(); Hasan->Phone->Step(1); Hasan->Phone->Confirm(); });
+	Picture(0.4f, TEXT("phone-map"));
+	Then(0.2f, [this]() { Hasan->Phone->Close(); });
 
 	// ---- A trail of petrol, somebody who stands in it, and the car at its end ----
 	Scene(TEXT("petrol"), FVector(-150.0, -480.0, 130.0), FVector(330.0, 0.0, -60.0));
