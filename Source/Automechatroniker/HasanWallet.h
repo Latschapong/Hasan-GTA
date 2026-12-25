@@ -16,6 +16,8 @@ enum class EOffence : uint8
 	/** Through the closed barriers of a railway */
 	LevelCrossing,
 	RedLight,
+	/** He took his car out of the yard of the police, and everybody has heard it */
+	YardBreakIn,
 	/** He drove over the speed camera, and its last picture shows him */
 	CameraKilled
 };

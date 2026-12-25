@@ -15,6 +15,7 @@
 #include "HasanHealth.h"
 #include "HasanMelee.h"
 #include "HasanWallet.h"
+#include "ImpoundYard.h"
 #include "HasanWeapons.h"
 #include "PersonHit.h"
 #include "PersonModels.h"
@@ -433,6 +434,50 @@ void APeopleShow::Plan()
 	Then(0.1f, [this]() { PutCar(340.0, 20.0, 80.f); });
 	Picture(0.7f, TEXT("hydrant-car-1"));
 	Picture(1.f, TEXT("hydrant-car-2"));
+
+	// ---- His car in the yard of the police: at the window, at the lock, and right through the gate ----
+	const auto AtYard = [this](const FVector& Eye, const FVector& Look, const FVector& Him)
+	{
+		AImpoundYard* Yard = AImpoundYard::Find(GetWorld(), Home.GetLocation());
+		if (!Yard || !Camera)
+		{
+			return Yard;
+		}
+		const FTransform There = Yard->GetActorTransform();
+		const FVector Place = There.TransformPosition(Eye);
+		Camera->SetActorLocationAndRotation(Place, (There.TransformPosition(Look) - Place).Rotation());
+		Hasan->SetActorLocationAndRotation(There.TransformPosition(Him + FVector(0.0, 0.0, 94.0)), FRotator(0.0, There.Rotator().Yaw + 180.0, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+		return Yard;
+	};
+	Scene(TEXT("yard"), FVector(0.0, 0.0, 300.0), FVector(1.0, 0.0, 300.0));
+	Then(0.1f, [this, AtYard]()
+	{
+		PutCar(600.0, 500.0, 0.f);
+		if (AImpoundYard* Yard = AtYard(FVector(1650.0, 1000.0, 230.0), FVector(850.0, 420.0, 110.0), FVector(1000.0, 640.0, 0.0)))
+		{
+			Yard->TakeIn(Car.Get());
+		}
+	});
+	Picture(2.5f, TEXT("yard-window"));
+	Then(0.1f, [this, AtYard]()
+	{
+		if (AImpoundYard* Yard = AtYard(FVector(1130.0, 150.0, 170.0), FVector(985.0, -94.0, 105.0), FVector(1040.0, -94.0, 0.0)))
+		{
+			Yard->Use(*Hasan.Get());
+		}
+	});
+	Picture(1.f, TEXT("yard-lock"));
+	Then(0.3f, [this, AtYard]()
+	{
+		AtYard(FVector(1900.0, -300.0, 160.0), FVector(1000.0, 200.0, 60.0), FVector(1900.0, -700.0, 0.0));
+		if (Car.IsValid())
+		{
+			Car->SetActorLocation(Car->GetActorLocation() + Car->GetActorForwardVector() * 1050.0 + Car->GetActorRightVector() * 170.0, false, nullptr, ETeleportType::TeleportPhysics);
+			Car->Chassis->SetSimulatePhysics(true);
+			Car->Chassis->SetPhysicsLinearVelocity(Car->GetActorForwardVector() * 1900.0);
+		}
+	});
+	Picture(0.42f, TEXT("yard-gate"));
 
 	// ---- Over walls ----
 	const FVector BesideWall(-160.0, -430.0, 80.0);

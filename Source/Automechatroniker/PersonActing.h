@@ -34,7 +34,9 @@ enum class EPersonAct : uint8
 	/** Sitting in a car seat */
 	Sit,
 	/** A phone at the ear, the other arm explains */
-	Phone
+	Phone,
+	/** Both hands at something in front of the belly, eyes on it: a lock */
+	Fiddle
 };
 
 /** A short movement on top of that. */

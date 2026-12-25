@@ -541,6 +541,17 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::ForearmL] = Turn(14.f) * Swing(58.f + 26.f * Talk);
 		break;
 	}
+	case EPersonAct::Fiddle:
+	{
+		const float Work = FMath::Sin(Time * 7.f) * (0.6f + 0.4f * FMath::Sin(Time * 2.3f));
+		Pose[EHasanBone::Chest] = Lean(11.f + 1.5f * Work);
+		Pose[EHasanBone::Head] = Lean(17.f) * Tip(5.f * FMath::Sin(Time * 0.8f)) * Turn(5.f * FMath::Sin(Time * 0.5f));
+		Pose[EHasanBone::UpperArmR] = Turn(-10.f) * Spread(9.f, 1.f) * Swing(28.f + 3.f * Work);
+		Pose[EHasanBone::ForearmR] = Turn(-20.f) * Swing(98.f + 5.f * Work);
+		Pose[EHasanBone::UpperArmL] = Turn(10.f) * Spread(9.f, -1.f) * Swing(32.f);
+		Pose[EHasanBone::ForearmL] = Turn(20.f) * Swing(100.f - 3.f * Work);
+		break;
+	}
 	default:
 		break;
 	}

@@ -106,6 +106,8 @@ public:
 
 	/** Hasan did something. Who has seen it? Victim: does not count as a witness if dead. */
 	void NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victim);
+	/** An alarm system has phoned: somebody breaks in there. One star at least */
+	void TakeAlarm(const FVector& Place);
 	/** For a while they shoot, no matter how many stars. */
 	void AllowShooting(float Seconds) { ShootTime = FMath::Max(ShootTime, Seconds); }
 	/** An officer has him by the arm. Called all the time while it lasts. */

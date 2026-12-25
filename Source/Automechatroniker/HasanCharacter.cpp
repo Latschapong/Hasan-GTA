@@ -13,6 +13,7 @@
 #include "HasanEars.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
+#include "ImpoundYard.h"
 #include "HasanWallet.h"
 #include "HasanMelee.h"
 #include "HasanWeapons.h"
@@ -1110,6 +1111,14 @@ void AHasanCharacter::UseTrunk()
 		return;
 	}
 	AHasanCar* Car = FindTrunk();
+	if (!Car && DownTime < 0.f && !IsHelpless() && !IsRolling() && EnterCarCountdown < 0.f && !Weapons->IsWheelOpen())
+	{
+		if (AImpoundYard* Yard = AImpoundYard::Find(GetWorld(), GetActorLocation()))
+		{
+			Yard->Use(*this);
+		}
+		return;
+	}
 	if (!Car || IsHelpless() || IsRolling() || DownTime >= 0.f || EnterCarCountdown >= 0.f || Weapons->IsWheelOpen() || !GetCharacterMovement()->IsMovingOnGround())
 	{
 		return;
@@ -1382,8 +1391,22 @@ void AHasanCharacter::SwitchSurrender()
 	}
 }
 
+void AHasanCharacter::WorkOn(const FVector& Thing)
+{
+	WorkTime = 0.12f;
+	const float Wanted = static_cast<float>((Thing - GetActorLocation()).Rotation().Yaw);
+	const FRotator Now = GetActorRotation();
+	SetActorRotation(FRotator(0.0, FMath::FixedTurn(static_cast<float>(Now.Yaw), Wanted, 300.f * GetWorld()->GetDeltaSeconds()), 0.0));
+}
+
 void AHasanCharacter::UpdateSurrender()
 {
+	if (WorkTime > 0.f)
+	{
+		WorkTime -= GetWorld()->GetDeltaSeconds();
+		Weapons->PutAwayFor(0.4f);
+		Body->Acting->SetAct(EPersonAct::Fiddle);
+	}
 	const bool bRaised = bSurrendered || (bArrested && DownTime >= 0.f);
 	if (bSurrendered && (Weapons->IsAiming() || Body->IsBusyWithCar() || IsHelpless() || GetVelocity().Size2D() > 260.0 || GetCharacterMovement()->IsFalling()))
 	{

@@ -13,6 +13,7 @@
 #include "HasanInstinct.h"
 #include "HasanMelee.h"
 #include "HasanWallet.h"
+#include "ImpoundYard.h"
 #include "Helicopter.h"
 #include "Police.h"
 #include "StreetPeople.h"
@@ -658,6 +659,19 @@ void FHasanHud::DrawNotes(const AHasanCharacter& Hasan)
 	else if (Hasan.Melee->GetHint() && !Weapons.IsWheelOpen())
 	{
 		Write(Hasan.Melee->GetHint(), HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
+	}
+	else if (const AImpoundYard* Yard = Weapons.IsWheelOpen() ? nullptr : AImpoundYard::Find(Hud->GetWorld(), Hasan.GetActorLocation()))
+	{
+		const FString Hint = Yard->GetHint(Hasan);
+		if (!Hint.IsEmpty())
+		{
+			Write(Hint, HudWhite, 0.5f * Wide, Y, 30.f, EAlign::Middle);
+		}
+		if (Yard->GetPicking() >= 0.f)
+		{
+			Box(FLinearColor(0.f, 0.f, 0.f, 0.6f), 0.5f * Wide - 122.f, Y + 44.f, 244.f, 14.f);
+			Box(HudGold, 0.5f * Wide - 119.f, Y + 47.f, 238.f * FMath::Min(1.f, Yard->GetPicking()), 8.f);
+		}
 	}
 }
 

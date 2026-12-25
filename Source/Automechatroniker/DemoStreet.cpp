@@ -5,6 +5,7 @@
 #include "Automechatroniker.h"
 #include "AutoModel.h"
 #include "Crate.h"
+#include "ImpoundYard.h"
 #include "HasanCar.h"
 #include "Police.h"
 #include "SpeedCamera.h"
@@ -65,8 +66,11 @@ void ADemoStreet::BeginPlay()
 	}
 
 	// ---- Two speed cameras on the long sides of the ring road, for both directions ----
-	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(10560.0, 1500.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 50.f, TEXT("Badenerstrasse, Schlieren"));
+	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(10560.0, 2350.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 50.f, TEXT("Badenerstrasse, Schlieren"));
 	ASpeedCamera::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(2765.0, -2600.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 90.0), 30.f, TEXT("Garagenweg, Schlieren"));
+
+	// ---- The yard of the police, across the ring road ----
+	AImpoundYard::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(12050.0, 700.0, 0.0)), static_cast<float>(GetActorRotation().Yaw + 180.0));
 
 	// ---- The pavements on both sides of the ring road: here people walk ----
 	if (AStreetPeople* People = AStreetPeople::Get(GetWorld()))

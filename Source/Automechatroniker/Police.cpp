@@ -248,6 +248,20 @@ void APolice::NoteCrime(ECrime Kind, const FVector& Place, const ACitizen* Victi
 	FindWitnesses(Kind, Place, Victim, Points);
 }
 
+void APolice::TakeAlarm(const FVector& Place)
+{
+	if (bHoliday || !Hasan.IsValid() || Hasan->GetDownTime() >= 0.f)
+	{
+		return;
+	}
+	const bool bNew = Stars == 0;
+	AddHeat(FMath::Max(12.f, StarHeat[0] - Heat));
+	if (bNew || SinceSeen > 5.f)
+	{
+		LastPlace = Place;
+	}
+}
+
 void APolice::FindWitnesses(ECrime Kind, const FVector& Place, const ACitizen* Victim, float Points)
 {
 	const AStreetPeople* People = AStreetPeople::Find(GetWorld());

@@ -60,6 +60,8 @@ int32 UHasanWalletComponent::GetFine(const FOffence& Offence)
 		return GetSpeedFine(Offence.Kmh, Offence.Limit);
 	case EOffence::CameraKilled:
 		return 1800;
+	case EOffence::YardBreakIn:
+		return 760;
 	default:
 		return 250;
 	}
@@ -168,6 +170,13 @@ void UHasanWalletComponent::Report(const FOffence& Offence)
 	case EOffence::RedLight:
 		Letter.Lines.Add(TEXT("The light was red. Red is the one"));
 		Letter.Lines.Add(TEXT("at the top."));
+		break;
+	case EOffence::YardBreakIn:
+		Letter.Sender = TEXT("Kantonspolizei Tsüri, Fahrzeugverwahrung");
+		Letter.Title = TEXT("Rechnung");
+		Letter.Lines.Add(TEXT("You collected your car outside the"));
+		Letter.Lines.Add(TEXT("opening hours, and rather quickly."));
+		Letter.Lines.Add(TEXT("CHF 380 fee, CHF 380 for the noise."));
 		break;
 	case EOffence::CameraKilled:
 		Letter.Title = TEXT("Rechnung");
