@@ -3,6 +3,7 @@
 #include "HasanBodyComponent.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "HasanCar.h"
 #include "PersonActing.h"
 #include "PersonModels.h"
@@ -1889,6 +1890,12 @@ int32 UHasanBodyComponent::FindVertex(const FVector& Place) const
 
 void UHasanBodyComponent::AddWound(const FVector& Place, float Size)
 {
+	const EBloodAmount Blood = UAutoPlayerSettings::Get()->GetBlood();
+	if (Blood == EBloodAmount::None)
+	{
+		return;
+	}
+	Size *= Blood == EBloodAmount::Less ? 0.6f : 1.f;
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex >= 0 && RestSections.Num() > 0)
 	{
@@ -1900,6 +1907,10 @@ void UHasanBodyComponent::AddWound(const FVector& Place, float Size)
 
 void UHasanBodyComponent::AddStain(const FVector& Place, float Size)
 {
+	if (UAutoPlayerSettings::Get()->GetBlood() != EBloodAmount::All)
+	{
+		return;
+	}
 	const int32 Vertex = FindVertex(Place);
 	if (Vertex >= 0 && RestSections.Num() > 0)
 	{

@@ -83,6 +83,23 @@ struct FCarHit
 	FVector Normal = FVector::ZeroVector;
 };
 
+/** See AHasanCar::GetFacts. The same car always answers the same, apart from what has happened to it. */
+struct FCarFacts
+{
+	int32 Year = 2000;
+	int32 Kilometres = 0;
+	/** In francs, as it stands there. 0: nobody may sell it */
+	int32 Value = 0;
+	/** 0..1 */
+	float Damage = 0.f;
+	int32 FlatTyres = 0;
+	bool bLocked = false;
+	bool bAlarm = false;
+	/** There is one, and it still works */
+	bool bTracker = false;
+	bool bTrackerPulled = false;
+};
+
 /**
  * A car Hasan can drive: arcade raycast physics, San Andreas style.
  *
@@ -132,6 +149,11 @@ public:
 	/** Somebody has lent it to him: no wires, no alarm, and nobody phones the police */
 	void GiveKey() { bHotwired = true; }
 	void OpenTrunk(bool bOpen) { bTrunkOpen = bOpen; }
+
+	/** What a mechanic with a phone finds out about it */
+	FCarFacts GetFacts() const;
+	/** Tells its owner where it is. Quiet from now on. */
+	void PullTracker() { bTrackerPulled = true; }
 	/** Where he stands to open it (in the world, on the road) */
 	FVector GetTrunkPlace() const;
 	/** Puts these weapons on the floor of the trunk (slots of UHasanWeaponsComponent). */
@@ -550,6 +572,13 @@ private:
 	/** He has started it once: the wires stay together */
 	bool bHotwired = false;
 	bool bBelt = false;
+	/** He took it from somebody, and nobody has lent it to him */
+	bool bStolen = false;
+	bool bTrackerPulled = false;
+	bool bTrackerTold = false;
+	/** Seconds until its owner looks where it is */
+	float TrackerTime = 70.f;
+	void UpdateTracker(float DeltaSeconds);
 	bool bCarAim = false;
 	bool bCarFire = false;
 	int32 HotwireStep = 0;

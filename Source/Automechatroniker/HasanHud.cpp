@@ -3,6 +3,7 @@
 #include "HasanHud.h"
 #include "AutoMaterials.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "Explosive.h"
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
@@ -41,8 +42,9 @@ namespace
 
 	const FLinearColor HudWhite(1.f, 1.f, 1.f, 0.95f);
 	const FLinearColor HudDark(0.006f, 0.006f, 0.008f, 0.95f);
-	const FLinearColor HudGold(1.f, 0.62f, 0.06f, 1.f);
-	const FLinearColor HudRed(0.85f, 0.05f, 0.03f, 1.f);
+	/** What the settings say, asked again for every picture */
+	FLinearColor HudGold(1.f, 0.62f, 0.06f, 1.f);
+	FLinearColor HudRed(0.85f, 0.05f, 0.03f, 1.f);
 
 	/** The model from its right side, in shades of grey: +X to the right, +Z up. */
 	TArray<FColor> DrawSideView(const FAutoModel& Model, const TFunctionRef<bool(const FVector&)>& Wanted)
@@ -264,6 +266,8 @@ void FHasanHud::Draw(AHUD& NewHud, const AHasanCharacter& Hasan, bool bOnFoot, f
 	{
 		MakePictures();
 	}
+	HudGold = UAutoPlayerSettings::Get()->GetInk(EInk::Mark);
+	HudRed = UAutoPlayerSettings::Get()->GetInk(EInk::Bad);
 	Hud = &NewHud;
 	Unit = Height / 1080.f; // the same size on every screen
 	Wide = Width / Unit;
@@ -356,7 +360,7 @@ void FHasanHud::DrawTalk(const AHasanCharacter& Hasan)
 			continue; // too far away, or behind the camera
 		}
 		const float Shown = FMath::Clamp(Somebody->GetLineTime() * 3.f, 0.f, 1.f) * static_cast<float>(FMath::Clamp((2600.0 - Far) / 600.0, 0.0, 1.0));
-		const float Size = static_cast<float>(FMath::Clamp(31.0 - Far / 190.0, 19.0, 29.0));
+		const float Size = static_cast<float>(FMath::Clamp(31.0 - Far / 190.0, 19.0, 29.0)) * FMath::Max(1.f, UAutoPlayerSettings::Get()->GetSubtitles());
 		Write(Somebody->GetLine(), FLinearColor(1.f, 1.f, 1.f, Shown), static_cast<float>(Screen.X) / Unit, FMath::Clamp(static_cast<float>(Screen.Y) / Unit - Size, 12.f, High - 60.f), Size, EAlign::Middle);
 	}
 }
@@ -382,7 +386,7 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	const float Own = Health.HasVest() ? 0.64f * Length : Length;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Top - 3.f, Length + 6.f, Thick + 6.f);
 	Box(FLinearColor(0.75f, 0.72f, 0.68f, 0.9f), Left, Top, Own * Health.GetPartBefore(), Thick);
-	Box(Part > 0.3f ? FLinearColor(0.12f, 0.5f, 0.13f, 0.95f) : HudRed, Left, Top, Own * Part, Thick);
+	Box(Part > 0.3f ? UAutoPlayerSettings::Get()->GetInk(EInk::Good) : HudRed, Left, Top, Own * Part, Thick);
 	// Up to the half it comes back by itself
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.5f), Left + 0.5f * Own - 1.f, Top, 2.f, Thick);
 	if (Health.HasVest())
@@ -395,7 +399,7 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	constexpr float Thin = 8.f;
 	const float Below = Top + Thick + 6.f;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Below - 3.f, Length + 6.f, Thin + 6.f);
-	Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : FLinearColor(0.09f, 0.33f, 0.62f, 0.95f), Left, Below, Length * Health.GetStamina(), Thin);
+	Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : UAutoPlayerSettings::Get()->GetInk(EInk::Breath), Left, Below, Length * Health.GetStamina(), Thin);
 
 	// The instinct: thinner still, and only as long as it is not full
 	const float Left2 = Hasan.Instinct->GetPart();

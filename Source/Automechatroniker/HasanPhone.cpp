@@ -3,11 +3,13 @@
 #include "HasanPhone.h"
 #include "Automechatroniker.h"
 #include "AutoModel.h"
+#include "AutoPlayerSettings.h"
 #include "AutoSave.h"
 #include "GameClock.h"
 #include "GunSounds.h"
 #include "HasanBalance.h"
 #include "HasanBodyComponent.h"
+#include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanCover.h"
 #include "HasanHealth.h"
@@ -17,6 +19,7 @@
 #include "PersonActing.h"
 #include "TsueriLive.h"
 
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -36,8 +39,11 @@ namespace
 	constexpr float FamilyPatience = 12.f;
 	/** From this step on the family is in the chat */
 	constexpr int32 FamilyStep = 5;
+	/** How far the phone can look at a car (cm), and from how near he gets at its cables */
+	constexpr double CheckReach = 1500.0;
+	constexpr double PullReach = 360.0;
 
-	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::Save };
+	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::CarCheck, EPhoneApp::Save, EPhoneApp::Settings };
 	const double MapWidths[] = { 300.0, 600.0, 1500.0, 7424.0 };
 
 	FPhoneMapDrawer& PhoneMapDrawer()
@@ -402,6 +408,9 @@ void UHasanPhoneComponent::Enter(EPhoneApp NewApp)
 	}
 	App = NewApp;
 	Row = 0;
+	Checked = nullptr;
+	CheckTime = 0.f;
+	PullTime = 0.f;
 	if (App == EPhoneApp::Chat)
 	{
 		Chats[static_cast<int32>(Partner)].Unread = 0;
@@ -428,6 +437,8 @@ int32 UHasanPhoneComponent::CountRows() const
 	}
 	case EPhoneApp::Live:
 		return GetHasan()->Live->CountPosts();
+	case EPhoneApp::Settings:
+		return UAutoPlayerSettings::NumSettings;
 	default:
 		return 1;
 	}
@@ -499,6 +510,22 @@ void UHasanPhoneComponent::Confirm()
 		Answer = AutoSaves::Save(GetWorld(), /*bAuto*/ false) ? FString::Printf(TEXT("Saved at %s."), *GetHourText(GetWorld())) : FString(TEXT("Not now. Find a quiet place first."));
 		break;
 
+	case EPhoneApp::Settings:
+		UAutoPlayerSettings::Get()->Next(static_cast<ESetting>(Row));
+		if (static_cast<ESetting>(Row) == ESetting::Rumble)
+		{
+			AHasanCharacter::Rumble(GetWorld(), 0.5f, 0.25f);
+		}
+		break;
+
+	case EPhoneApp::CarCheck:
+		if (CanPullTracker() && PullTime <= 0.f)
+		{
+			PullTime = 0.001f;
+			Answer.Reset();
+		}
+		break;
+
 	case EPhoneApp::Map:
 		MapZoom = (MapZoom + 1) % UE_ARRAY_COUNT(MapWidths);
 		break;
@@ -528,6 +555,61 @@ void UHasanPhoneComponent::GoBack()
 		}
 		break;
 	}
+	}
+}
+
+bool UHasanPhoneComponent::CanPullTracker() const
+{
+	const AHasanCar* Car = Checked.Get();
+	return Car && CheckTime >= CheckLength && Car->GetFacts().bTracker && FVector::Dist2D(Car->GetActorLocation(), GetOwner()->GetActorLocation()) < PullReach && Car->GetVelocity().Size() < 30.0;
+}
+
+void UHasanPhoneComponent::UpdateCheck(float DeltaTime)
+{
+	// ---- What he points at: the car closest to the middle of the picture ----
+	const AHasanCharacter* Hasan = GetHasan();
+	const FVector Eye = Hasan->FollowCamera->GetComponentLocation();
+	const FVector Ahead = Hasan->FollowCamera->GetForwardVector();
+	AHasanCar* Best = nullptr;
+	double BestScore = 1.0;
+	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
+	{
+		const FVector Way = It->GetActorLocation() - Eye;
+		const double Far = FVector::Dist2D(It->GetActorLocation(), Hasan->GetActorLocation());
+		// A car is wide when it is near. The one he has already stays a little longer
+		const double Angle = FMath::Acos(FMath::Clamp(FVector::DotProduct(Way.GetSafeNormal(), Ahead), -1.0, 1.0));
+		const double Score = Angle / (0.12 + 260.0 / FMath::Max(260.0, Way.Size())) - (*It == Checked.Get() ? 0.15 : 0.0);
+		if (Far < CheckReach && Score < BestScore)
+		{
+			Best = *It;
+			BestScore = Score;
+		}
+	}
+	if (Best != Checked.Get())
+	{
+		Checked = Best;
+		CheckTime = 0.f;
+		PullTime = 0.f;
+		Answer.Reset();
+	}
+	const bool bKnew = CheckTime >= CheckLength;
+	CheckTime = Best ? CheckTime + DeltaTime : 0.f;
+	if (!bKnew && CheckTime >= CheckLength)
+	{
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Click, Hasan->GetActorLocation(), 0.4f);
+	}
+
+	// ---- The box with the red light under the dashboard ----
+	if (PullTime > 0.f)
+	{
+		PullTime = CanPullTracker() ? PullTime + DeltaTime : 0.f;
+		if (PullTime >= PullLength)
+		{
+			PullTime = 0.f;
+			Checked->PullTracker();
+			Answer = TEXT("Out. It sends its last position from the next bin.");
+			UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::Zap, Checked->GetActorLocation(), 0.5f);
+		}
 	}
 }
 
@@ -576,6 +658,10 @@ void UHasanPhoneComponent::TickComponent(float DeltaTime, ELevelTick TickType, F
 			{
 				Enter(EPhoneApp::Live);
 			}
+		}
+		if (App == EPhoneApp::CarCheck)
+		{
+			UpdateCheck(DeltaTime);
 		}
 		Row = FMath::Clamp(Row, 0, FMath::Max(0, CountRows() - 1));
 	}

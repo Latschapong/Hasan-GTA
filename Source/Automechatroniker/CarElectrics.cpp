@@ -48,11 +48,15 @@ EHeadlights UCarElectricsComponent::NextHeadlights()
 	return Headlights;
 }
 
+bool UCarElectricsComponent::HasAlarm() const
+{
+	const AActor* Car = GetOwner();
+	return !bDead && Car && Car->GetUniqueID() % 5 < 3;
+}
+
 void UCarElectricsComponent::StartAlarm()
 {
-	// The same car always has one or never
-	const AActor* Car = GetOwner();
-	if (!bDead && Car && Car->GetUniqueID() % 5 < 3)
+	if (HasAlarm())
 	{
 		if (AlarmTime <= 0.f)
 		{

@@ -18,6 +18,7 @@
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
 #include "HasanWeapons.h"
+#include "HasanPhone.h"
 #include "Police.h"
 #include "StreetPeople.h"
 #include "AutoPlayerSettings.h"
@@ -544,6 +545,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 	WakeCarsAhead();
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
+	UpdateTracker(DeltaSeconds);
 	if (!ThrownOut.IsZero())
 	{
 		if (Driver && CanDrive() && Driver->GetDownTime() < 0.f && GetController())
@@ -1574,13 +1576,21 @@ void AHasanCar::Steer(const FInputActionValue& Value)
 void AHasanCar::LookMouse(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
+	if (Driver)
+	{
+		Driver->AimHelp.NoteMouse();
+	}
 	TurnCamera(static_cast<float>(Axis.X) * 2.5f, static_cast<float>(Axis.Y) * 2.5f);
 }
 
 void AHasanCar::LookStick(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
-	const float DegreesNow = CameraStickSpeed * GetWorld()->GetDeltaSeconds();
+	const float DegreesNow = CameraStickSpeed * (Driver ? Driver->AimHelp.GetStickSpeed() : 1.f) * GetWorld()->GetDeltaSeconds();
+	if (Driver)
+	{
+		Driver->AimHelp.NoteStick(Axis);
+	}
 	TurnCamera(static_cast<float>(Axis.X) * DegreesNow, static_cast<float>(Axis.Y) * DegreesNow);
 }
 
@@ -1628,6 +1638,18 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 		}
 		CameraYaw = FMath::FInterpTo(CameraYaw, 0.f, DeltaSeconds, 3.f);
 		CameraPitch = FMath::FInterpTo(CameraPitch, 0.f, DeltaSeconds, 3.f);
+	}
+
+	if (Driver && Driver->Weapons->IsShootingFromCar())
+	{
+		const FRotator View = (GetActorQuat() * FRotator(CarCameraPitch + CameraPitch, CameraYaw + CurveLook, 0.f).Quaternion()).Rotator();
+		const FRotator Turn = Driver->AimHelp.Update(GetWorld(), ChaseCamera->GetComponentLocation(), View, this, DeltaSeconds);
+		CameraYaw += static_cast<float>(Turn.Yaw);
+		CameraPitch = FMath::Clamp(CameraPitch + static_cast<float>(Turn.Pitch), -35.f, 12.f);
+	}
+	else if (Driver)
+	{
+		Driver->AimHelp.Stop();
 	}
 
 	// ---- Look into the curve: steering left swings the camera out to the right, so you see where the road goes ----
@@ -1886,6 +1908,7 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 		// The engine is running: no need to look for the wires
 		SetTrafficDriver(false);
 		bHotwired = true;
+		bStolen = true;
 		if (OnTrafficDriverOut)
 		{
 			OnTrafficDriverOut(*this, *NewDriver);
@@ -2248,6 +2271,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		if (Progress >= 1.f)
 		{
 			bHotwired = true;
+			bStolen = true;
 			Driver->NoteCarStarted();
 			Electrics->StopAlarm();
 			bHandbrake = false;
@@ -2344,6 +2368,62 @@ float AHasanCar::TakeKnock()
 	const float Knock = KnockToTell;
 	KnockToTell = 0.f;
 	return Knock;
+}
+
+FCarFacts AHasanCar::GetFacts() const
+{
+	FCarFacts Facts;
+	// Any number will do, as long as it stays the same
+	FRandomStream Dice(static_cast<int32>(GetUniqueID() * 7919u % 100003u));
+	Facts.Year = bHasansCar ? 1999 : Dice.RandRange(1998, 2016);
+	Facts.Kilometres = bHasansCar ? 312400 : (2026 - Facts.Year) * Dice.RandRange(7200, 15800) + Dice.RandRange(0, 999);
+	Facts.Damage = bWrecked ? 1.f : Damage->GetAmount();
+	for (const FCarWheel& Wheel : Wheels)
+	{
+		Facts.FlatTyres += Wheel.Flat > 0.5f ? 1 : 0;
+	}
+	const float Whole = 2600.f + 820.f * (Facts.Year - 1996) - 0.012f * Facts.Kilometres;
+	Facts.Value = PoliceKit ? 0 : bWrecked ? 120 : 50 * FMath::RoundToInt32(FMath::Max(400.f, Whole * (1.f - 0.8f * Facts.Damage) - 180.f * Facts.FlatTyres) / 50.f);
+	Facts.bAlarm = Electrics->HasAlarm();
+	const bool bHasTracker = !bHasansCar && !bWrecked && (PoliceKit || (Facts.Year > 2006 && Dice.FRand() < 0.6f));
+	Facts.bTracker = bHasTracker && !bTrackerPulled;
+	Facts.bTrackerPulled = bHasTracker && bTrackerPulled;
+	Facts.bLocked = !bHasansCar && !bHotwired && !bWrecked && !Driver && !bTrafficDriver;
+	return Facts;
+}
+
+void AHasanCar::UpdateTracker(float DeltaSeconds)
+{
+	if (!bStolen || bTrackerPulled || !Driver || !CanDrive())
+	{
+		return;
+	}
+	TrackerTime -= DeltaSeconds;
+	if (TrackerTime > 0.f || !GetFacts().bTracker)
+	{
+		return;
+	}
+	// He has looked, and he has a phone
+	APolice* Police = APolice::Get(GetWorld());
+	if (!Police)
+	{
+		return;
+	}
+	if (Police->GetStars() == 0)
+	{
+		TrackerTime = 25.f;
+		Police->TakeAlarm(GetActorLocation());
+		if (!bTrackerTold)
+		{
+			bTrackerTold = true;
+			Driver->Phone->Bring(EContact::Edi, TEXT("Why is a dot with your driving style on the internet? That car has a tracker. Pull it out. You have an app for that."));
+		}
+	}
+	else
+	{
+		TrackerTime = 14.f;
+		Police->TakeTip(GetActorLocation());
+	}
 }
 
 void AHasanCar::SitReady()

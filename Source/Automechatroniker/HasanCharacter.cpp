@@ -512,6 +512,7 @@ void AHasanCharacter::Look(const FInputActionValue& Value)
 		Weapons->PointWheel(FVector2D(Way.X, -Way.Y), /*bMouse*/ true);
 		return;
 	}
+	AimHelp.NoteMouse();
 	const FVector2D Axis = Value.Get<FVector2D>() * Weapons->GetLookSpeed();
 	AddControllerYawInput(Axis.X);
 	AddControllerPitchInput(bInvertLookY ? -Axis.Y : Axis.Y);
@@ -526,15 +527,34 @@ void AHasanCharacter::LookStick(const FInputActionValue& Value)
 		Weapons->PointWheel(FVector2D(Axis.X, -Axis.Y), /*bMouse*/ false);
 		return;
 	}
-	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * GetWorld()->GetDeltaSeconds();
+	AimHelp.NoteStick(Axis);
+	const float Amount = CameraStickSpeed * Weapons->GetLookSpeed() * AimHelp.GetStickSpeed() * GetWorld()->GetDeltaSeconds();
 	AddControllerYawInput(static_cast<float>(Axis.X) * Amount);
 	AddControllerPitchInput((bInvertLookY ? -1.f : 1.f) * static_cast<float>(Axis.Y) * Amount);
+}
+
+void AHasanCharacter::UpdateAimHelp(float DeltaSeconds)
+{
+	AController* Player = GetController();
+	if (!Player)
+	{
+		return; // sits in a car, which asks for help itself
+	}
+	if (!Weapons->IsAiming() || Weapons->IsWheelOpen())
+	{
+		AimHelp.Stop();
+		return;
+	}
+	FRotator View = Player->GetControlRotation();
+	View += AimHelp.Update(GetWorld(), FollowCamera->GetComponentLocation(), View, this, DeltaSeconds);
+	View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch), -85.0, 85.0);
+	Player->SetControlRotation(View);
 }
 
 void AHasanCharacter::Rumble(const UWorld* World, float Strength, float Seconds)
 {
 	APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
-	if (Player && Strength > 0.02f)
+	if (Player && Strength > 0.02f && UAutoPlayerSettings::Get()->HasRumble())
 	{
 		// The big motor for blows, the small one for everything
 		Player->PlayDynamicForceFeedback(FMath::Clamp(Strength, 0.f, 1.f), Seconds, Strength > 0.25f, true, Strength > 0.25f, true);
@@ -543,7 +563,7 @@ void AHasanCharacter::Rumble(const UWorld* World, float Strength, float Seconds)
 
 void AHasanCharacter::ShakeCamera(float Strength)
 {
-	CameraShake = FMath::Min(1.2f, CameraShake + Strength);
+	CameraShake = FMath::Min(1.2f, CameraShake + Strength * UAutoPlayerSettings::Get()->GetShake());
 	Rumble(GetWorld(), 0.2f + Strength, 0.12f + 0.3f * FMath::Min(1.f, Strength));
 }
 
@@ -975,6 +995,7 @@ void AHasanCharacter::Tick(float DeltaSeconds)
 	UpdateHealth(DeltaSeconds);
 	UpdateSurrender();
 	UpdateFacing(DeltaSeconds);
+	UpdateAimHelp(DeltaSeconds);
 	UpdateCamera(DeltaSeconds);
 }
 

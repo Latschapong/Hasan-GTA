@@ -2,6 +2,8 @@
 
 #include "PhoneScreen.h"
 #include "AutoMaterials.h"
+#include "AutoPlayerSettings.h"
+#include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanWallet.h"
 #include "TsueriLive.h"
@@ -352,7 +354,7 @@ void FPhoneScreen::DrawFooter(const TCHAR* Text)
 void FPhoneScreen::DrawAppIcon(EPhoneApp App, float X, float Y)
 {
 	constexpr float Size = 52.f;
-	const FLinearColor Colors[] = { PhoneRow, FLinearColor(0.02f, 0.35f, 0.1f), PhoneRow, PhoneRed, PhoneRed, FLinearColor(0.32f, 0.42f, 0.2f), PhoneBlue, FLinearColor(0.16f, 0.16f, 0.19f) };
+	const FLinearColor Colors[] = { PhoneRow, FLinearColor(0.02f, 0.35f, 0.1f), PhoneRow, PhoneRed, PhoneRed, FLinearColor(0.32f, 0.42f, 0.2f), PhoneBlue, FLinearColor(0.16f, 0.16f, 0.19f), FLinearColor(0.09f, 0.1f, 0.12f), FLinearColor(0.42f, 0.13f, 0.01f) };
 	Box(Colors[static_cast<int32>(App)], X, Y, Size, Size);
 	switch (App)
 	{
@@ -376,6 +378,26 @@ void FPhoneScreen::DrawAppIcon(EPhoneApp App, float X, float Y)
 
 	case EPhoneApp::Bank:
 		Write(TEXT("CHF"), PhoneWhite, X + 0.5f * Size, Y + 14.f, 23.f, EAlign::Middle);
+		break;
+
+	case EPhoneApp::Settings:
+		// Three sliders
+		for (int32 Slider = 0; Slider < 3; ++Slider)
+		{
+			const float Knob = Slider == 1 ? 27.f : 13.f + 3.f * Slider;
+			Box(PhoneGrey, X + 9.f, Y + 14.f + 11.f * Slider, 34.f, 3.f);
+			Picture(Dot, X + Knob, Y + 10.5f + 11.f * Slider, 10.f, 10.f, PhoneWhite);
+		}
+		break;
+
+	case EPhoneApp::CarCheck:
+		// A car from the side
+		Box(PhoneWhite, X + 8.f, Y + 24.f, 36.f, 11.f);
+		Box(PhoneWhite, X + 15.f, Y + 15.f, 20.f, 9.f);
+		Box(Colors[9], X + 18.f, Y + 17.f, 6.f, 6.f);
+		Box(Colors[9], X + 26.f, Y + 17.f, 6.f, 6.f);
+		Picture(Dot, X + 11.f, Y + 29.f, 11.f, 11.f, PhoneDark);
+		Picture(Dot, X + 30.f, Y + 29.f, 11.f, 11.f, PhoneDark);
 		break;
 
 	default:
@@ -498,6 +520,12 @@ void FPhoneScreen::DrawPhone(const AHasanCharacter& Hasan)
 	case EPhoneApp::Save:
 		DrawSave(Phone);
 		break;
+	case EPhoneApp::Settings:
+		DrawSettings(Phone);
+		break;
+	case EPhoneApp::CarCheck:
+		DrawCarCheck(Phone);
+		break;
 	}
 	// Time, and the battery of somebody who never charges it
 	Write(UHasanPhoneComponent::GetHourText(Hud->GetWorld()), PhoneWhite, Left + 26.f, Top + 9.f, 19.f);
@@ -513,17 +541,17 @@ void FPhoneScreen::DrawHome(const AHasanCharacter& Hasan)
 	Write(UHasanPhoneComponent::GetHourText(Hud->GetWorld()), PhoneWhite, Middle, Top + 58.f, 74.f, EAlign::Middle);
 	Write(UHasanPhoneComponent::FindPlaceName(Hud->GetWorld(), Hasan.GetActorLocation()), FLinearColor(0.7f, 0.72f, 0.75f, 1.f), Middle, Top + 144.f, 22.f, EAlign::Middle);
 
-	const TCHAR* const Names[] = { TEXT(""), TEXT("Messages"), TEXT(""), TEXT("Tsüri Live"), TEXT(""), TEXT("Map"), TEXT("SchickGäld"), TEXT("Save the game") };
-	constexpr float RowHigh = 84.f;
+	const TCHAR* const Names[] = { TEXT(""), TEXT("Messages"), TEXT(""), TEXT("Tsüri Live"), TEXT(""), TEXT("Map"), TEXT("SchickGäld"), TEXT("Save the game"), TEXT("Settings"), TEXT("OccasionCheck") };
+	constexpr float RowHigh = 67.f;
 	for (int32 Index = 0; Index < UHasanPhoneComponent::NumHomeRows; ++Index)
 	{
 		const EPhoneApp App = UHasanPhoneComponent::GetHomeApp(Index);
-		const float Y = Top + 222.f + RowHigh * Index;
+		const float Y = Top + 208.f + RowHigh * Index;
 		const bool bChosen = Index == Phone.GetRow();
-		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 8.f);
-		DrawAppIcon(App, Left + 22.f, Y + 12.f);
-		Write(Names[static_cast<int32>(App)], bChosen ? PhoneDark : PhoneWhite, Left + 92.f, Y + 24.f, 26.f);
-		DrawBadge(App == EPhoneApp::Messages ? Phone.CountUnread() : App == EPhoneApp::Live ? Hasan.Live->GetNumNew() : 0, Left + GlassWide - 40.f, Y + 38.f);
+		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 7.f);
+		DrawAppIcon(App, Left + 18.f, Y + 4.f);
+		Write(Names[static_cast<int32>(App)], bChosen ? PhoneDark : PhoneWhite, Left + 88.f, Y + 16.f, 26.f);
+		DrawBadge(App == EPhoneApp::Messages ? Phone.CountUnread() : App == EPhoneApp::Live ? Hasan.Live->GetNumNew() : 0, Left + GlassWide - 40.f, Y + 30.f);
 	}
 	DrawFooter(TEXT("A / click: open     B / right click: away"));
 }
@@ -769,4 +797,137 @@ void FPhoneScreen::DrawSave(const UHasanPhoneComponent& Phone)
 	DrawButton(TEXT("Save now"), Y, true);
 	Write(Phone.GetAnswer(), PhoneGold, Left + 0.5f * GlassWide, Y + 66.f, 21.f, EAlign::Middle);
 	DrawFooter(TEXT("A / click: save     B / right click: back"));
+}
+
+void FPhoneScreen::DrawSettings(const UHasanPhoneComponent& Phone)
+{
+	const UAutoPlayerSettings& Settings = *UAutoPlayerSettings::Get();
+	DrawHeader(TEXT("Settings"), FLinearColor(0.05f, 0.05f, 0.06f, 1.f));
+	constexpr float RowHigh = 57.f;
+	float Y = Top + HeaderHigh + 6.f;
+	for (int32 Index = 0; Index < UAutoPlayerSettings::NumSettings; ++Index, Y += RowHigh)
+	{
+		const ESetting Which = static_cast<ESetting>(Index);
+		const bool bChosen = Index == Phone.GetRow();
+		Box(bChosen ? PhoneGold : PhoneRow, Left + 10.f, Y, GlassWide - 20.f, RowHigh - 5.f);
+		Write(UAutoPlayerSettings::GetTitle(Which), bChosen ? PhoneDark : PhoneWhite, Left + 22.f, Y + 14.f, 22.f);
+		Write(Settings.GetChoice(Which), bChosen ? PhoneDark : FLinearColor(0.6f, 0.62f, 0.66f, 1.f), Left + GlassWide - 22.f, Y + 15.f, 20.f, EAlign::Right);
+	}
+	Y += 8.f;
+	const TArray<FString> Lines = Wrap(Settings.GetHelp(static_cast<ESetting>(FMath::Min(Phone.GetRow(), UAutoPlayerSettings::NumSettings - 1))), PhoneInside, 19.f);
+	for (const FString& Line : Lines)
+	{
+		Write(Line, PhoneGrey, Left + PhoneMargin, Y, 19.f);
+		Y += 23.f;
+	}
+	if (static_cast<ESetting>(Phone.GetRow()) == ESetting::Colours)
+	{
+		// How it looks
+		const EInk Inks[] = { EInk::Good, EInk::Bad, EInk::Mark, EInk::Breath };
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			Box(Settings.GetInk(Inks[Index]), Left + PhoneMargin + 78.f * Index, Top + GlassHigh - FooterHigh - 24.f, 72.f, 14.f);
+		}
+	}
+	DrawFooter(TEXT("A / click: change     B / right click: back"));
+}
+
+void FPhoneScreen::DrawFact(const TCHAR* Name, const FString& Value, const FLinearColor& Color, float Y)
+{
+	Box(PhoneRow, Left + PhoneMargin, Y + 31.f, PhoneInside, 2.f);
+	Write(Name, PhoneGrey, Left + PhoneMargin, Y + 4.f, 20.f);
+	Write(Value, Color, Left + GlassWide - PhoneMargin, Y + 3.f, 21.f, EAlign::Right);
+}
+
+void FPhoneScreen::DrawCarCheck(const UHasanPhoneComponent& Phone)
+{
+	const FLinearColor Orange(0.16f, 0.05f, 0.005f, 1.f);
+	const AHasanCar* Car = Phone.GetChecked();
+	float Y = Top + HeaderHigh + 18.f;
+	DrawHeader(TEXT("OccasionCheck"), Orange);
+	DrawFooter(Phone.CanPullTracker() ? TEXT("A / click: pull out     B / right click: back") : TEXT("B / right click: back"));
+	if (!Car)
+	{
+		const TArray<FString> Lines = Wrap(TEXT("Point the phone at a car. The app tells you what the seller does not."), PhoneInside, 22.f);
+		for (const FString& Line : Lines)
+		{
+			Write(Line, PhoneGrey, Left + PhoneMargin, Y, 22.f);
+			Y += 28.f;
+		}
+		return;
+	}
+
+	// ---- Four corners around the car itself ----
+	const float Part = Phone.GetCheckPart();
+	const FVector Middle = Hud->Project(Car->GetActorLocation());
+	const FVector Above = Hud->Project(Car->GetActorLocation() + FVector(0.0, 0.0, 130.0));
+	if (Middle.Z > 0.0 && Above.Z > 0.0)
+	{
+		const float Half = FMath::Clamp(1.5f * static_cast<float>(FMath::Abs(Middle.Y - Above.Y)) / Unit, 40.f, 420.f) * (1.35f - 0.35f * Part);
+		const float X0 = static_cast<float>(Middle.X) / Unit;
+		const float Y0 = static_cast<float>(Middle.Y) / Unit;
+		const float Arm = 0.22f * Half;
+		for (int32 Corner = 0; Corner < 4; ++Corner)
+		{
+			const float SideX = Corner % 2 == 0 ? -1.f : 1.f;
+			const float SideY = Corner < 2 ? -0.62f : 0.62f;
+			const float CornerX = X0 + SideX * Half;
+			const float CornerY = Y0 + SideY * Half;
+			Box(PhoneGold, SideX < 0.f ? CornerX : CornerX - Arm, CornerY, Arm, 3.f);
+			Box(PhoneGold, CornerX, SideY < 0.f ? CornerY : CornerY - Arm, 3.f, Arm);
+		}
+	}
+	if (Part < 1.f)
+	{
+		Write(TEXT("Reading the car ..."), PhoneWhite, Left + PhoneMargin, Y, 22.f);
+		Box(PhoneRow, Left + PhoneMargin, Y + 38.f, PhoneInside, 10.f);
+		Box(PhoneGold, Left + PhoneMargin, Y + 38.f, PhoneInside * Part, 10.f);
+		return;
+	}
+
+	const UAutoPlayerSettings& Settings = *UAutoPlayerSettings::Get();
+	const FLinearColor Good = FLinearColor::White * 0.25f + Settings.GetInk(EInk::Good);
+	const FLinearColor Bad = Settings.GetInk(EInk::Bad);
+	const FCarFacts Facts = Car->GetFacts();
+	Write(TEXT("Göppel R"), PhoneWhite, Left + PhoneMargin, Y - 6.f, 34.f);
+	Write(FString::Printf(TEXT("%d, %s km"), Facts.Year, *ToSwissNumber(Facts.Kilometres)), PhoneGrey, Left + PhoneMargin, Y + 34.f, 20.f);
+	Y += 74.f;
+	Write(Facts.Value > 0 ? UHasanWalletComponent::ToText(Facts.Value) : FString(TEXT("Belongs to the police")), PhoneGold, Left + PhoneMargin, Y, Facts.Value > 0 ? 40.f : 27.f);
+	Y += 58.f;
+	const bool bWreck = Car->IsWrecked();
+	DrawFact(TEXT("Body"), bWreck ? TEXT("scrap") : Facts.Damage > 0.6f ? TEXT("very bent") : Facts.Damage > 0.25f ? TEXT("bent") : Facts.Damage > 0.04f ? TEXT("scratched") : TEXT("good"), Facts.Damage > 0.25f ? Bad : Good, Y);
+	DrawFact(TEXT("Tyres"), Facts.FlatTyres > 0 ? FString::Printf(TEXT("%d of 4 flat"), Facts.FlatTyres) : FString(TEXT("good")), Facts.FlatTyres > 0 ? Bad : Good, Y + 38.f);
+	DrawFact(TEXT("Doors"), Facts.bLocked ? TEXT("locked") : TEXT("open"), Facts.bLocked ? Bad : Good, Y + 76.f);
+	DrawFact(TEXT("Alarm"), Facts.bAlarm ? TEXT("yes, a loud one") : TEXT("no"), Facts.bAlarm ? Bad : Good, Y + 114.f);
+	DrawFact(TEXT("Tracker"), Facts.bTracker ? TEXT("yes, it is sending") : Facts.bTrackerPulled ? TEXT("in the bin") : TEXT("no"), Facts.bTracker ? Bad : Good, Y + 152.f);
+	Y += 206.f;
+
+	const TCHAR* Verdict = Car->IsOwnedByHasan() ? TEXT("Yours. The app offers its condolences.")
+		: Facts.Value == 0 ? TEXT("Put the phone away. Slowly.")
+		: bWreck ? TEXT("Edi: \"I pay you if you take it away.\"")
+		: Facts.Kilometres > 300000 ? TEXT("The odometer has been to the moon. Almost.")
+		: Facts.Kilometres < 100000 ? TEXT("Only driven to church. By a pensioner. In second gear.")
+		: TEXT("Well looked after. By somebody else than Garage Bünzli.");
+	const float Pull = Phone.GetPullPart();
+	const TArray<FString> Lines = Wrap(Phone.GetAnswer().IsEmpty() ? FString(Verdict) : Phone.GetAnswer(), PhoneInside, 20.f);
+	for (const FString& Line : Lines)
+	{
+		Write(Line, PhoneGrey, Left + PhoneMargin, Y, 20.f);
+		Y += 25.f;
+	}
+	const float Button = Top + GlassHigh - FooterHigh - 62.f;
+	if (Pull > 0.f)
+	{
+		Write(TEXT("Looking for the box under the dashboard"), PhoneWhite, Left + 0.5f * GlassWide, Button, 18.f, EAlign::Middle);
+		Box(PhoneRow, Left + PhoneMargin, Button + 30.f, PhoneInside, 10.f);
+		Box(PhoneGold, Left + PhoneMargin, Button + 30.f, PhoneInside * Pull, 10.f);
+	}
+	else if (Phone.CanPullTracker())
+	{
+		DrawButton(TEXT("Pull out the tracker"), Button, true);
+	}
+	else if (Facts.bTracker)
+	{
+		Write(TEXT("Go up to it to pull out the tracker"), PhoneGrey, Left + 0.5f * GlassWide, Button + 12.f, 19.f, EAlign::Middle);
+	}
 }

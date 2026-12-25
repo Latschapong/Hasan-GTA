@@ -2,6 +2,7 @@
 
 #include "Gore.h"
 #include "AutoMaterials.h"
+#include "AutoPlayerSettings.h"
 #include "CitizenBodyComponent.h"
 #include "HasanCar.h"
 #include "HasanWeapons.h"
@@ -32,6 +33,16 @@ namespace
 	uint8 ToByte(float Value)
 	{
 		return static_cast<uint8>(255.f * FMath::Clamp(Value, 0.f, 1.f));
+	}
+
+	bool WantsBlood()
+	{
+		return UAutoPlayerSettings::Get()->GetBlood() != EBloodAmount::None;
+	}
+
+	bool WantsLessBlood()
+	{
+		return UAutoPlayerSettings::Get()->GetBlood() == EBloodAmount::Less;
 	}
 }
 
@@ -194,6 +205,11 @@ bool AGore::Trace(const FVector& From, const FVector& To, FHitResult& OutHit) co
 
 void AGore::Hit(const FVector& Place, const FVector& Way, float Power, const AActor* Body)
 {
+	if (!WantsBlood())
+	{
+		return;
+	}
+	Power *= WantsLessBlood() ? 0.35f : 1.f;
 	const FVector Ahead = Way.GetSafeNormal();
 	// A little comes back out of the hole, most of it flies on
 	const int32 Back = FMath::RoundToInt32(5.f * Power);
@@ -233,6 +249,11 @@ void AGore::Hit(const FVector& Place, const FVector& Way, float Power, const AAc
 
 void AGore::Burst(const FVector& Place, const FVector& Way, float Power)
 {
+	if (!WantsBlood() || WantsLessBlood())
+	{
+		Hit(Place, Way, Power, nullptr);
+		return;
+	}
 	const FVector Ahead = Way.GetSafeNormal();
 	const int32 NumLoose = FMath::RoundToInt32(70.f * Power);
 	for (int32 Index = 0; Index < NumLoose; ++Index)
@@ -257,6 +278,7 @@ void AGore::Burst(const FVector& Place, const FVector& Way, float Power)
 
 void AGore::Drip(const FVector& Place, const FVector& Speed, int32 Count, float Size)
 {
+	Count = !WantsBlood() ? 0 : WantsLessBlood() ? (Count + 1) / 3 : Count;
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		AddDrop(Place, Speed + RandomWay() * 35.0, Size * FMath::FRandRange(0.5f, 1.1f));
@@ -265,11 +287,20 @@ void AGore::Drip(const FVector& Place, const FVector& Speed, int32 Count, float 
 
 void AGore::Squirt(const FVector& Place, const FVector& Way, float Strength)
 {
+	if (!WantsBlood() || (WantsLessBlood() && FMath::FRand() < 0.75f))
+	{
+		return;
+	}
 	AddDrop(Place, (Way + RandomWay() * 0.10).GetSafeNormal() * FMath::Lerp(90.0, 330.0, static_cast<double>(Strength)), FMath::FRandRange(0.8f, 1.7f));
 }
 
 void AGore::AddPool(const FVector& Place, float Radius, float Seconds)
 {
+	if (!WantsBlood())
+	{
+		return;
+	}
+	Radius *= WantsLessBlood() ? 0.55f : 1.f;
 	if (Pools.Num() < MostPools)
 	{
 		Pools.AddDefaulted();
@@ -332,6 +363,10 @@ void AGore::AddPool(const FVector& Place, float Radius, float Seconds)
 
 void AGore::AddSmear(const FVector& From, const FVector& To, float HalfWidth, float Strength)
 {
+	if (!WantsBlood() || WantsLessBlood())
+	{
+		return;
+	}
 	const FVector Middle = (From + To) * 0.5;
 	FHitResult Ground;
 	if (Trace(Middle + FVector(0.0, 0.0, 40.0), Middle - FVector(0.0, 0.0, 60.0), Ground))

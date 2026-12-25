@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AimHelp.h"
 #include "GameFramework/Character.h"
 #include "Gore.h"
 #include "HasanCharacter.generated.h"
@@ -170,6 +171,9 @@ public:
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanEarsComponent> Ears;
+
+	/** For whoever aims with a stick */
+	FAimHelp AimHelp;
 
 	/** The car radio. It stays with him from car to car. */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -374,6 +378,7 @@ private:
 	void UpdateFacing(float DeltaSeconds);
 	/** Puts together the camera from its normal place and the place over his shoulder. */
 	void UpdateCamera(float DeltaSeconds);
+	void UpdateAimHelp(float DeltaSeconds);
 
 	/** Red footprints */
 	void UpdateSteps();

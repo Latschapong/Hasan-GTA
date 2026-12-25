@@ -40,6 +40,8 @@ public:
 	void StartAlarm();
 	void StopAlarm() { AlarmTime = 0.f; }
 	bool IsAlarmOn() const { return AlarmTime > 0.f; }
+	/** The same car always has one or never */
+	bool HasAlarm() const;
 	/** Burnt out */
 	void Kill();
 

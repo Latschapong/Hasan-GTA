@@ -1,6 +1,7 @@
 // Grand Theft Automechatroniker
 
 #include "MissionScreen.h"
+#include "AutoPlayerSettings.h"
 #include "HasanCharacter.h"
 #include "Mission.h"
 
@@ -13,8 +14,9 @@
 namespace
 {
 	const FLinearColor MissionWhite(0.95f, 0.95f, 0.95f, 1.f);
-	const FLinearColor MissionGold(1.f, 0.62f, 0.06f, 1.f);
-	const FLinearColor MissionRed(0.85f, 0.03f, 0.04f, 1.f);
+	/** What the settings say, asked again for every picture */
+	FLinearColor MissionGold(1.f, 0.62f, 0.06f, 1.f);
+	FLinearColor MissionRed(0.85f, 0.05f, 0.03f, 1.f);
 	const FLinearColor MissionGrey(0.55f, 0.55f, 0.55f, 1.f);
 	constexpr float ScreenHigh = 1080.f;
 	/** One black bar of a scene */
@@ -80,6 +82,8 @@ void FMissionScreen::Box(const FLinearColor& Color, float X, float Y, float Widt
 
 void FMissionScreen::Draw(AHUD& NewHud, const AMissions& Missions, UFont* NewFont, float NewFontHeight, float NewUnit, float NewWide, bool bPhone)
 {
+	MissionGold = UAutoPlayerSettings::Get()->GetInk(EInk::Mark);
+	MissionRed = UAutoPlayerSettings::Get()->GetInk(EInk::Bad);
 	Hud = &NewHud;
 	Font = NewFont;
 	FontHeight = FMath::Max(1.f, NewFontHeight);
@@ -206,11 +210,13 @@ void FMissionScreen::DrawNoise(const AMissions& Missions)
 	const float Left = Middle - 0.5f * Bars * BarWide;
 	const float Top = 128.f;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 8.f, Top - 6.f, Bars * BarWide + 14.f, 36.f);
+	FLinearColor Good = UAutoPlayerSettings::Get()->GetInk(EInk::Good) * 1.4f;
+	Good.A = 1.f;
 	for (int32 Index = 0; Index < Bars; ++Index)
 	{
 		const float At = static_cast<float>(Index) / Bars;
 		const bool bOn = Loud > At;
-		const FLinearColor Color = At < 0.55f ? FLinearColor(0.12f, 0.75f, 0.2f) : At < 0.8f ? MissionGold : MissionRed;
+		const FLinearColor Color = At < 0.55f ? Good : At < 0.8f ? MissionGold : MissionRed;
 		Box(Fainter(Color, bOn ? 1.f : 0.16f), Left + Index * BarWide, Top, BarWide - 3.f, 24.f);
 	}
 	Write(Loud < 0.55f ? TEXT("Frau Hufschmid is asleep") : Loud < 0.8f ? TEXT("Frau Hufschmid turns over") : TEXT("Frau Hufschmid is looking for her glasses"), Loud < 0.8f ? MissionWhite : MissionRed, Middle, Top + 36.f, 21.f);
@@ -223,17 +229,18 @@ void FMissionScreen::DrawTalk(const AMissions& Missions)
 	{
 		Write(TEXT("Again: skip"), MissionGrey, Wide - 130.f, 46.f, 24.f);
 	}
-	if (!Line || Missions.GetFade() > 0.6f)
+	const float Larger = UAutoPlayerSettings::Get()->GetSubtitles();
+	if (!Line || Larger <= 0.f || Missions.GetFade() > 0.6f)
 	{
 		return;
 	}
 	const bool bScene = Missions.IsInScene();
-	constexpr float Size = 30.f;
-	const float MaxWidth = bScene ? 1240.f : 900.f;
+	const float Size = 30.f * Larger;
+	const float MaxWidth = (bScene ? 1240.f : 900.f) * Larger;
 	const float Lines = Measure(Line->Text, Size) > MaxWidth ? 2.f : 1.f;
 	// In the lower bar, or above the hints
-	const float Y = bScene ? ScreenHigh - BarHigh + 34.f - 4.f * Lines : ScreenHigh - 208.f - 37.f * Lines;
-	Write(FMissionTalk::GetName(Line->Who), FMissionTalk::GetColor(Line->Who), Middle, Y - 27.f, 21.f);
+	const float Y = bScene ? FMath::Min(ScreenHigh - BarHigh + 34.f - 4.f * Lines, ScreenHigh - 14.f - 1.22f * Size * Lines) : ScreenHigh - 208.f - 1.23f * Size * Lines;
+	Write(FMissionTalk::GetName(Line->Who), FMissionTalk::GetColor(Line->Who), Middle, Y - 27.f * Larger, 21.f * Larger);
 	Write(Line->Text, MissionWhite, Middle, Y, Size, MaxWidth);
 }
 

@@ -7,6 +7,7 @@
 #include "PhoneLines.h"
 #include "HasanPhone.generated.h"
 
+class AHasanCar;
 class AHasanCharacter;
 class AHUD;
 class UAutoSaveGame;
@@ -24,7 +25,10 @@ enum class EPhoneApp : uint8
 	Stream,
 	Map,
 	Bank,
-	Save
+	Save,
+	Settings,
+	/** What a car is worth, and what is inside it that somebody should know */
+	CarCheck
 };
 
 struct FPhoneMessage
@@ -92,7 +96,7 @@ public:
 	// ---- For the screen ----
 	EPhoneApp GetApp() const { return App; }
 	int32 GetRow() const { return Row; }
-	static constexpr int32 NumHomeRows = 5;
+	static constexpr int32 NumHomeRows = 7;
 	/** Which app is in this row of the first screen */
 	static EPhoneApp GetHomeApp(int32 Index);
 	const FPhoneChat& GetChat(EContact Who) const { return Chats[static_cast<int32>(Who)]; }
@@ -104,6 +108,13 @@ public:
 	bool IsFamilyIn() const;
 	/** The last thing the bank or the save app has said */
 	const FString& GetAnswer() const { return Answer; }
+	/** The car he points the phone at, or null, and how much of it is read (0..1) */
+	const AHasanCar* GetChecked() const { return Checked.Get(); }
+	float GetCheckPart() const { return FMath::Min(1.f, CheckTime / CheckLength); }
+	/** He stands beside a car that tells somebody where it is */
+	bool CanPullTracker() const;
+	/** 0..1, or 0 if he does not do it */
+	float GetPullPart() const { return PullTime / PullLength; }
 	/** Metres across the screen of the map */
 	double GetMapWidth() const;
 	/** A new message, for a few seconds. Null if there is none. */
@@ -138,6 +149,7 @@ private:
 	void Arrive(EContact Who, const FPhoneMessage& Message, bool bWantsAnswer);
 	void UpdateMama(float DeltaTime);
 	void UpdateModel();
+	void UpdateCheck(float DeltaTime);
 	bool CanHold() const;
 	void Enter(EPhoneApp NewApp);
 	int32 CountRows() const;
@@ -154,6 +166,13 @@ private:
 	EContact Partner = EContact::Mama;
 	FString Answer;
 	int32 MapZoom = 1;
+
+	/** Seconds until the phone knows everything about a car, and until a tracker is out */
+	static constexpr float CheckLength = 1.1f;
+	static constexpr float PullLength = 2.8f;
+	TWeakObjectPtr<AHasanCar> Checked;
+	float CheckTime = 0.f;
+	float PullTime = 0.f;
 
 	FPhoneChat Chats[PhoneLines::NumContacts];
 	TArray<FComing> Coming;
