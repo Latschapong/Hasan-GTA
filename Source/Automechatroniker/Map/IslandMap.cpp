@@ -9,6 +9,7 @@
 #include "GameClock.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
+#include "HasanPhone.h"
 #include "Herds.h"
 #include "ImpoundYard.h"
 #include "IslandMaterials.h"
@@ -24,6 +25,7 @@
 #include "Async/Async.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
+#include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -132,6 +134,7 @@ void AIslandMap::BeginPlay()
 	const FVector YardWay = WorldPosition(YardPlace + FVector(0.08, 0.997, 0.0)) - WorldPosition(YardPlace);
 	AImpoundYard::Put(GetWorld(), WorldPosition(YardPlace), static_cast<float>(YardWay.Rotation().Yaw));
 	ConnectSaving();
+	ConnectPhone();
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
 	{
 		const AIslandMap* Island = Weak.Get();
@@ -764,6 +767,20 @@ void AIslandMap::ConnectSaving()
 	AutoSaves::AddPart(TEXT("Island"), Write, Read);
 }
 
+void AIslandMap::ConnectPhone()
+{
+	UHasanPhoneComponent::SetMapDrawer([](AHUD& Hud, const FBox2D& Area, double MetersWide)
+	{
+		AAutoHud* Mine = Cast<AAutoHud>(&Hud);
+		return Mine && Mine->Canvas && Mine->GetMap().DrawInto(Hud, *Mine->Canvas, Area, static_cast<float>(MetersWide));
+	});
+	UHasanPhoneComponent::SetPlaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const UWorld* World, const FVector& Place)
+	{
+		const AIslandMap* Island = Weak.Get();
+		return Island && Island->GetWorld() == World ? Island->TownAt(Island->MapPosition(Place)).Replace(TEXT(" HB"), TEXT("")) : FString();
+	});
+}
+
 void AIslandMap::HoldPlayer(APawn* Player)
 {
 	// Stay in the air until there is ground to stand on
@@ -830,8 +847,9 @@ void AIslandMap::UpdateCars()
 	}
 }
 
-void AIslandMap::FindPlaceName(const FVector& MapPlace)
+FString AIslandMap::TownAt(const FVector& MapPlace) const
 {
+	FString Name;
 	// The closest place counts, big places reach further
 	double Best = TNumericLimits<double>::Max();
 	for (const FIslandPlace& Place : Data->Places)
@@ -840,8 +858,14 @@ void AIslandMap::FindPlaceName(const FVector& MapPlace)
 		if (Share < Best)
 		{
 			Best = Share;
-			CurrentPlace = Place.Name;
+			Name = Place.Name;
 		}
 	}
+	return Name;
+}
+
+void AIslandMap::FindPlaceName(const FVector& MapPlace)
+{
+	CurrentPlace = TownAt(MapPlace);
 	CurrentRoad = Data->RoadName(MapPlace.X, MapPlace.Y);
 }

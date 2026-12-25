@@ -65,6 +65,8 @@ public:
 	void FindWalkways(const FVector& Near, double Radius, TArray<FWalkway>& OutWays) const;
 	const TArray<FIslandPlace>& GetPlaces() const { return Data->Places; }
 	const FString& GetPlaceName() const { return CurrentPlace; }
+	/** The town at a place, map metres */
+	FString TownAt(const FVector& MapPlace) const;
 	const FString& GetRoadName() const { return CurrentRoad; }
 	UTexture2D* GetOverview() const { return Overview; }
 	/** Garage Bünzli, map metres. */
@@ -129,6 +131,8 @@ private:
 	void HoldPlayer(APawn* Player);
 	/** What a saved game keeps of the island. */
 	void ConnectSaving();
+	/** The map and the names of the towns in his phone. */
+	void ConnectPhone();
 	bool PutOnRoad(APawn* Player, double MapX, double MapY);
 
 	/** Cars far away sleep, or they would fall through the ground that is not there. */
