@@ -135,6 +135,8 @@ private:
 	void ConnectPhone();
 	/** Where the lakes, rivers and the sea are, for everybody who swims or sinks. */
 	void ConnectWater();
+	/** Where a taxi can bring him: his own point on the map, the nearest towns, and the big ones. */
+	void ConnectRides();
 	/** The yard of the police, the car wash and the shops: their ground is made flat in Tools/Map/regions.py. */
 	void PutPlots();
 	bool PutOnRoad(APawn* Player, double MapX, double MapY);

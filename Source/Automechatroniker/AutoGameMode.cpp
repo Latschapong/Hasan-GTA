@@ -10,7 +10,9 @@
 #include "CashMachine.h"
 #include "DemoStreet.h"
 #include "Flat.h"
+#include "CarNitrous.h"
 #include "HasanCar.h"
+#include "Rides.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
 #include "HasanWeapons.h"
@@ -131,6 +133,8 @@ void AAutoGameMode::BringCarHome()
 		return; // near enough, and on its wheels
 	}
 
+	const bool bNitrous = Car && Car->Nitrous->IsFitted();
+
 	// Whatever burnt out there is towed away
 	for (TActorIterator<AHasanCar> It(GetWorld()); It; ++It)
 	{
@@ -168,6 +172,7 @@ void AAutoGameMode::BringCarHome()
 	if (AHasanCar* NewCar = GetWorld()->SpawnActor<AHasanCar>(TestCarClass, Free, Yaw, Params))
 	{
 		NewCar->SetOwnedByHasan(true);
+		NewCar->Nitrous->Fit(bNitrous);
 		UE_LOG(LogAuto, Log, TEXT("Hasan's car %s is at the garage. Walk to it and press F."), *NewCar->GetName());
 	}
 	for (TActorIterator<AHasanCharacter> It(GetWorld()); It; ++It)
@@ -273,6 +278,7 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		Street->bIslandAround = bBuildIsland;
 		Street->FinishSpawning(Place);
 	}
+	ARides::Get(World);
 	if (bBuildIsland)
 	{
 		FActorSpawnParameters Params;

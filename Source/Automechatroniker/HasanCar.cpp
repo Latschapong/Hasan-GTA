@@ -7,6 +7,7 @@
 #include "AutoModel.h"
 #include "CarDamage.h"
 #include "CarElectrics.h"
+#include "CarNitrous.h"
 #include "CarWater.h"
 #include "Citizen.h"
 #include "CitizenBodyComponent.h"
@@ -93,6 +94,11 @@ namespace
 	/** The engine pushes below the middle of the car, so it squats when it pulls away, and dives when it brakes (cm) */
 	constexpr float PushDepth = 36.f;
 
+	/** The bottle: cm/s2 on top of the engine, times the normal top speed, and how long (seconds) the button of the instinct has to be held for it */
+	constexpr float NitrousAcceleration = 1150.f;
+	constexpr float NitrousTopSpeed = 1.45f;
+	constexpr float NitrousHoldTime = 0.22f;
+
 	/** Soft start and stop */
 	float Ease(float X)
 	{
@@ -148,6 +154,7 @@ AHasanCar::AHasanCar()
 	TyreSound = CreateDefaultSubobject<UTyreSoundComponent>(TEXT("TyreSound"));
 	Electrics = CreateDefaultSubobject<UCarElectricsComponent>(TEXT("Electrics"));
 	Lake = CreateDefaultSubobject<UCarWaterComponent>(TEXT("Lake"));
+	Nitrous = CreateDefaultSubobject<UCarNitrousComponent>(TEXT("Nitrous"));
 	EngineSound = CreateDefaultSubobject<UEngineSoundComponent>(TEXT("EngineSound"));
 
 	// ---- Wheels: FL, FR, RL, RR (+X forward, +Y right) ----
@@ -603,6 +610,7 @@ void AHasanCar::Tick(float DeltaSeconds)
 	UpdateParking(DeltaSeconds);
 	WakeCarsAhead();
 	Lake->Update(DeltaSeconds);
+	UpdateNitrous(DeltaSeconds);
 	UpdatePhysics(DeltaSeconds);
 	UpdateDoorAction(DeltaSeconds);
 	if (!ThrownOut.IsZero())
@@ -930,7 +938,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		// hangs out, the better they hold again: it slides, but it does not spin round by itself
 		const float Spinning = FMath::Clamp(Wheel.Spin / 500.f, 0.f, 1.f);
 		const float Loose = FMath::Lerp(RearGrip * (1.f - 0.14f * Spinning), RearGripInDrift * (1.f - 0.25f * Spinning), Drifting);
-		const float SideLimit = MaxGripForce * (!Driver || bFront || bRearLocked ? 1.f : FMath::Lerp(Loose, 1.f, TailOut)) * (bSkids ? 0.88f : 1.f);
+		const float SideLimit = MaxGripForce * (!Driver || bRidesAlong || bFront || bRearLocked ? 1.f : FMath::Lerp(Loose, 1.f, TailOut)) * (bSkids ? 0.88f : 1.f);
 		const float SideForce = FMath::Clamp(-SideVelocity * Grip * MassPerWheel, -SideLimit, SideLimit);
 
 		// 3) Along the wheel: engine, brakes, rolling resistance
@@ -983,6 +991,13 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 		const float Wanted01 = FMath::Clamp(FMath::Max3(Sideways, Locked, Wheel.Spin / 700.f), 0.f, 1.f) * FMath::Clamp(TyreLoad / (MassPerWheel * 400.f), 0.f, 1.f);
 		Wheel.Slip = Driver || bTrafficDriver || bRollingOn ? FMath::FInterpTo(Wheel.Slip, Wanted01, DeltaSeconds, 14.f) : 0.f;
 		ShowSlip(WheelIndex, &Hit, WheelRight, WheelForward * Wheel.Spin + WheelRight * SideVelocity, DeltaSeconds);
+	}
+
+	// The bottle pushes the whole car and not only its tyres, or they would just spin
+	const float Blown = Nitrous->GetPush() * ThrottleNow * (1.f - FMath::Clamp(ForwardSpeed / (MaxSpeed * NitrousTopSpeed), 0.f, 1.f));
+	if (Blown > 0.f && NumRearOnRoad > 0 && !bBurnout)
+	{
+		Chassis->AddForce(Forward * (NitrousAcceleration * Blown * MassKg));
 	}
 
 	// In a normal corner the car does not spin round: when the tail hangs out too far, it is turned back softly
@@ -1045,7 +1060,7 @@ void AHasanCar::UpdatePhysics(float DeltaSeconds)
 	}
 	if (CanDrive())
 	{
-		Driver->SetActorRelativeLocation(SeatOffset + Lift);
+		Driver->SetActorRelativeLocation(FVector(SeatOffset.X, bRidesAlong ? -SeatOffset.Y : SeatOffset.Y, SeatOffset.Z) + Lift);
 	}
 }
 
@@ -1277,7 +1292,7 @@ void AHasanCar::HandleCrashes(float DeltaSeconds)
 		// Straight into something, and nothing holds him
 		const double Ahead = FVector::DotProduct(VelocityBefore, Car.GetUnitAxis(EAxis::X));
 		const double AheadLost = Ahead - FVector::DotProduct(Velocity, Car.GetUnitAxis(EAxis::X));
-		if (!(bBelt && bHasansCar) && Ahead > 0.0 && AheadLost > WindscreenKmh / 0.036f && HardestKnock > 1200.f && Car.GetUnitAxis(EAxis::Z).Z > 0.5)
+		if (!bRidesAlong && !(bBelt && bHasansCar) && Ahead > 0.0 && AheadLost > WindscreenKmh / 0.036f && HardestKnock > 1200.f && Car.GetUnitAxis(EAxis::Z).Z > 0.5)
 		{
 			ThrownOut = VelocityBefore;
 		}
@@ -1346,6 +1361,7 @@ void AHasanCar::EnsureDefaultInput()
 	MakeAction(LightsAction, TEXT("IA_CarLights_Code"), EInputActionValueType::Boolean);
 	MakeAction(BeltAction, TEXT("IA_CarBelt_Code"), EInputActionValueType::Boolean);
 	MakeAction(InstinctAction, TEXT("IA_CarInstinct_Code"), EInputActionValueType::Boolean);
+	MakeAction(NitrousAction, TEXT("IA_CarNitrous_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextStationAction, TEXT("IA_CarNextStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(LastStationAction, TEXT("IA_CarLastStation_Code"), EInputActionValueType::Boolean);
 	MakeAction(NextSongAction, TEXT("IA_CarNextSong_Code"), EInputActionValueType::Boolean);
@@ -1399,6 +1415,7 @@ void AHasanCar::EnsureDefaultInput()
 	Context->MapKey(LightsAction, EKeys::Gamepad_RightThumbstick);
 	Context->MapKey(InstinctAction, EKeys::X);
 	Context->MapKey(InstinctAction, EKeys::Gamepad_FaceButton_Bottom);
+	Context->MapKey(NitrousAction, EKeys::LeftShift);
 	Context->MapKey(BeltAction, EKeys::B);
 	Context->MapKey(BeltAction, EKeys::Gamepad_FaceButton_Right);
 
@@ -1527,6 +1544,12 @@ void AHasanCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	if (InstinctAction)
 	{
 		Input->BindAction(InstinctAction, ETriggerEvent::Started, this, &AHasanCar::UseInstinct);
+		Input->BindAction(InstinctAction, ETriggerEvent::Completed, this, &AHasanCar::ReleaseInstinct);
+	}
+	if (NitrousAction)
+	{
+		Input->BindAction(NitrousAction, ETriggerEvent::Started, this, &AHasanCar::NitrousOn);
+		Input->BindAction(NitrousAction, ETriggerEvent::Completed, this, &AHasanCar::NitrousOff);
 	}
 	if (BeltAction)
 	{
@@ -1582,7 +1605,7 @@ void AHasanCar::SetGun(bool bAim, bool bFire)
 
 void AHasanCar::HornOn()
 {
-	Electrics->SetHorn(CanDrive());
+	Electrics->SetHorn(CanDrive() && !bRidesAlong);
 }
 
 void AHasanCar::HornOff()
@@ -1592,7 +1615,7 @@ void AHasanCar::HornOff()
 
 void AHasanCar::NextLights()
 {
-	if (CanDrive() && !IsHeld())
+	if (CanDrive() && !IsHeld() && !bRidesAlong)
 	{
 		Electrics->NextHeadlights();
 	}
@@ -1600,15 +1623,65 @@ void AHasanCar::NextLights()
 
 void AHasanCar::UseInstinct()
 {
-	if (CanDrive() && !IsHeld())
+	if (!CanDrive() || IsHeld())
+	{
+		return;
+	}
+	if (Nitrous->IsFitted() && !bRidesAlong)
+	{
+		// Short: the instinct. Held down: the bottle. It turns out in a moment
+		InstinctHeld = 0.f;
+		return;
+	}
+	Driver->UseInstinct();
+}
+
+void AHasanCar::ReleaseInstinct()
+{
+	const bool bShort = InstinctHeld >= 0.f && InstinctHeld < NitrousHoldTime;
+	InstinctHeld = -1.f;
+	if (bShort && CanDrive() && !IsHeld())
 	{
 		Driver->UseInstinct();
 	}
 }
 
+void AHasanCar::NitrousOn()
+{
+	bNitrousKey = true;
+}
+
+void AHasanCar::NitrousOff()
+{
+	bNitrousKey = false;
+}
+
+void AHasanCar::UpdateNitrous(float DeltaSeconds)
+{
+	if (bTrafficDriver)
+	{
+		// Whoever drives has the button
+		Nitrous->Update(DeltaSeconds, !IsWrecked() && ThrottleInput > 0.05f && GetSpeedKmh() > -3.f);
+		return;
+	}
+	const bool bHis = Driver && CanDrive() && !IsHeld();
+	if (!bHis || !GetController())
+	{
+		InstinctHeld = -1.f;
+		bNitrousKey = false;
+	}
+	if (InstinctHeld >= 0.f)
+	{
+		// His own seconds: the slow motion does not make him slower
+		InstinctHeld += DeltaSeconds / FMath::Max(0.01f, GetActorTimeDilation());
+	}
+	Nitrous->Press(bHis && (bNitrousKey || InstinctHeld >= NitrousHoldTime));
+	Nitrous->Update(DeltaSeconds, bHis && !IsWrecked() && ThrottleInput > 0.05f && GetSpeedKmh() > -3.f);
+}
+
 void AHasanCar::SwitchBelt()
 {
-	if (!CanDrive() || IsHeld())
+	if (!CanDrive() || IsHeld() || bRidesAlong)
 	{
 		return;
 	}
@@ -1624,17 +1697,24 @@ void AHasanCar::SwitchBelt()
 
 void AHasanCar::Throttle(const FInputActionValue& Value)
 {
-	ThrottleInput = FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
+	const float Pedal = FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
+	if (bRidesAlong)
+	{
+		// He presses his own foot down, and says something
+		RideAsk = Pedal > 0.6f && CanDrive() && !IsHeld() && RideAsk == ERideAsk::None ? ERideAsk::Faster : RideAsk;
+		return;
+	}
+	ThrottleInput = Pedal;
 }
 
 void AHasanCar::Brake(const FInputActionValue& Value)
 {
-	BrakeInput = FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
+	BrakeInput = bRidesAlong ? BrakeInput : FMath::Clamp(Value.Get<float>(), 0.f, 1.f);
 }
 
 void AHasanCar::Steer(const FInputActionValue& Value)
 {
-	SteerInput = FMath::Clamp(Value.Get<float>(), -1.f, 1.f);
+	SteerInput = bRidesAlong ? SteerInput : FMath::Clamp(Value.Get<float>(), -1.f, 1.f);
 }
 
 void AHasanCar::LookMouse(const FInputActionValue& Value)
@@ -1751,6 +1831,15 @@ void AHasanCar::UpdateCamera(float DeltaSeconds)
 	const float SpeedKmh = FMath::Abs(GetSpeedKmh());
 	float Fov = CarFieldOfView + 12.f * FMath::Clamp(SpeedKmh / 150.f, 0.f, 1.f);
 	ChaseCamera->PostProcessSettings.MotionBlurAmount = SpeedBlur * FMath::Clamp((SpeedKmh - 25.f) / 95.f, 0.f, 1.f);
+	// The bottle: the road opens up, and the edges of the picture smear and tear into colours
+	const float Blown = Nitrous->GetPush();
+	if (Blown > 0.f || ChaseCamera->PostProcessSettings.bOverride_SceneFringeIntensity)
+	{
+		Fov += 13.f * Ease(Blown);
+		ChaseCamera->PostProcessSettings.MotionBlurAmount += 0.4f * Blown;
+		ChaseCamera->PostProcessSettings.bOverride_SceneFringeIntensity = Blown > 0.f;
+		ChaseCamera->PostProcessSettings.SceneFringeIntensity = 4.f * Blown;
+	}
 	if (ToCar < 1.f)
 	{
 		// Hasan's own camera always trails a little behind him. Carry on exactly there, or the picture jumps
@@ -1946,12 +2035,24 @@ void AHasanCar::WritePlates()
 
 void AHasanCar::HandbrakeOn()
 {
+	if (bRidesAlong)
+	{
+		RideAsk = CanDrive() && !IsHeld() ? ERideAsk::Skip : RideAsk;
+		return;
+	}
 	bHandbrake = true;
 }
 
 void AHasanCar::HandbrakeOff()
 {
-	bHandbrake = !CanDrive();
+	bHandbrake = bRidesAlong ? bHandbrake : !CanDrive();
+}
+
+ERideAsk AHasanCar::TakeRideAsk()
+{
+	const ERideAsk Ask = RideAsk;
+	RideAsk = ERideAsk::None;
+	return Ask;
 }
 
 void AHasanCar::ClearInputs()
@@ -2061,11 +2162,14 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 		return;
 	}
 
-	Opening = Seated.IsValid() || Passenger.IsValid() ? ECarLock::Open : GetFacts().Lock;
+	const FVector Local = GetActorTransform().InverseTransformPosition(NewDriver->GetActorLocation());
+	bRidesAlong = Chauffeur.IsValid() && bTrafficDriver && !Passenger.IsValid() && (bChauffeurWaits || Local.Y > 0.0);
+	RideAsk = ERideAsk::None;
+	Opening = bRidesAlong || Seated.IsValid() || Passenger.IsValid() ? ECarLock::Open : GetFacts().Lock;
 	bQuietly = false;
 	Driver = NewDriver;
 	bRollingOn = false;
-	if (bTrafficDriver)
+	if (bTrafficDriver && !bRidesAlong)
 	{
 		// The engine is running: no need to look for the wires
 		SetTrafficDriver(false);
@@ -2084,9 +2188,8 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 	bHandbrake = true;
 
 	// ---- The nearer door, unless there is a wall ----
-	const FVector Local = GetActorTransform().InverseTransformPosition(Driver->GetActorLocation());
-	DoorSide = Local.Y > 0.0 && !Passenger.IsValid() ? 1.f : -1.f;
-	if (!IsDoorFree(DoorSide, Driver) && IsDoorFree(-DoorSide, Driver))
+	DoorSide = bRidesAlong || (Local.Y > 0.0 && !Passenger.IsValid()) ? 1.f : -1.f;
+	if (!bRidesAlong && !IsDoorFree(DoorSide, Driver) && IsDoorFree(-DoorSide, Driver))
 	{
 		DoorSide = -DoorSide;
 	}
@@ -2144,7 +2247,19 @@ void AHasanCar::ExitCar()
 		SwimOut();
 		return;
 	}
-	DoorSide = -1.f; // he always gets out where he sits
+	if (bRidesAlong && FMath::Abs(GetSpeedKmh()) > MaxExitSpeedKmh)
+	{
+		// Asks first. If that takes too long for him, he jumps
+		const double Now = GetWorld()->GetTimeSeconds();
+		const bool bJumps = Now - StopAskedTime < 2.5;
+		StopAskedTime = Now;
+		if (!bJumps)
+		{
+			RideAsk = ERideAsk::Stop;
+			return;
+		}
+	}
+	DoorSide = bRidesAlong ? 1.f : -1.f; // he always gets out where he sits
 	if (Driver->Body)
 	{
 		Driver->Body->SetDoorSide(DoorSide);
@@ -2154,7 +2269,7 @@ void AHasanCar::ExitCar()
 		// No time to stop
 		ClearInputs();
 		bHandbrake = false;
-		bRollingOn = true;
+		bRollingOn = !bRidesAlong;
 		StartDoorAction(EDoorAction::JumpOut);
 		return;
 	}
@@ -2222,7 +2337,7 @@ void AHasanCar::StartDoorAction(EDoorAction NewAction)
 			Driver->Body->SetReach(0.f);
 			Driver->Body->SetDuck(0.f);
 			Driver->Body->SetSlide(0.f);
-			Driver->Body->SetHandsOnWheel(1.f);
+			Driver->Body->SetHandsOnWheel(bRidesAlong ? 0.f : 1.f);
 		}
 		break;
 
@@ -2413,6 +2528,11 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		SetDoorAngle(Door, DoorOpenAngle * (1.f - Ease((Progress - 0.28f) / 0.6f)));
 		if (Progress >= 1.f)
 		{
+			if (bRidesAlong)
+			{
+				StartDoorAction(EDoorAction::None);
+				break;
+			}
 			if (DoorSide > 0.f)
 			{
 				StartDoorAction(Seated.IsValid() ? EDoorAction::PushOut : EDoorAction::SlideAcross);
@@ -2552,7 +2672,7 @@ void AHasanCar::SetTrafficDriver(bool bThere)
 
 void AHasanCar::DriveTraffic(float Gas, float Braking, float SteerDegrees, bool bHold)
 {
-	if (!bTrafficDriver || Driver)
+	if (!bTrafficDriver || (Driver && !(bRidesAlong && CanDrive())))
 	{
 		return;
 	}
@@ -2599,10 +2719,11 @@ FCarFacts AHasanCar::GetFacts() const
 
 void AHasanCar::OpenForGun()
 {
-	if (!Damage->IsDoorWindowOpen(0))
+	const int32 Window = bRidesAlong ? 1 : 0;
+	if (!Damage->IsDoorWindowOpen(Window))
 	{
-		Damage->SmashDoorWindow(0);
-		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitGlass, GetSeatPlace(-1.f), 0.8f);
+		Damage->SmashDoorWindow(Window);
+		UHasanWeaponsComponent::PlayAt(GetWorld(), EGunSound::HitGlass, GetActorTransform().TransformPosition(GetSeatPlace(bRidesAlong ? 1.f : -1.f)), 0.8f);
 	}
 }
 
@@ -2742,6 +2863,7 @@ void AHasanCar::ReleaseDriver()
 	OldDriver->Radio->SetPower(false);
 	ThrowVictim();
 	Driver = nullptr;
+	bRidesAlong = false;
 
 	OldDriver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
 	FVector Location = OldDriver->GetActorLocation();
@@ -2753,7 +2875,7 @@ void AHasanCar::ReleaseDriver()
 	const FVector Inside = GetActorLocation() + FVector(0.f, 0.f, 40.f);
 	if (GetWorld()->LineTraceSingleByChannel(Hit, Inside, Location + (Location - Inside).GetSafeNormal2D() * 45.f, ECC_Visibility, TraceParams))
 	{
-		Location = GetActorLocation() + GetActorRightVector() * 140.f + FVector(0.f, 0.f, StandHeight + 5.f);
+		Location = GetActorLocation() + GetActorRightVector() * (-140.f * DoorSide) + FVector(0.f, 0.f, StandHeight + 5.f);
 	}
 
 	OldDriver->SetActorLocationAndRotation(Location + FVector(0.f, 0.f, 3.f), FRotator(0.f, OldDriver->GetActorRotation().Yaw, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
@@ -2796,8 +2918,8 @@ void AHasanCar::SwimOut()
 	const FRotator View = ChaseCamera->GetComponentRotation();
 
 	ClearInputs();
-	DoorSide = -1.f;
-	Damage->RollWindowDown(0);
+	DoorSide = bRidesAlong ? 1.f : -1.f;
+	Damage->RollWindowDown(GetDoor());
 	PlaceDriver(DoorStandOffset, StandHeight, 0.f);
 	ReleaseDriver();
 	if (Player)

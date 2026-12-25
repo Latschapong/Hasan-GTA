@@ -13,6 +13,7 @@ class AHasanCar;
 class ACrate;
 class AIslandMap;
 class ASpeedCamera;
+class AStreetBin;
 class UBoxComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
@@ -123,6 +124,9 @@ private:
 	void UpdateCrates(const FVector& Viewer);
 	/** The speed cameras around the player. A broken one is replaced when the player has been away. */
 	void UpdateRadars(const FVector& Viewer);
+	/** The big bins on wheels, beside some of the lamps in small streets. */
+	void FindBins();
+	void UpdateBins(const FVector& Viewer);
 
 	void UpdateRealCars(const FVector& Viewer);
 	void PutCar(FRealCar& Real, int32 Index);
@@ -173,4 +177,12 @@ private:
 	TArray<Radars::FRadar> RadarPlaces;
 	/** One for each place, or null */
 	TArray<TWeakObjectPtr<ASpeedCamera>> SpeedCameras;
+
+	struct FBinPlace
+	{
+		FVector Place = FVector::ZeroVector;   // map metres
+		FVector2D Front = FVector2D::ZeroVector;
+		TWeakObjectPtr<AStreetBin> Bin;
+	};
+	TArray<FBinPlace> BinPlaces;
 };

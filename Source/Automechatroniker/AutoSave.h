@@ -89,6 +89,9 @@ namespace AutoSaves
 	/** More to keep: Write is asked when the game is saved, Read when it is loaded. Name: the same one replaces the old one. Hold actors only weakly. */
 	void AddPart(const FString& Name, const TFunction<void(UAutoSaveGame&)>& Write, const TFunction<void(const UAutoSaveGame&)>& Read);
 
+	/** The same way for everybody who sends him somewhere far away. Place: his middle */
+	void PutThere(AHasanCharacter& Hasan, const FVector& Place, float Yaw);
+
 	/** For big maps: puts him there, and holds him until there is ground. Without it he is just put there. */
 	void SetArrival(const TFunction<bool(AHasanCharacter& Hasan, const FVector& Place, float Yaw)>& Arrival);
 }

@@ -22,6 +22,7 @@
 #include "Laedeli.h"
 #include "PetrolStation.h"
 #include "Police.h"
+#include "Rides.h"
 #include "StreetLife.h"
 #include "StyleShop.h"
 #include "Traffic.h"
@@ -152,6 +153,7 @@ void AIslandMap::BeginPlay()
 	ConnectSaving();
 	ConnectPhone();
 	ConnectWater();
+	ConnectRides();
 	UHasanWeaponsComponent::SetSurfaceFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const FBulletHit& Hit, ESurfaceKind& OutKind)
 	{
 		const AIslandMap* Island = Weak.Get();
@@ -937,6 +939,62 @@ void AIslandMap::ConnectWater()
 		}
 		OutSurface = Island->WorldPosition(FVector(Spot.X, Spot.Y, Level)).Z;
 		return true;
+	});
+}
+
+void AIslandMap::ConnectRides()
+{
+	ARides::SetGoalFinder([Weak = TWeakObjectPtr<const AIslandMap>(this)](const UWorld* World, const FVector& Here, TArray<FRideGoal>& OutGoals)
+	{
+		constexpr int32 MostTowns = 6, NearTowns = 3;
+		constexpr double Walkable = 350.0;    // metres
+		static const TCHAR* const Big[] = { TEXT("Z\u00fcrich HB"), TEXT("Winterthur HB"), TEXT("Luzern"), TEXT("Flughafen Z\u00fcri") };
+		const AIslandMap* Island = Weak.Get();
+		if (!Island || Island->GetWorld() != World || !Island->Data)
+		{
+			return;
+		}
+		const APlayerController* Player = World->GetFirstPlayerController();
+		AAutoHud* Hud = Player ? Player->GetHUD<AAutoHud>() : nullptr;
+		FVector Own;
+		if (Hud && Hud->GetMap().GetWaypoint(Own))
+		{
+			OutGoals.Add({ TEXT("Your point on the map"), Own });
+		}
+		const FVector Spot = Island->MapPosition(Here);
+		TArray<const FIslandPlace*> Towns;
+		for (const FIslandPlace& Place : Island->Data->Places)
+		{
+			if (FVector2D(Place.X - Spot.X, Place.Y - Spot.Y).Size() > Walkable)
+			{
+				Towns.Add(&Place);
+			}
+		}
+		const auto Way = [&Spot](const FIslandPlace& Place) { return FVector2D(Place.X - Spot.X, Place.Y - Spot.Y).SizeSquared(); };
+		const auto IsBig = [](const FIslandPlace& Place)
+		{
+			for (const TCHAR* Name : Big)
+			{
+				if (Place.Name == Name)
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		Towns.Sort([&Way](const FIslandPlace& A, const FIslandPlace& B) { return Way(A) < Way(B); });
+		int32 NumTowns = 0;
+		for (int32 Index = 0; Index < Towns.Num() && NumTowns < MostTowns; ++Index)
+		{
+			const FIslandPlace& Town = *Towns[Index];
+			FVector Road;
+			float Yaw = 0.f;
+			if ((Index < NearTowns || IsBig(Town)) && Island->Data->NearestRoad(Town.X, Town.Y, Road, Yaw))
+			{
+				OutGoals.Add({ Town.Name.Replace(TEXT("Goldk\u00fcste: "), TEXT("")), Island->WorldPosition(Road) });
+				++NumTowns;
+			}
+		}
 	});
 }
 

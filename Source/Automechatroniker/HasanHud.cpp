@@ -9,6 +9,7 @@
 #include "HasanBodyComponent.h"
 #include "CarRadio.h"
 #include "Citizen.h"
+#include "CarNitrous.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
@@ -433,7 +434,16 @@ void FHasanHud::DrawHealth(const AHasanCharacter& Hasan)
 	constexpr float Thin = 8.f;
 	const float Below = Top + Thick + 6.f;
 	Box(FLinearColor(0.f, 0.f, 0.f, 0.55f), Left - 3.f, Below - 3.f, Length + 6.f, Thin + 6.f);
-	Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : UAutoPlayerSettings::Get()->GetInk(EInk::Breath), Left, Below, Length * Health.GetStamina(), Thin);
+	const AHasanCar* Car = Cast<AHasanCar>(Hasan.GetAttachParentActor());
+	if (Car && Car->Nitrous->IsFitted())
+	{
+		// He sits: there is room for what is left in the bottle. Grey while it is too little for another burst
+		Box(Car->Nitrous->IsEmpty() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : FLinearColor(0.55f, 0.36f, 1.f, 0.95f), Left, Below, Length * Car->Nitrous->GetTank(), Thin);
+	}
+	else
+	{
+		Box(Health.IsExhausted() ? FLinearColor(0.3f, 0.3f, 0.3f, 0.9f) : UAutoPlayerSettings::Get()->GetInk(EInk::Breath), Left, Below, Length * Health.GetStamina(), Thin);
+	}
 
 	// The instinct: thinner still, and only as long as it is not full
 	const float Left2 = Hasan.Instinct->GetPart();

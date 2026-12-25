@@ -18,6 +18,7 @@ namespace
 		{ TEXT("Liam"), FLinearColor(0.07f, 0.3f, 0.12f) },
 		{ TEXT("Bünzli (boss)"), FLinearColor(0.24f, 0.24f, 0.26f) },
 		{ TEXT("Cousin Edi"), FLinearColor(0.27f, 0.07f, 0.42f) },
+		{ TEXT("Taxi Limmat"), FLinearColor(0.6f, 0.36f, 0.01f) },
 	};
 
 	const FPhoneLine PhoneMessages[] =

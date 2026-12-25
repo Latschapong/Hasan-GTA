@@ -9,6 +9,7 @@
 #include "HasanCar.h"
 #include "Police.h"
 #include "SpeedCamera.h"
+#include "StreetBin.h"
 #include "StreetPeople.h"
 #include "Tiefgarage.h"
 
@@ -67,6 +68,14 @@ void ADemoStreet::BeginPlay()
 		FVector4(5200.0, -1650.0, 0.0, 0.0), FVector4(5215.0, -1545.0, 0.0, 9.0), FVector4(5340.0, -1600.0, 0.0, 84.0), FVector4(5205.0, -1598.0, ACrate::Height, -5.0) })
 	{
 		ACrate::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(Crate.X, Crate.Y, Crate.Z)), static_cast<float>(GetActorRotation().Yaw + Crate.W));
+	}
+
+	// ---- Bins at the kerb of the ring road, always a few in a row. Kevin has asked for them ----
+	for (const FVector& Bin : { FVector(10375.0, -4300.0, 180.0), FVector(10378.0, -4215.0, 186.0), FVector(10372.0, -2900.0, 176.0), FVector(10375.0, 1500.0, 181.0), FVector(10374.0, 1580.0, 175.0),
+		FVector(10376.0, 4250.0, 183.0), FVector(8600.0, 6475.0, -92.0), FVector(8515.0, 6472.0, -86.0), FVector(5400.0, 6474.0, -90.0), FVector(3700.0, 6473.0, -95.0),
+		FVector(1625.0, 3900.0, 2.0), FVector(1622.0, 3815.0, -5.0), FVector(1625.0, -3700.0, 0.0), FVector(3900.0, -6475.0, 91.0), FVector(3985.0, -6472.0, 85.0), FVector(6100.0, -6474.0, 88.0) })
+	{
+		AStreetBin::Put(GetWorld(), GetActorTransform().TransformPosition(FVector(Bin.X, Bin.Y, 0.0)), static_cast<float>(GetActorRotation().Yaw + Bin.Z));
 	}
 
 	// ---- Two speed cameras on the long sides of the ring road, for both directions ----

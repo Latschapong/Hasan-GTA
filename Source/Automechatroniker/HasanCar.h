@@ -12,6 +12,7 @@ class UBoxComponent;
 class UPrimitiveComponent;
 class UCarDamageComponent;
 class UCarElectricsComponent;
+class UCarNitrousComponent;
 class UCarWaterComponent;
 class UTyreSoundComponent;
 class UEngineSoundComponent;
@@ -99,6 +100,17 @@ enum class ECarLock : uint8
 	Newer,
 	/** Only opens to its own key, or to something that says it is the key: see UHasanPhoneComponent::HasCloner */
 	Clever
+};
+
+/** What somebody who sits beside the driver wants from him */
+enum class ERideAsk : uint8
+{
+	None,
+	Faster,
+	/** Does not want to watch it: be there at once */
+	Skip,
+	/** Out, here */
+	Stop
 };
 
 /** See AHasanCar::GetFacts. The same car always answers the same, apart from what has happened to it. */
@@ -231,6 +243,18 @@ public:
 	void DriveTraffic(float Gas, float Braking, float SteerDegrees, bool bHold);
 	/** Hasan wants this car while somebody sits in it. HasTrafficDriver is already false then. */
 	TFunction<void(AHasanCar& Car, AHasanCharacter& Hasan)> OnTrafficDriverOut;
+	/**
+	 * This one drives, and Hasan gets in on the right and only rides along. Null: nobody any more. Needs SetTrafficDriver, too.
+	 * bWaits: they have come for him, so it does not matter from where he comes. Otherwise he takes the car if he goes to the left door.
+	 */
+	void SetChauffeur(ACitizen* Somebody, bool bWaits = true) { Chauffeur = Somebody; bChauffeurWaits = bWaits; }
+	ACitizen* GetChauffeur() const { return Chauffeur.Get(); }
+	/** Hasan sits in here, but somebody else has the wheel */
+	bool IsRidingAlong() const { return Driver != nullptr && bRidesAlong; }
+	/** He sits, and the door is shut */
+	bool IsSettled() const { return CanDrive(); }
+	/** What he wants. Every wish only once */
+	ERideAsk TakeRideAsk();
 	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
 	void SeatDriver(ACitizen* Somebody);
 	/** Somebody sits beside him: he only gets in on the left now. Null: the seat is free */
@@ -297,6 +321,10 @@ public:
 	/** Floating and sinking */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
 	TObjectPtr<UCarWaterComponent> Lake;
+
+	/** The bottle for a short burst. Has to be fitted first */
+	UPROPERTY(VisibleAnywhere, Category = "Look")
+	TObjectPtr<UCarNitrousComponent> Nitrous;
 
 	/** Horn, alarm and lights */
 	UPROPERTY(VisibleAnywhere, Category = "Look")
@@ -385,6 +413,10 @@ public:
 	/** Slow motion: see UHasanInstinctComponent */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> InstinctAction;
+
+	/** Only with a bottle in the car. On the controller it is the button of the instinct, held down */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
+	TObjectPtr<UInputAction> NitrousAction;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UInputAction> LookAction;
@@ -552,6 +584,19 @@ private:
 	void NextLights();
 	void SwitchBelt();
 	void UseInstinct();
+	void ReleaseInstinct();
+	void NitrousOn();
+	void NitrousOff();
+	void UpdateNitrous(float DeltaSeconds);
+	/** Seconds that the button of the instinct is down, negative = it is not */
+	float InstinctHeld = -1.f;
+	bool bNitrousKey = false;
+	bool bRidesAlong = false;
+	ERideAsk RideAsk = ERideAsk::None;
+	/** When he wanted to get out the last time. Twice = he jumps */
+	double StopAskedTime = -100.0;
+	TWeakObjectPtr<ACitizen> Chauffeur;
+	bool bChauffeurWaits = false;
 	void HandbrakeOn();
 	void HandbrakeOff();
 	void ClearInputs();

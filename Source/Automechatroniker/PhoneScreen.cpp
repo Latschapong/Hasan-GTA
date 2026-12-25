@@ -558,7 +558,7 @@ void FPhoneScreen::DrawHome(const AHasanCharacter& Hasan)
 
 void FPhoneScreen::DrawList(const UHasanPhoneComponent& Phone)
 {
-	constexpr float RowHigh = 92.f;
+	constexpr float RowHigh = 84.f;
 	for (int32 Index = 0; Index < PhoneLines::NumContacts; ++Index)
 	{
 		const EContact Who = static_cast<EContact>(Index);

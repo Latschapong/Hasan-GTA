@@ -142,6 +142,22 @@ void AMate::PutInCar(AHasanCar* Car)
 	SitIn(Car, Car->GetSeatPlace(1.f));
 }
 
+void AMate::TakeWheel(AHasanCar* Car)
+{
+	if (!Car || !IsUpright())
+	{
+		return;
+	}
+	if (bInSeat)
+	{
+		StepOut();
+	}
+	Stay();
+	Ride = Car;
+	RideTime = -1.f;
+	SitIn(Car, Car->GetSeatPlace(-1.f));
+}
+
 void AMate::GetOut()
 {
 	if (IsRiding() && Ride.IsValid())
@@ -318,7 +334,7 @@ void AMate::FollowHasan(float DeltaSeconds)
 
 	FVector Goal = People->GetHasanPlace();
 	double Near = 230.0;
-	if (His && !His->IsWrecked() && (!His->GetPassenger() || His->GetPassenger() == this))
+	if (His && !His->IsWrecked() && !His->IsRidingAlong() && (!His->GetPassenger() || His->GetPassenger() == this))
 	{
 		// First beside the car, then along it to the right door
 		const FTransform& Place = His->GetActorTransform();

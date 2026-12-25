@@ -40,6 +40,7 @@ enum class EContact : uint8
 	Liam,
 	Buenzli,
 	Edi,
+	Taxi,
 	Num
 };
 

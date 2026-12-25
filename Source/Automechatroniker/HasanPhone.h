@@ -156,6 +156,8 @@ private:
 	void ReplyTo(int32 Index);
 	/** Business with Edi: his list, and the box if he has offered it */
 	void AddEdiReplies(EContact Who, TArray<const FPhoneReply*>& Out) const;
+	/** Who can be asked for a ride */
+	void AddRideReplies(EContact Who, TArray<const FPhoneReply*>& Out) const;
 	AHasanCharacter* GetHasan() const;
 
 	UPROPERTY(Transient)

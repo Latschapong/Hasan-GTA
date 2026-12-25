@@ -7,6 +7,7 @@
 #include "IslandMap.h"
 #include "IslandMesher.h"
 #include "SpeedCamera.h"
+#include "StreetBin.h"
 #include "WaterJet.h"
 #include "Yards.h"
 
@@ -97,6 +98,7 @@ void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData
 	GrassMaterial = InGrass;
 	Radars::Find(*Data, RadarPlaces);
 	SpeedCameras.Init(nullptr, RadarPlaces.Num());
+	FindBins();
 }
 
 void AStreetLife::Tick(float DeltaSeconds)
@@ -127,6 +129,7 @@ void AStreetLife::Tick(float DeltaSeconds)
 		UpdateLamps(Viewer);
 		UpdateCrates(Viewer);
 		UpdateRadars(Viewer);
+		UpdateBins(Viewer);
 	}
 }
 
@@ -655,6 +658,69 @@ void AStreetLife::UpdateRadars(const FVector& Viewer)
 		{
 			SpeedCameras[Index] = ASpeedCamera::Put(GetWorld(), Map->WorldPosition(FVector(Radar.Place.X, Radar.Place.Y, Height)),
 				-FMath::RadiansToDegrees(Radar.Yaw), Radar.LimitKmh, Radar.Road);
+		}
+	}
+}
+
+void AStreetLife::FindBins()
+{
+	constexpr int32 EveryLamp = 3;        // has bins beside it
+	constexpr double BesideLamp = 1.5, BetweenBins = 0.72, ToRoad = 0.2;
+	int32 Number = 0;
+	for (int32 Index = 0; Index < Data->Things.Num(); ++Index)
+	{
+		const FIslandThing& Lamp = Data->Things[Index];
+		if (Lamp.Kind != EIslandThing::Lamp || Lamp.Variant != 0 || ++Number % EveryLamp != 0)
+		{
+			continue;
+		}
+		const FVector2D Along(FMath::Cos(Lamp.Yaw), FMath::Sin(Lamp.Yaw));
+		const FVector2D Road(Along.Y, -Along.X);
+		const int32 Row = 1 + (Number / EveryLamp) % 3;
+		for (int32 Which = 0; Which < Row; ++Which)
+		{
+			const FVector2D Spot = FVector2D(Lamp.X, Lamp.Y) + Along * (BesideLamp + BetweenBins * Which) + Road * ToRoad;
+			const FIslandTile& Tile = Data->Tile(Data->TileOf(Spot.X), Data->TileOf(Spot.Y));
+			const bool bTaken = Tile.Things.ContainsByPredicate([&](int32 Other)
+			{
+				// A bus shelter is long
+				const FIslandThing& Thing = Data->Things[Other];
+				const double Room = Thing.Kind == EIslandThing::Shelter ? 3.0 : Thing.Kind == EIslandThing::Bench ? 1.6 : 0.8;
+				return FVector2D(Thing.X - Spot.X, Thing.Y - Spot.Y).SizeSquared() < Room * Room;
+			});
+			if (!bTaken)
+			{
+				FBinPlace& Bin = BinPlaces.AddDefaulted_GetRef();
+				Bin.Place = FVector(Spot.X, Spot.Y, Lamp.Z);
+				Bin.Front = Road;
+			}
+		}
+	}
+}
+
+void AStreetLife::UpdateBins(const FVector& Viewer)
+{
+	constexpr double BinSight = 130.0, BinForget = 180.0;
+	constexpr double MostUneven = 0.4;    // away from the height of the lamp: not on the pavement any more
+	for (FBinPlace& Place : BinPlaces)
+	{
+		const double Far = FVector::Dist2D(Place.Place, Viewer);
+		if (AStreetBin* Bin = Place.Bin.Get())
+		{
+			if (Far > BinForget)
+			{
+				Bin->Destroy();
+				Place.Bin = nullptr;
+			}
+			continue;
+		}
+		double Height = 0.0;
+		if (Far < BinSight && Map->FindSolidGround(Place.Place, Height) && FMath::Abs(Height - Place.Place.Z) < MostUneven)
+		{
+			const FVector Spot(Place.Place.X, Place.Place.Y, Height);
+			const FVector Ground = Map->WorldPosition(Spot);
+			const FVector Way = Map->WorldPosition(Spot + FVector(Place.Front, 0.0)) - Ground;
+			Place.Bin = AStreetBin::Put(GetWorld(), Ground, static_cast<float>(Way.Rotation().Yaw));
 		}
 	}
 }

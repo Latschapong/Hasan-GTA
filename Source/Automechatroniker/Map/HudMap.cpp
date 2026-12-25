@@ -12,6 +12,7 @@
 #include "Laedeli.h"
 #include "Mission.h"
 #include "Police.h"
+#include "Rides.h"
 #include "StyleShop.h"
 #include "Tiefgarage.h"
 
@@ -334,6 +335,40 @@ namespace
 		return Line;
 	}
 
+	/** The rest of the way while a taxi or Kevin drives him, or nothing. */
+	TArray<FVector2D> GetRide(const AIslandMap& Island, const FVector2D& Here)
+	{
+		constexpr double BesideRoute = 25.0;   // metres; further away it is the way of a car that only comes to him
+		TArray<FVector2D> Way;
+		const ARides* Rides = ARides::Find(Island.GetWorld());
+		if (!Rides || !Rides->IsBusy())
+		{
+			return Way;
+		}
+		int32 First = INDEX_NONE;
+		double Best = BesideRoute * BesideRoute;
+		for (const FVector& Point : Rides->GetRoute())
+		{
+			const FVector2D Spot(Island.MapPosition(Point));
+			const double Far = (Spot - Here).SizeSquared();
+			if (Far < Best)
+			{
+				Best = Far;
+				First = Way.Num();
+			}
+			Way.Add(Spot);
+		}
+		if (First == INDEX_NONE)
+		{
+			Way.Reset();
+		}
+		else
+		{
+			Way.RemoveAt(0, First);
+		}
+		return Way;
+	}
+
 	/** The way to the target, with a dark outline. */
 	template <class FOnScreen>
 	void DrawRoute(FMapShapes& Shapes, const TArray<FVector2D>& Way, const FOnScreen& OnScreen, float Thick, float Outline)
@@ -498,6 +533,10 @@ bool FHudMap::DrawInto(AHUD& Hud, UCanvas& Canvas, const FBox2D& Area, float Met
 	if (Target.IsSet())
 	{
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 5.f * Unit, 1.5f * Unit);
+	}
+	else
+	{
+		DrawRoute(Shapes, GetRide(*Island, FVector2D(Place)), OnScreen, 5.f * Unit, 1.5f * Unit);
 	}
 	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
 	DrawPlaces(Shapes, *Island, 7.f * Unit, [&](const FVector2D& Map, bool, FVector2D& Out)
@@ -745,6 +784,10 @@ void FHudMap::DrawMinimap(AHUD& Hud, UCanvas& Canvas, const APawn& Pawn, const F
 	{
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 1.5f * Unit);
 	}
+	else
+	{
+		DrawRoute(Shapes, GetRide(*Island, Here), OnScreen, 6.f * Unit, 1.5f * Unit);
+	}
 	DrawPolice(Shapes, *Island, OnScreen, 1.0 / Scale, Unit);
 	DrawPlaces(Shapes, *Island, 8.f * Unit, [&](const FVector2D& Map, bool bFar, FVector2D& Out)
 	{
@@ -880,6 +923,10 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 	if (Target.IsSet())
 	{
 		DrawRoute(Shapes, Route.GetRest(), OnScreen, 6.f * Unit, 2.f * Unit);
+	}
+	else
+	{
+		DrawRoute(Shapes, GetRide(*Island, FVector2D(Place)), OnScreen, 6.f * Unit, 2.f * Unit);
 	}
 	DrawPolice(Shapes, *Island, OnScreen, Scale, Unit);
 	DrawPlaces(Shapes, *Island, 11.f * Unit, [&](const FVector2D& Map, bool, FVector2D& Out)

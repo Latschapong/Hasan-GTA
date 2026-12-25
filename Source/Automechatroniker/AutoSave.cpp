@@ -4,6 +4,7 @@
 #include "Automechatroniker.h"
 #include "Flat.h"
 #include "HasanBalance.h"
+#include "CarNitrous.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
@@ -103,6 +104,18 @@ void AutoSaves::SetArrival(const TFunction<bool(AHasanCharacter& Hasan, const FV
 	SaveArrival() = Arrival;
 }
 
+void AutoSaves::PutThere(AHasanCharacter& Hasan, const FVector& Place, float Yaw)
+{
+	if (!SaveArrival() || !SaveArrival()(Hasan, Place, Yaw))
+	{
+		Hasan.SetActorLocationAndRotation(Place + FVector(0.0, 0.0, 3.0), FRotator(0.0, Yaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	if (AController* Player = Hasan.GetController())
+	{
+		Player->SetControlRotation(FRotator(-10.0, Yaw, 0.0));
+	}
+}
+
 bool AutoSaves::CanSave(const UWorld* World)
 {
 	const AHasanCharacter* Hasan = World ? FindSavedHasan(World) : nullptr;
@@ -174,6 +187,7 @@ bool AutoSaves::Save(UWorld* World, bool bAuto)
 			Game->bCarImpounded = Yard && Yard->Holds(*It);
 			Game->CarPlace = It->GetActorTransform();
 			Game->CarColor = It->GetBodyColor();
+			Game->Numbers.Add(TEXT("Car.Nitrous"), It->Nitrous->IsFitted() ? 1.0 : 0.0);
 		}
 	}
 	for (const TPair<FString, FSavePart>& Part : SaveParts())
@@ -230,6 +244,7 @@ bool AutoSaves::Load(UWorld* World)
 	if (Car && Game->bHasCar)
 	{
 		Car->SetBodyColor(Game->CarColor);
+		Car->Nitrous->Fit(Game->Numbers.FindRef(TEXT("Car.Nitrous")) > 0.5);
 		AImpoundYard* Yard = Game->bCarImpounded ? AImpoundYard::Find(World, Game->CarPlace.GetLocation()) : nullptr;
 		if (Yard)
 		{
@@ -242,14 +257,7 @@ bool AutoSaves::Load(UWorld* World)
 	}
 
 	// ---- Himself ----
-	if (!SaveArrival() || !SaveArrival()(*Hasan, Game->HasanPlace, Game->HasanYaw))
-	{
-		Hasan->SetActorLocationAndRotation(Game->HasanPlace + FVector(0.0, 0.0, 3.0), FRotator(0.0, Game->HasanYaw, 0.0), false, nullptr, ETeleportType::TeleportPhysics);
-	}
-	if (AController* Player = Hasan->GetController())
-	{
-		Player->SetControlRotation(FRotator(-10.0, Game->HasanYaw, 0.0));
-	}
+	PutThere(*Hasan, Game->HasanPlace, Game->HasanYaw);
 	Hasan->Health->Restore(Game->Health, Game->Vest);
 	Hasan->Wallet->Restore(Game->Cash, Game->Account, Game->Unpaid);
 	Hasan->Wallet->RestoreLoan(FMath::RoundToInt32(Game->Numbers.FindRef(TEXT("Loan"))), FMath::RoundToInt32(Game->Numbers.FindRef(TEXT("Loan.Rate"))));
