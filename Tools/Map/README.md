@@ -14,6 +14,7 @@ shrunk and fitted together into one island of about 6 x 6 km. `Art/Map/Island.bi
 | `surfaces.py` | Turns the lines into one clean surface: asphalt, pavements, bridges, and ground that meets the road |
 | `bridges.py` | Columns, cross beams and end walls below the bridges |
 | `airport.py` | Flughafen Züri: runway, aprons, painted lines, buildings |
+| `start.py` | Ground plan of the demo street around Garage Bünzli, shared with `Tools/Blender/world.py` |
 | `buildings.py` | Houses along the streets, landmarks, trees |
 | `street.py` | Lamps, signs, bus stops, benches, bins, hydrants, posts, parked cars and barriers at the tracks |
 | `export.py` | Writes `Art/Map/Island.bin` |
