@@ -886,32 +886,32 @@ void FPhoneScreen::DrawFit(const AHasanCharacter& Hasan)
 		return;
 	}
 
-	const auto Get = [&Skills](ECount What) { return Skills.GetCount(What); };
+	const auto Get = [&Skills](EHasanCount What) { return Skills.GetCount(What); };
 	const auto ToKm = [](double Metres) { return FString::Printf(TEXT("%.1f km"), Metres / 1000.0); };
 	const auto ToNumber = [](double Number) { return ToSwissNumber(FMath::RoundToInt32(Number)); };
 	int32 NumRamps = 0;
 	const int32 NumDone = AStuntRamp::CountDone(Hasan.GetWorld(), NumRamps);
 	const TPair<const TCHAR*, FString> Rows[] = {
-		{ TEXT("Driven"), ToKm(Get(ECount::MetresDriven)) },
-		{ TEXT("Fastest"), FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Get(ECount::TopSpeed))) },
-		{ TEXT("Parachute jumps"), FString::Printf(TEXT("%d"), FMath::RoundToInt32(Get(ECount::ChuteJumps))) },
-		{ TEXT("Good deeds"), ToNumber(Get(ECount::GoodDeeds)) },
-		{ TEXT("Longest jump"), FString::Printf(TEXT("%d m  (%d of %d ramps)"), FMath::RoundToInt32(Get(ECount::LongestJump)), NumDone, NumRamps) },
-		{ TEXT("On foot"), ToKm(Get(ECount::MetresWalked)) },
-		{ TEXT("Pedalled"), ToKm(Get(ECount::MetresPedalled)) },
-		{ TEXT("Swum"), ToKm(Get(ECount::MetresSwum)) },
-		{ TEXT("Cars \"borrowed\""), ToNumber(Get(ECount::CarsStolen)) },
-		{ TEXT("Windows broken"), ToNumber(Get(ECount::Windows)) },
-		{ TEXT("Bins knocked over"), ToNumber(Get(ECount::Bins)) },
-		{ TEXT("Bullets, hits"), ToNumber(Get(ECount::Bullets)) + TEXT(", ") + ToNumber(Get(ECount::Hits)) },
-		{ TEXT("People who won't get up"), ToNumber(Get(ECount::KnockedDown)) },
-		{ TEXT("Kebabs and other meals"), ToNumber(Get(ECount::Kebabs)) },
-		{ TEXT("Beers"), ToNumber(Get(ECount::Beers)) },
-		{ TEXT("Fell on his face"), ToNumber(Get(ECount::Falls)) },
-		{ TEXT("Knocked out"), ToNumber(Get(ECount::Knockouts)) },
-		{ TEXT("Arrested"), ToNumber(Get(ECount::Arrests)) },
-		{ TEXT("Got away"), ToNumber(Get(ECount::Escapes)) },
-		{ TEXT("Money made"), UHasanWalletComponent::ToText(FMath::RoundToInt32(Get(ECount::CashEarned))) },
+		{ TEXT("Driven"), ToKm(Get(EHasanCount::MetresDriven)) },
+		{ TEXT("Fastest"), FString::Printf(TEXT("%d km/h"), FMath::RoundToInt32(Get(EHasanCount::TopSpeed))) },
+		{ TEXT("Parachute jumps"), FString::Printf(TEXT("%d"), FMath::RoundToInt32(Get(EHasanCount::ChuteJumps))) },
+		{ TEXT("Good deeds"), ToNumber(Get(EHasanCount::GoodDeeds)) },
+		{ TEXT("Longest jump"), FString::Printf(TEXT("%d m  (%d of %d ramps)"), FMath::RoundToInt32(Get(EHasanCount::LongestJump)), NumDone, NumRamps) },
+		{ TEXT("On foot"), ToKm(Get(EHasanCount::MetresWalked)) },
+		{ TEXT("Pedalled"), ToKm(Get(EHasanCount::MetresPedalled)) },
+		{ TEXT("Swum"), ToKm(Get(EHasanCount::MetresSwum)) },
+		{ TEXT("Cars \"borrowed\""), ToNumber(Get(EHasanCount::CarsStolen)) },
+		{ TEXT("Windows broken"), ToNumber(Get(EHasanCount::Windows)) },
+		{ TEXT("Bins knocked over"), ToNumber(Get(EHasanCount::Bins)) },
+		{ TEXT("Bullets, hits"), ToNumber(Get(EHasanCount::Bullets)) + TEXT(", ") + ToNumber(Get(EHasanCount::Hits)) },
+		{ TEXT("People who won't get up"), ToNumber(Get(EHasanCount::KnockedDown)) },
+		{ TEXT("Kebabs and other meals"), ToNumber(Get(EHasanCount::Kebabs)) },
+		{ TEXT("Beers"), ToNumber(Get(EHasanCount::Beers)) },
+		{ TEXT("Fell on his face"), ToNumber(Get(EHasanCount::Falls)) },
+		{ TEXT("Knocked out"), ToNumber(Get(EHasanCount::Knockouts)) },
+		{ TEXT("Arrested"), ToNumber(Get(EHasanCount::Arrests)) },
+		{ TEXT("Got away"), ToNumber(Get(EHasanCount::Escapes)) },
+		{ TEXT("Money made"), UHasanWalletComponent::ToText(FMath::RoundToInt32(Get(EHasanCount::CashEarned))) },
 		{ TEXT("Fines not paid"), UHasanWalletComponent::ToText(Hasan.Wallet->GetUnpaid()) } };
 	for (const TPair<const TCHAR*, FString>& Row : Rows)
 	{

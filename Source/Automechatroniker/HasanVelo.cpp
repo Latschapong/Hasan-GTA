@@ -418,7 +418,7 @@ void UHasanVeloComponent::Ride(float DeltaSeconds)
 
 	const double Rolled = Speed * DeltaSeconds;
 	Way += Rolled;
-	Hasan->Skills->Count(ECount::MetresPedalled, 0.01 * FMath::Abs(Rolled));
+	Hasan->Skills->Count(EHasanCount::MetresPedalled, 0.01 * FMath::Abs(Rolled));
 	if (Pedalling > 0.5f && Speed > 250.f)
 	{
 		Hasan->Skills->Practise(ESkill::Stamina, static_cast<float>(0.01 * Rolled) / VeloToLearn * (1.f + 2.f * Effort));

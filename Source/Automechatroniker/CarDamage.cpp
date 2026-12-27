@@ -927,7 +927,7 @@ void UCarDamageComponent::BreakWindow(FCarWindow& Window)
 {
 	Window.bGone = true;
 	GetMesh(Window.Part)->SetMeshSectionVisible(Window.Section, false);
-	UHasanSkillsComponent::CountFor(GetWorld(), ECount::Windows);
+	UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::Windows);
 
 	if (ACrashEffects* Effects = ACrashEffects::Get(GetWorld()))
 	{

@@ -2091,7 +2091,7 @@ void ACitizen::Die(AActor* By)
 	if (People.IsValid() && By && By == GetHasan())
 	{
 		People->ReportCrime(IsOfficer() ? ECrime::OfficerKilled : ECrime::Kill, GetMiddle(), this);
-		GetHasan()->Skills->Count(ECount::KnockedDown);
+		GetHasan()->Skills->Count(EHasanCount::KnockedDown);
 	}
 }
 

@@ -153,7 +153,7 @@ void AStreetBin::Tick(float DeltaSeconds)
 			KnockOver(Speed * 1.32 + Aside);
 			if (It->IsLocallyControlled())
 			{
-				UHasanSkillsComponent::CountFor(GetWorld(), ECount::Bins);
+				UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::Bins);
 			}
 			return;
 		}

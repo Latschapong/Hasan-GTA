@@ -608,7 +608,7 @@ void APolice::UpdateSearch(float DeltaSeconds)
 		if (MostStars >= 3)
 		{
 			UHasanPhoneComponent::Report(GetWorld(), EDeed::Escape, HisPlace);
-			UHasanSkillsComponent::CountFor(GetWorld(), ECount::Escapes);
+			UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::Escapes);
 		}
 		EndHunt();
 	}

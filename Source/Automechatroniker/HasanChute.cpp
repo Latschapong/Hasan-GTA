@@ -238,7 +238,7 @@ void UHasanChuteComponent::StartFall()
 	Swing = SwingSpeed = FVector2D::ZeroVector;
 	Highest = MeasureHeight();
 	bWarned = false;
-	Hasan->Skills->Count(ECount::ChuteJumps);
+	Hasan->Skills->Count(EHasanCount::ChuteJumps);
 	UE_LOG(LogAuto, Log, TEXT("Hasan falls, %d m"), FMath::RoundToInt32(0.01 * Highest));
 }
 

@@ -60,7 +60,7 @@ public:
 	const FTalkLine* GetLine() const { return Lines.Num() > 0 && Time >= 0.f ? &Lines[0].Line : nullptr; }
 
 	/** Who that is in the world: they look at each other and move. */
-	void SetActor(ESpeaker Who, AMate* Actor) { Actors[static_cast<int32>(Who)] = Actor; }
+	void SetActor(ESpeaker Who, AMate* Actor);
 
 	static const TCHAR* GetName(ESpeaker Who);
 	static FLinearColor GetColor(ESpeaker Who);

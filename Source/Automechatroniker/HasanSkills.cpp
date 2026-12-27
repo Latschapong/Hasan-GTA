@@ -43,7 +43,7 @@ const TCHAR* UHasanSkillsComponent::GetName(ESkill Skill)
 	return SkillNames[static_cast<int32>(Skill)];
 }
 
-void UHasanSkillsComponent::CountFor(const UWorld* World, ECount What, double Much)
+void UHasanSkillsComponent::CountFor(const UWorld* World, EHasanCount What, double Much)
 {
 	for (TActorIterator<AHasanCharacter> It(World); It; ++It)
 	{
@@ -123,8 +123,8 @@ void UHasanSkillsComponent::Measure(float DeltaTime)
 	{
 		const double Speed = Car->GetVelocity().Size();
 		const double Metres = 0.01 * Speed * DeltaTime;
-		Count(ECount::MetresDriven, Metres);
-		NoteBest(ECount::TopSpeed, 0.036 * Speed);
+		Count(EHasanCount::MetresDriven, Metres);
+		NoteBest(EHasanCount::TopSpeed, 0.036 * Speed);
 		// Only whoever does not hit everything learns something. A crash is a jump in the speed
 		CleanTime = LastSpeed - Speed > 260.0 ? -8.f : CleanTime + DeltaTime;
 		LastSpeed = Speed;
@@ -142,7 +142,7 @@ void UHasanSkillsComponent::Measure(float DeltaTime)
 	const double Metres = 0.01 * Hasan->GetVelocity().Size2D() * DeltaTime;
 	if (Hasan->Swim->IsSwimming())
 	{
-		Count(ECount::MetresSwum, Metres);
+		Count(EHasanCount::MetresSwum, Metres);
 		Practise(ESkill::Stamina, static_cast<float>(Metres) / RunToLearn);
 		if (Hasan->Swim->GetAir() < 0.999f && Hasan->Swim->IsDiving())
 		{
@@ -151,7 +151,7 @@ void UHasanSkillsComponent::Measure(float DeltaTime)
 	}
 	else if (Hasan->GetCharacterMovement()->IsMovingOnGround() && !Hasan->Balance->IsFallen() && !Hasan->Velo->IsRiding())
 	{
-		Count(ECount::MetresWalked, Metres);
+		Count(EHasanCount::MetresWalked, Metres);
 		if (Hasan->IsSprinting() && Hasan->GetVelocity().Size2D() > 400.0)
 		{
 			Practise(ESkill::Stamina, static_cast<float>(Metres) / RunToLearn);
@@ -171,19 +171,19 @@ void UHasanSkillsComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	const bool bFallen = Hasan->Balance->IsFallen();
 	if (bFallen && !bWasFallen)
 	{
-		Count(ECount::Falls);
+		Count(EHasanCount::Falls);
 	}
 	bWasFallen = bFallen;
 	const bool bDown = Hasan->GetDownTime() >= 0.f;
 	if (bDown && !bWasDown)
 	{
-		Count(Hasan->WasArrested() ? ECount::Arrests : ECount::Knockouts);
+		Count(Hasan->WasArrested() ? EHasanCount::Arrests : EHasanCount::Knockouts);
 	}
 	bWasDown = bDown;
 	const int32 Cash = Hasan->Wallet->GetCash() + Hasan->Wallet->GetAccount();
 	if (LastCash >= 0 && Cash > LastCash)
 	{
-		Count(ECount::CashEarned, Cash - LastCash);
+		Count(EHasanCount::CashEarned, Cash - LastCash);
 	}
 	LastCash = Cash;
 }

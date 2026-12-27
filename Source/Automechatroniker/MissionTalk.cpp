@@ -25,6 +25,11 @@ namespace
 	}
 }
 
+void FMissionTalk::SetActor(ESpeaker Who, AMate* Actor)
+{
+	Actors[static_cast<int32>(Who)] = Actor;
+}
+
 const TCHAR* FMissionTalk::GetName(ESpeaker Who)
 {
 	static const TCHAR* const Names[] = { TEXT("Hasan"), TEXT("Kevin"), TEXT("Herr Bünzli"), TEXT("Edi"), TEXT("Frau Hufschmid"), TEXT("Wachtmeister Brändli"), TEXT("Police, on the phone"), TEXT("Radio"), TEXT("Customer"), TEXT("Taxi driver"), TEXT("Somebody") };
