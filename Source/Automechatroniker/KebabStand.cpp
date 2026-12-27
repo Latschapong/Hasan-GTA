@@ -63,7 +63,8 @@ namespace
 		{ TEXT("Falafel"), 11, TEXT("Without meat. The cook looks at him for one second longer than necessary."), { EFood::Kebab, 35.f, 0.05f, 0.3f }, true, false },
 		{ TEXT("Fries"), 7, TEXT("Counted, so that nobody gets one too many."), { EFood::Fries, 22.f, 0.1f, 0.22f }, false, false },
 		{ TEXT("Chef-Box"), 16, TEXT("Meat on fries on meat. The chef eats something else."), { EFood::Fries, 70.f, 0.2f, 0.55f }, true, true },
-		{ TEXT("Ayran"), 4, TEXT("Salt, water, yoghurt. Breath for one long sprint, and for nobody who stands near him."), { EFood::Drink, 5.f, 0.f, 0.05f }, false, false } };
+		{ TEXT("Ayran"), 4, TEXT("Salt, water, yoghurt. Breath for one long sprint, and for nobody who stands near him."), { EFood::Drink, 5.f, 0.f, 0.05f }, false, false },
+		{ TEXT("Beer from the bottom drawer"), 5, TEXT("Officially it does not exist. Unofficially it is cold."), { EFood::Drink, 0.f, 0.015f, 0.05f, false, 1.f }, false, false } };
 	constexpr int32 NumDishes = static_cast<int32>(UE_ARRAY_COUNT(Dishes));
 
 	struct FDishStyle

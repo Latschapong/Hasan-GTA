@@ -28,7 +28,9 @@ enum class EPhoneApp : uint8
 	Save,
 	Settings,
 	/** What a car is worth, and what is inside it that somebody should know */
-	CarCheck
+	CarCheck,
+	/** What he can do, and what he has done */
+	Fit
 };
 
 struct FPhoneMessage
@@ -96,7 +98,7 @@ public:
 	// ---- For the screen ----
 	EPhoneApp GetApp() const { return App; }
 	int32 GetRow() const { return Row; }
-	static constexpr int32 NumHomeRows = 7;
+	static constexpr int32 NumHomeRows = 8;
 	/** Which app is in this row of the first screen */
 	static EPhoneApp GetHomeApp(int32 Index);
 	const FPhoneChat& GetChat(EContact Who) const { return Chats[static_cast<int32>(Who)]; }

@@ -4,6 +4,7 @@
 #include "AutoModel.h"
 #include "GunSounds.h"
 #include "HasanCar.h"
+#include "HasanSkills.h"
 #include "HasanWeapons.h"
 #include "LoosePart.h"
 #include "StreetPeople.h"
@@ -150,6 +151,10 @@ void AStreetBin::Tick(float DeltaSeconds)
 			const FVector Aside = It->GetActorRightVector() * ((Local.Y > 0.0 ? 0.34 : -0.34) * Speed.Size());
 			It->Chassis->SetPhysicsLinearVelocity(Speed * 0.985);
 			KnockOver(Speed * 1.32 + Aside);
+			if (It->IsLocallyControlled())
+			{
+				UHasanSkillsComponent::CountFor(GetWorld(), ECount::Bins);
+			}
 			return;
 		}
 	}

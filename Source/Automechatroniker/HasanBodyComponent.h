@@ -59,6 +59,10 @@ struct FHasanPose
 	static FHasanPose Climb(int32 Stage, float Time);
 	/** In the water: treading it, breaststroke, crawl, diving. */
 	static FHasanPose Swim(const struct FSwimPose& Now);
+	/** On a bicycle or a scooter. Hands and feet are put on it afterwards. */
+	static FHasanPose Ride(const struct FRidePose& Now);
+	/** Falling out of the sky, and hanging below a parachute */
+	static FHasanPose Chute(const struct FChutePose& Now);
 	/** Small things he does while waiting. Kind: 0 phone, 1 scratches his belly, 2 stretches. */
 	static FHasanPose Bored(int32 Kind, float Time);
 	/** Halfway into the car: one leg in, head down. */
@@ -102,6 +106,50 @@ struct FSwimPose
 	float Seconds = 0.f;
 	/** Height of his hips above where his feet would stand (cm) */
 	float Hips = 95.f;
+};
+
+/** On a bicycle or a scooter: see UHasanVeloComponent. Places in its own space (cm), X = forwards */
+struct FRidePose
+{
+	/** 1 = he rides */
+	float Amount = 0.f;
+	/** On a board instead of a saddle */
+	bool bStands = false;
+	/** Its own space, seen from the ground below him: how it leans and climbs */
+	FTransform Place;
+	FVector Hips = FVector(0.0, 0.0, 94.0);
+	/** How far he leans over the handlebar (degrees) */
+	float Lean = 0.f;
+	/** 1 = out of the saddle, with everything he has */
+	float Power = 0.f;
+	/** Radians, 0 = the left pedal is up */
+	float Crank = 0.f;
+	/** 0..1 */
+	float Fast = 0.f;
+	/** -1..1: into a curve */
+	float Turn = 0.f;
+	/** 1 = it does not move, and his left foot is on the ground */
+	float Stands = 0.f;
+	/** Left, right: the middle of the grips, and where the balls of his feet are */
+	FVector Grips[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	FVector Feet[2] = { FVector::ZeroVector, FVector::ZeroVector };
+};
+
+/** In the air with a parachute: see UHasanChuteComponent. */
+struct FChutePose
+{
+	float Amount = 0.f;
+	/** 0 = belly down in the wind, 1 = below the cloth */
+	float Hangs = 0.f;
+	/** 1 = head first */
+	float Dive = 0.f;
+	/** -1..1 */
+	float Turn = 0.f;
+	/** 1 = both brakes down to his hips */
+	float Flare = 0.f;
+	float Seconds = 0.f;
+	/** How far he swings: forwards (+ = the legs go ahead) and to the side (degrees) */
+	FVector2D Swing = FVector2D::ZeroVector;
 };
 
 /** Fighting for his balance: see UHasanBalanceComponent. */
@@ -191,6 +239,8 @@ public:
 	/** Climbing: 1 = follow this pose, 0 = finished, glide back to normal */
 	void SetClimb(float Amount, const FClimbPose& NewClimb) { WantedClimb = Amount; if (Amount > 0.f) { ClimbPose = NewClimb; } }
 	void SetSwim(const FSwimPose& NewSwim) { bSwims = NewSwim.Amount > 0.f; if (bSwims) { SwimPose = NewSwim; } }
+	void SetRide(const FRidePose& NewRide) { RidePose = NewRide; }
+	void SetChute(const FChutePose& NewChute) { ChutePose = NewChute; }
 	/** Amount: 0 = dry, 1 = dripping. Line: up to this height above his feet (cm) */
 	void SetWet(float Amount, float Line);
 	/** Somewhere on his clothes, where a drop falls off (in the world). Below: not higher than this above his feet */
@@ -256,12 +306,14 @@ public:
 	/** Moves a place on his back (measured on the standing model) along with his chest. */
 	const FTransform& GetChestMove() const { return ChestMove; }
 	/** What he wears, and what the barber has left. BeardLength: how far it stands off (cm) */
-	/** Belly: 0 = as he was modelled, 1 = the largest one */
-	void Dress(const FHasanLook& NewLook, float BeardLength, float Belly);
+	/** Belly: 0 = as he was modelled, 1 = the largest one. Muscle: the same for arms and shoulders */
+	void Dress(const FHasanLook& NewLook, float BeardLength, float Belly, float Muscle = 0.f);
 	/** He has something to do and does not get bored. */
 	void SetAttentive(bool bNewAttentive) { bAttentive = bNewAttentive; }
 
 	void SetBalance(const FBalancePose& NewBalance) { Balance = NewBalance; }
+	/** After some beers: 0..1, and the clock it sways to */
+	void SetSway(float Amount, float Seconds) { SwayAmount = Amount; SwayTime = Seconds; }
 	/** 0..1: leans with his back against a wall. Low: 1 = sits down behind it */
 	void SetCover(float Amount, float Low) { CoverAlpha = Amount; CoverLow = Low; }
 	/** 0..1: he does not look, only the gun is held over a wall or around a corner, at this place in the world. */
@@ -342,6 +394,12 @@ private:
 	bool bPaintNeeded = false;
 	FClimbPose ClimbPose;
 	FSwimPose SwimPose;
+	FRidePose RidePose;
+	FChutePose ChutePose;
+	/** Both hands on the brakes of the parachute */
+	void HoldBrakes(FQuat* BoneRotation, FVector* BonePosition);
+	/** Hands on the grips, feet on the pedals, and all of him leans with it */
+	void HoldVelo(FQuat* BoneRotation, FVector* BonePosition, bool bHands);
 	bool bSwims = false;
 	float SwimAlpha = 0.f;
 	float Wet = 0.f;
@@ -388,6 +446,10 @@ private:
 	TUniquePtr<class FPersonRagdoll> Ragdoll;
 	bool bLimp = false;
 	FBalancePose Balance;
+	float SwayAmount = 0.f;
+	float SwayTime = 0.f;
+	/** 0..1: he carries it in front of him when he walks */
+	float BellySize = 0.f;
 	float CoverAlpha = 0.f;
 	float CoverLow = 0.f;
 	float BlindAlpha = 0.f;

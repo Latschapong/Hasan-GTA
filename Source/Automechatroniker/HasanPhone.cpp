@@ -45,7 +45,7 @@ namespace
 	/** How far the phone can look at a car (cm) */
 	constexpr double CheckReach = 1500.0;
 
-	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::CarCheck, EPhoneApp::Save, EPhoneApp::Settings };
+	const EPhoneApp HomeApps[UHasanPhoneComponent::NumHomeRows] = { EPhoneApp::Messages, EPhoneApp::Live, EPhoneApp::Map, EPhoneApp::Bank, EPhoneApp::CarCheck, EPhoneApp::Fit, EPhoneApp::Save, EPhoneApp::Settings };
 	constexpr int32 ClonerPrice = 900;
 	const FPhoneReply ClonerOffer = { EContact::Edi, TEXT("One key cloner. CHF 900."), TEXT("Done. It is in your jacket. No, I will not say since when.") };
 	const FPhoneReply ListAsk = { EContact::Edi, TEXT("What cars do you need?"), nullptr };
@@ -508,6 +508,8 @@ int32 UHasanPhoneComponent::CountRows() const
 		return GetHasan()->Live->CountPosts();
 	case EPhoneApp::Settings:
 		return UAutoPlayerSettings::NumSettings;
+	case EPhoneApp::Fit:
+		return 2; // two pages
 	default:
 		return 1;
 	}
@@ -588,6 +590,10 @@ void UHasanPhoneComponent::Confirm()
 		break;
 
 	case EPhoneApp::CarCheck:
+		break;
+
+	case EPhoneApp::Fit:
+		Row = 1 - Row;
 		break;
 
 	case EPhoneApp::Map:

@@ -8,7 +8,7 @@ namespace
 	constexpr double TrainRests = 22.0;                      // seconds at each end
 	constexpr double RailTop = 0.14;                         // above the line in the data, see AddRailway in IslandMesher.cpp
 	constexpr double RailRoom = 3.3;                         // metres between the middles of two tracks
-	constexpr double ShortestLine = 260.0;
+	constexpr double ShortestTrack = 260.0;
 
 	double FlatWay(const FVector& A, const FVector& B)
 	{
@@ -198,7 +198,7 @@ void FRailLines::Connect(const FIslandData& Data)
 			Line.Along.Add(Line.Points.Num() > 0 ? Line.Along.Last() + static_cast<float>(FlatWay(Line.Points.Last(), Place)) : 0.f);
 			Line.Points.Add(Place);
 		}
-		if (Line.Points.Num() > 1 && Line.Length() > ShortestLine)
+		if (Line.Points.Num() > 1 && Line.Length() > ShortestTrack)
 		{
 			Line.Delay = Lines.Num() * 37.0;
 			Lines.Add(Line);

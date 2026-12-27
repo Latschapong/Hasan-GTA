@@ -10,6 +10,7 @@
 #include "ModelData/PersonGym.inl"
 #include "ModelData/PersonHeavy.inl"
 #include "ModelData/PersonHufschmid.inl"
+#include "ModelData/PersonHunter.inl"
 #include "ModelData/PersonKevin.inl"
 #include "ModelData/PersonManager.inl"
 #include "ModelData/PersonOffice.inl"
@@ -41,6 +42,7 @@ namespace PersonModels
 			{ TEXT("Buenzli"), &AutoData_PersonBuenzli::Model, AutoData_PersonBuenzli::Joints, AutoData_PersonBuenzli::Looks, UE_ARRAY_COUNT(AutoData_PersonBuenzli::Looks), false, true, 0.7f },
 			{ TEXT("Edi"), &AutoData_PersonEdi::Model, AutoData_PersonEdi::Joints, AutoData_PersonEdi::Looks, UE_ARRAY_COUNT(AutoData_PersonEdi::Looks), false, false, 0.35f },
 			{ TEXT("Hufschmid"), &AutoData_PersonHufschmid::Model, AutoData_PersonHufschmid::Joints, AutoData_PersonHufschmid::Looks, UE_ARRAY_COUNT(AutoData_PersonHufschmid::Looks), true, true, 0.4f },
+			{ TEXT("Hunter"), &AutoData_PersonHunter::Model, AutoData_PersonHunter::Joints, AutoData_PersonHunter::Looks, UE_ARRAY_COUNT(AutoData_PersonHunter::Looks), false, false, 0.5f },
 		};
 		static_assert(UE_ARRAY_COUNT(People) == NumAll);
 		return People[FMath::Clamp(Kind, 0, NumAll - 1)];

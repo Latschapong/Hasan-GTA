@@ -197,6 +197,9 @@ protected:
 	void UpdateBlood(float DeltaSeconds);
 	void UpdateCars(float DeltaSeconds);
 	void UpdateGun(float DeltaSeconds);
+	void MakeGun();
+	/** Slung over the back for everybody to see, while it is not in the hands */
+	bool HasSlungGun() const;
 	void Walk(float DeltaSeconds);
 	void StumbleBlind(float DeltaSeconds);
 

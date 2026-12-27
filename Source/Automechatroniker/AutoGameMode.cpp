@@ -10,8 +10,10 @@
 #include "CashMachine.h"
 #include "DemoStreet.h"
 #include "Flat.h"
+#include "Gym.h"
 #include "CarNitrous.h"
 #include "HasanCar.h"
+#include "Rampage.h"
 #include "Rides.h"
 #include "HasanCharacter.h"
 #include "HasanPhone.h"
@@ -23,8 +25,12 @@
 #include "Map/IslandMap.h"
 #include "Mission.h"
 #include "PetrolStation.h"
+#include "StreetEvents.h"
 #include "StreetLife.h"
+#include "StreetRace.h"
+#include "StuntRamp.h"
 #include "StyleShop.h"
+#include "Velo.h"
 #include "Villa.h"
 
 #include "Engine/Engine.h"
@@ -80,6 +86,7 @@ void AAutoGameMode::StartPlay()
 	AJobBoard::Put(World, FTransform(YardTurn, StartTransform.GetLocation()));
 	AMissions::Get(World);
 	AStreetLife::Get(World);
+	AStreetEvents::Get(World);
 
 	if (GEngine)
 	{
@@ -279,6 +286,7 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		Street->FinishSpawning(Place);
 	}
 	ARides::Get(World);
+	const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
 	if (bBuildIsland)
 	{
 		FActorSpawnParameters Params;
@@ -288,7 +296,6 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 	else
 	{
 		// Dietikon is not that near, but this street has no other place for Edi
-		const FRotator StreetYaw(0.0, StartTransform.Rotator().Yaw, 0.0);
 		ACarWash::Put(World, Ground + StreetYaw.RotateVector(FVector(11790.0, 5900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 		ALaedeli::Put(World, Ground + StreetYaw.RotateVector(FVector(3160.0, 5300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
 		AStyleShop::Put(World, Ground + StreetYaw.RotateVector(FVector(1040.0, -3500.0, 0.0)), static_cast<float>(StreetYaw.Yaw), EStyleShop::Clothes);
@@ -299,6 +306,29 @@ void AAutoGameMode::BuildDemoStreet(const FTransform& StartTransform)
 		AKebabStand::Put(World, Ground + StreetYaw.RotateVector(FVector(8850.0, 400.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0), TEXT("Kebab stand in the Ringstrasse"));
 		AFlat::Put(World, TEXT("Flat in the Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7650.0, -7350.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0),
 			Ground + StreetYaw.RotateVector(FVector(7650.0, -6900.0, 0.0)), static_cast<float>(StreetYaw.Yaw), 1, 9000, false);
+		{
+			const auto At = [&](double X, double Y) { return Ground + StreetYaw.RotateVector(FVector(X, Y, 0.0)); };
+			AStreetRace::Put(World, TEXT("Ringstrasse, two laps"), At(1560.0, 1500.0), static_cast<float>(StreetYaw.Yaw), FTransform(FRotator(0.0, StreetYaw.Yaw - 90.0, 0.0), At(2300.0, 1500.0)),
+				{ At(2300.0, -4500.0), At(6000.0, -5800.0), At(9700.0, 0.0), At(6000.0, 5800.0), At(2300.0, 1500.0) }, 2);
+		}
 		AVilla::Put(World, Ground + StreetYaw.RotateVector(FVector(11500.0, -1690.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 180.0));
+	}
+	// The houses of this street are the same with the island around it
+	AGym::Put(World, Ground + StreetYaw.RotateVector(FVector(6700.0, 7050.0, 0.0)), static_cast<float>(StreetYaw.Yaw - 90.0));
+	ARampageSpot::Put(World, ERampage::Muscles, Ground + StreetYaw.RotateVector(FVector(4200.0, -200.0, 0.0)), static_cast<float>(StreetYaw.Yaw));
+	ARampageSpot::Put(World, ERampage::Agents, Ground + StreetYaw.RotateVector(FVector(10440.0, -4300.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0));
+	ARampageSpot::Put(World, ERampage::Club, Ground + StreetYaw.RotateVector(FVector(1580.0, 2900.0, 0.0)), static_cast<float>(StreetYaw.Yaw + 90.0));
+	AStuntRamp::Mark(World, TEXT("Ringstrasse"), Ground + StreetYaw.RotateVector(FVector(7120.0, 900.0, 140.0)), static_cast<float>(StreetYaw.Yaw), 12.0);
+	{
+		// On the pavements: an old one and Kevin's near home, two for hire, and one that somebody has not locked
+		const auto PutVelo = [&](EVelo Kind, double X, double Y, double Turn, bool bOwned)
+		{
+			AVelo::Put(World, Kind, Ground + StreetYaw.RotateVector(FVector(X, Y, 14.0)), static_cast<float>(StreetYaw.Yaw + Turn), bOwned);
+		};
+		PutVelo(EVelo::Army, 1600.0, 4350.0, 80.0, false);
+		PutVelo(EVelo::Tuned, 1600.0, 4050.0, 95.0, false);
+		PutVelo(EVelo::Rent, 2590.0, 1250.0, -70.0, false);
+		PutVelo(EVelo::Rent, 9400.0, -900.0, 15.0, false);
+		PutVelo(EVelo::Trail, 6100.0, 6500.0, 5.0, true);
 	}
 }

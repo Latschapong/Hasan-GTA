@@ -147,6 +147,14 @@ BODIES = {
         female=True, chest=(11.4, 15.2), waist=(12.0, 15.0), hips=(12.8, 17.0), belly=1.5, bust=3.4, shoulder=16.4, arm=5.6, leg=7.0,
         jaw=0.9, cheeks=0.5, nose=1.2, lips=0.6, age=1.0, hair="curlers", top="coat", bottom="cloth", shoe="leather", glasses=True,
         looks=[look(skin="#dcb5a0", hair="#cfc9c0", cloth="#a56f86", under="#e9e2d6", accent="#e9e2d6", legs="#d8cfc4", shoes="#8f5a70", eyes="#6d8794")]),
+    # Up in the mountains in autumn: orange vest over loden green, boots, a rifle that Citizen.cpp gives him
+    "Hunter": dict(
+        female=False, chest=(13.0, 17.8), waist=(14.0, 17.2), hips=(13.0, 16.4), belly=4.0, bust=0.8, shoulder=19.4, arm=6.6, leg=7.8,
+        jaw=1.1, cheeks=0.7, nose=1.25, lips=0.8, age=0.75, hair="cap", top="vest", bottom="work", shoe="boot",
+        looks=[
+            look(skin="#cf9a80", hair="#8f877c", cloth="#d85a17", under="#4a5236", accent="#39402b", legs="#4d4a34", shoes="#4a3322", eyes="#64808f", hat="#3f4a30", stubble=1.0, tache=1.0),
+            look(skin="#d8a78c", hair="#5c4128", cloth="#4f5a38", under="#8a6f4a", accent="#6d5636", legs="#3e4232", shoes="#3a291c", eyes="#5b6f4f", hat="#c9551a", stubble=0.9),
+        ]),
 }
 
 # Strokes on a field of 2 x 4, from the lower left corner

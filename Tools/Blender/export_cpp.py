@@ -1,6 +1,6 @@
 """Turns the models into C++ data files, so the game needs no imported assets.
 
-Run:  python export_cpp.py [bank|car|flats|gunparts|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|station|street|tank|towing|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
+Run:  python export_cpp.py [bank|car|chute|flats|gunparts|gym|hasan|headwear|helicopter|kebab|laedeli|people|places|props|radar|roadside|station|street|tank|towing|velo|villa|weapons|world|yard ...]     (people: also single ones, like people:Office)     (needs Python 3.13 and `pip install bpy pillow scipy scikit-image`)
 Writes Source/Automechatroniker/ModelData/*.inl and Art/Textures. Never edit those by hand.
 """
 import os
@@ -16,7 +16,9 @@ import bank
 import car
 import carwash
 import cattle
+import chute
 import flats
+import gym
 import hall
 import gunparts
 import hasan
@@ -28,11 +30,13 @@ import people
 import preview
 import props
 import radar
+import roadside
 import station
 import street
 import stylists
 import tank
 import towing
+import velo
 import villa
 import weapons
 import world
@@ -153,7 +157,7 @@ def joint_list(joints):
 
 
 def main():
-    parts = set(sys.argv[1:]) or {"bank", "car", "cattle", "flats", "gunparts", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "station", "street", "stylists", "tank", "towing", "villa", "weapons", "world", "yard"}
+    parts = set(sys.argv[1:]) or {"bank", "car", "cattle", "chute", "flats", "gunparts", "gym", "hasan", "headwear", "helicopter", "kebab", "laedeli", "people", "places", "props", "radar", "roadside", "station", "street", "stylists", "tank", "towing", "velo", "villa", "weapons", "world", "yard"}
     preview.reset()
     os.makedirs(OUT, exist_ok=True)
     if "hasan" in parts:
@@ -190,8 +194,22 @@ def main():
     if "station" in parts:
         for part in station.build_all():
             export(part, 10 if part.name == "Forecourt" else 100)
+    if "gym" in parts:
+        house, bar, plate = gym.build_all()
+        export(house, 10)
+        export(bar, 100)
+        export(plate, 100)
     if "street" in parts:
         for part in street.build_all():
+            export(part, 100)
+    if "chute" in parts:
+        for part in chute.build_all():
+            export(part, 40 if part.name == "ChuteCanopy" else 100)
+    if "roadside" in parts:
+        for part, scale in roadside.build_all():
+            export(part, scale)
+    if "velo" in parts:
+        for part in velo.build_all():
             export(part, 100)
     if "tank" in parts:
         for part in tank.build_all():

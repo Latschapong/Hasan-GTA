@@ -64,10 +64,12 @@ public:
 	EMateThing GetThing() const { return Thing; }
 	/** Holds the burner up to this place and lets it burn. Null: off */
 	void Burn(const FVector* Target);
-	/** Points the gun there, and shoots once if asked. The gun goes away with the next order */
+	/** Points the gun there, and shoots once if asked. The gun goes away with the next order. Beside the driver they only point it */
 	void AimAt(const FVector& Target, bool bFire);
 
 	bool IsRiding() const { return bInSeat && RideTime < 0.f; }
+	/** There should only be one of him at a time */
+	bool IsKevin() const;
 	AHasanCar* GetRide() const { return Ride.Get(); }
 
 	virtual bool IsFriend() const override { return true; }

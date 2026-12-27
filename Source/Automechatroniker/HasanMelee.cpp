@@ -15,6 +15,7 @@
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHealth.h"
+#include "HasanSkills.h"
 #include "HasanSwim.h"
 #include "HasanWeapons.h"
 #include "StreetPeople.h"
@@ -648,11 +649,15 @@ void UHasanMeleeComponent::LandOn(ACitizen& Somebody)
 	FPersonHit Hit;
 	Hit.Kind = bTool ? EHitKind::Tool : EHitKind::Fist;
 	Hit.Way = (Middle - Hasan->GetActorLocation()).GetSafeNormal2D();
-	Hit.Damage = Blow->Damage * (bCounterBlow && bTool ? 1.6f : 1.f);
+	Hit.Damage = Blow->Damage * (bCounterBlow && bTool ? 1.6f : 1.f) * Hasan->Skills->GetBlow();
 	Hit.Push = Blow->Push;
 	Hit.bHeavy = bHeavyBlow;
 	Hit.By = Hasan;
 	const bool bHigh = Move != EPersonMove::Kick && Move != EPersonMove::BellyPush;
+	if (Somebody.IsUpright())
+	{
+		Hasan->Skills->Practise(ESkill::Strength, bHeavyBlow ? 0.006f : 0.003f);
+	}
 	if (Somebody.IsUpright())
 	{
 		Hit.Point = bHigh ? Somebody.Body->GetHeadPlace() : Somebody.Body->GetBonePlace(EHasanBone::Chest);

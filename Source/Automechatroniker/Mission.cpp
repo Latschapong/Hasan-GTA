@@ -14,6 +14,9 @@
 #include "KebabStand.h"
 #include "MissionNightShift.h"
 #include "Police.h"
+#include "Rampage.h"
+#include "StreetEvents.h"
+#include "StreetRace.h"
 #include "UsePlace.h"
 #include "Villa.h"
 
@@ -63,6 +66,8 @@ void AMissions::BeginPlay()
 
 	All.Add(MakeShared<FMissionNightShift>());
 	GarageJobs::AddAll(All);
+	Rampages::AddAll(All);
+	StreetRaces::AddAll(All);
 	for (const TSharedRef<FMission>& Each : All)
 	{
 		Each->Missions = this;
@@ -330,10 +335,11 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 		return;
 	}
 	const bool bJob = All[Current]->IsJob();
-	if (!bJob)
+	if (!All[Current]->MayRepeat())
 	{
 		Done.AddUnique(All[Current]->GetName());
 	}
+	PassedHead = All[Current]->GetPassedHead();
 	PassedTitle = All[Current]->GetTitle();
 	PassedText = UHasanWalletComponent::ToText(Francs);
 	if (Extra)
@@ -353,6 +359,28 @@ void AMissions::Pass(int32 Francs, const TCHAR* Extra)
 		}
 	}
 	Finish(true);
+}
+
+void AMissions::Leave()
+{
+	if (Phase == EMissionPhase::Running)
+	{
+		Finish(false);
+	}
+}
+
+void AMissions::Shout(const FString& Text, float Seconds)
+{
+	ShoutText = Text;
+	ShoutTime = ShoutLength = FMath::Max(0.1f, Seconds);
+}
+
+void AMissions::Announce(const TCHAR* Head, const FString& Title, const FString& Text)
+{
+	PassedHead = Head;
+	PassedTitle = Title;
+	PassedText = Text;
+	PassedTime = 0.f;
 }
 
 void AMissions::Finish(bool bPassed)
@@ -411,6 +439,12 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	if (Phase != EMissionPhase::Free)
 	{
 		return;
+	}
+	FMissionMarker Errand;
+	const AStreetEvents* Events = AStreetEvents::Find(GetWorld());
+	if (Events && Events->GetMarker(Errand))
+	{
+		OutMarkers.Add(Errand);
 	}
 	const AEdiDeals* Deals = AEdiDeals::Find(GetWorld());
 	const AHasanCar* Driven = GetHisCar();
@@ -768,6 +802,7 @@ void AMissions::Tick(float DeltaSeconds)
 	UpdateScene(DeltaSeconds);
 	Talk.Update(*this, DeltaSeconds);
 	GoalNew = FMath::Max(0.f, GoalNew - DeltaSeconds / 6.f);
+	ShoutTime = FMath::Max(0.f, ShoutTime - DeltaSeconds);
 	if (PassedTime >= 0.f)
 	{
 		PassedTime = PassedTime > 7.f ? -1.f : PassedTime + DeltaSeconds;

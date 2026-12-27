@@ -4,6 +4,7 @@
 #include "CashMachine.h"
 #include "Citizen.h"
 #include "HasanCharacter.h"
+#include "HasanSkills.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "Mission.h"
@@ -368,6 +369,7 @@ bool AStreetLife::GiveBack(AHasanCharacter& Hasan)
 	const int32 Back = FMath::Min(FoundFrancs, Hasan.Wallet->GetCash());
 	const int32 Reward = 5 * FMath::Max(1, FMath::RoundToInt32(0.04f * Back));
 	Hasan.Wallet->AddCash(Reward - Back);
+	Hasan.Skills->Count(ECount::GoodDeeds);
 	Loser->Occupy(Hasan.GetActorLocation() + FVector(0.0, 0.0, 60.0), EPersonAct::None, 5.f);
 	Loser->Say(ThanksLines[FMath::RandRange(0, static_cast<int32>(UE_ARRAY_COUNT(ThanksLines)) - 1)], 4.5f);
 	Loser->SetPurse(0, nullptr);

@@ -58,6 +58,11 @@ AMate* AMate::Make(UWorld* World, int32 Kind, const FVector& Ground, float Yaw, 
 	return Mate;
 }
 
+bool AMate::IsKevin() const
+{
+	return &Body->GetPerson() == &PersonModels::Get(PersonModels::Kevin);
+}
+
 void AMate::Destroyed()
 {
 	if (AHasanCar* Car = Ride.Get())
@@ -225,8 +230,16 @@ void AMate::Burn(const FVector* Target)
 
 void AMate::AimAt(const FVector& Target, bool bFire)
 {
-	if (GunSlot <= 0 || !IsUpright() || bInSeat)
+	if (GunSlot <= 0 || !IsUpright())
 	{
+		return;
+	}
+	if (bInSeat)
+	{
+		MakeGun();
+		GunMesh->SetVisibility(true);
+		bAims = true;
+		AimTarget = Target;
 		return;
 	}
 	if (!bGunOut)
@@ -260,6 +273,11 @@ void AMate::StepOut()
 	AHasanCar* Car = Ride.Get();
 	RideTime = -1.f;
 	bInSeat = false;
+	if (bAims)
+	{
+		bAims = false;
+		GunMesh->SetVisibility(false);
+	}
 	if (Car && Car->GetPassenger() == this)
 	{
 		Car->SetPassenger(nullptr);
@@ -438,6 +456,14 @@ bool AMate::Act(float DeltaSeconds)
 		if (Order == EOrder::Follow)
 		{
 			FollowHasan(DeltaSeconds);
+		}
+		if (bAims)
+		{
+			// See ACitizen::UpdateGun, which knows nothing about seats
+			GunRaised = 1.f;
+			Danger = AimTarget;
+			const FTransform Hand = Body->GetRightHand();
+			GunMesh->SetWorldLocationAndRotation(Hand.GetLocation(), Hand.GetRotation());
 		}
 		if (LookTime > 0.f)
 		{

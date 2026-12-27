@@ -391,14 +391,14 @@ void FPersonActing::Update(float DeltaTime)
 
 bool FPersonActing::KeepsLegs(EPersonAct OfAct)
 {
-	return OfAct != EPersonAct::Cower && OfAct != EPersonAct::Kneel && OfAct != EPersonAct::Wrench && OfAct != EPersonAct::LieOnBack && OfAct != EPersonAct::Crawl && OfAct != EPersonAct::Sit && OfAct != EPersonAct::Lounge && OfAct != EPersonAct::Sleep;
+	return OfAct != EPersonAct::Cower && OfAct != EPersonAct::Kneel && OfAct != EPersonAct::Wrench && OfAct != EPersonAct::LieOnBack && OfAct != EPersonAct::Crawl && OfAct != EPersonAct::Sit && OfAct != EPersonAct::Lounge && OfAct != EPersonAct::Sleep && OfAct != EPersonAct::BenchPress;
 }
 
 float FPersonActing::GetLying() const
 {
 	const auto Lies = [](EPersonAct OfAct)
 	{
-		return OfAct == EPersonAct::LieOnBack || OfAct == EPersonAct::Crawl || OfAct == EPersonAct::Sleep ? 1.f : 0.f;
+		return OfAct == EPersonAct::LieOnBack || OfAct == EPersonAct::Crawl || OfAct == EPersonAct::Sleep || OfAct == EPersonAct::BenchPress ? 1.f : 0.f;
 	};
 	return FMath::Lerp(Lies(LastAct), Lies(Act), SmoothRamp(ActAlpha));
 }
@@ -478,6 +478,28 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::UpperArmL] = Turn(42.f) * Swing(38.f);
 		Pose[EHasanBone::ForearmL] = Turn(52.f) * Swing(62.f);
 		break;
+	case EPersonAct::Wave:
+	{
+		const float Beat = FMath::Sin(Time * 7.f);
+		Pose[EHasanBone::Chest] = Tip(3.f * Beat) * Lean(-2.f);
+		Pose[EHasanBone::Head] = Lean(-4.f);
+		Pose[EHasanBone::UpperArmR] = Spread(118.f + 7.f * Beat, 1.f) * Swing(12.f);
+		Pose[EHasanBone::ForearmR] = Spread(46.f + 24.f * Beat, 1.f) * Swing(10.f);
+		Pose[EHasanBone::UpperArmL] = Spread(12.f, -1.f) * Swing(4.f);
+		Pose[EHasanBone::ForearmL] = Swing(16.f);
+		break;
+	}
+	case EPersonAct::Thumb:
+	{
+		const float Tired = FMath::Sin(Time * 1.1f);
+		Pose[EHasanBone::Chest] = Turn(5.f) * Lean(-1.f);
+		Pose[EHasanBone::Head] = Turn(8.f * FMath::Sin(Time * 0.5f)) * Lean(1.f);
+		Pose[EHasanBone::UpperArmR] = Spread(58.f + 3.f * Tired, 1.f) * Swing(20.f);
+		Pose[EHasanBone::ForearmR] = Spread(16.f, 1.f) * Swing(24.f + 5.f * Tired);
+		Pose[EHasanBone::UpperArmL] = Turn(18.f) * Spread(5.f, -1.f) * Swing(20.f);
+		Pose[EHasanBone::ForearmL] = Turn(26.f) * Swing(74.f);
+		break;
+	}
 	case EPersonAct::Scold:
 	{
 		const float Beat = FMath::Sin(Time * 8.f);
@@ -700,6 +722,24 @@ FHasanPose FPersonActing::MakeAct(EPersonAct OfAct, float Time, float StepPhase,
 		Pose[EHasanBone::FootR] = Swing(-22.f);
 		break;
 	}
+	case EPersonAct::BenchPress:
+	{
+		// StepPhase is how high the bar is. The hands stay equally far apart: below the elbows go out, above the arms do
+		const float Up = SmoothRamp(StepPhase);
+		Pose[EHasanBone::Pelvis] = Lean(-90.f);
+		Pose[EHasanBone::Chest] = Lean(-7.f + 2.f * Up);
+		Pose[EHasanBone::Head] = Lean(10.f - 6.f * Up);
+		for (const float Side : { -1.f, 1.f })
+		{
+			const bool bLeft = Side < 0.f;
+			Pose[bLeft ? EHasanBone::UpperArmL : EHasanBone::UpperArmR] = FQuat::Slerp(Spread(62.f, Side) * Swing(-36.f), Turn(Side * 25.f) * Swing(88.f), Up);
+			Pose[bLeft ? EHasanBone::ForearmL : EHasanBone::ForearmR] = Swing(FMath::Lerp(100.f, 6.f, Up));
+			Pose[bLeft ? EHasanBone::ThighL : EHasanBone::ThighR] = Turn(Side * 9.f) * Spread(15.f, Side) * Swing(-11.f);
+			Pose[bLeft ? EHasanBone::ShinL : EHasanBone::ShinR] = Swing(-80.f);
+			Pose[bLeft ? EHasanBone::FootL : EHasanBone::FootR] = Swing(1.f);
+		}
+		break;
+	}
 	case EPersonAct::Wash:
 	{
 		const float Rub = FMath::Sin(Time * 11.f);
@@ -740,7 +780,7 @@ void FPersonActing::Apply(FHasanPose& Pose, float MoveAlpha, float StepPhase) co
 		const float Strength = Layer == 1 ? Now : Act == EPersonAct::None ? 1.f - Now : 1.f - 0.999f * Now;
 		if (Which != EPersonAct::None && Strength > 0.f)
 		{
-			MixIn(Pose, MakeAct(Which, ActTime, StepPhase, MoveAlpha), Strength, Strength * (KeepsLegs(Which) ? 1.f - MoveAlpha : 1.f));
+			MixIn(Pose, MakeAct(Which, ActTime, Which == EPersonAct::BenchPress ? Lift : StepPhase, MoveAlpha), Strength, Strength * (KeepsLegs(Which) ? 1.f - MoveAlpha : 1.f));
 		}
 	}
 
@@ -773,7 +813,7 @@ void FPersonActing::Apply(FHasanPose& Pose, float MoveAlpha, float StepPhase) co
 
 float FPersonActing::GetFists() const
 {
-	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab ? 1.f : Of == EPersonAct::Eat ? 0.55f : Of == EPersonAct::Read ? 0.35f : 0.f; };
+	const auto Closed = [](EPersonAct Of) { return Of == EPersonAct::Guard || Of == EPersonAct::Block || Of == EPersonAct::Grab || Of == EPersonAct::BenchPress ? 1.f : Of == EPersonAct::Eat ? 0.55f : Of == EPersonAct::Read ? 0.35f : 0.f; };
 	const float Acted = FMath::Lerp(Closed(LastAct), Closed(Act), ActAlpha);
 	return (Move >= EPersonMove::Jab && Move <= EPersonMove::BellyPush) || Move == EPersonMove::Elbow ? 1.f : Acted;
 }

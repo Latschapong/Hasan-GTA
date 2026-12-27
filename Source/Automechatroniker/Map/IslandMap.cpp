@@ -8,6 +8,7 @@
 #include "Bank.h"
 #include "CarWash.h"
 #include "CashMachine.h"
+#include "ChuteBag.h"
 #include "DayTime.h"
 #include "Flat.h"
 #include "GameClock.h"
@@ -24,6 +25,7 @@
 #include "Police.h"
 #include "Rides.h"
 #include "StreetLife.h"
+#include "StreetRace.h"
 #include "StyleShop.h"
 #include "Traffic.h"
 #include "Trains.h"
@@ -827,6 +829,25 @@ void AIslandMap::PutPlots()
 		const FVector Way = WorldPosition(FVector(Home.Door[0] + Home.Out[0], Home.Door[1] + Home.Out[1], Home.Door[2])) - Door;
 		AFlat::Put(GetWorld(), Home.Name, Door, static_cast<float>(Way.Rotation().Yaw), WorldPosition(FVector(Home.Bay[0], Home.Bay[1], Home.Bay[2])),
 			static_cast<float>(GetActorRotation().Yaw - FMath::RadiansToDegrees(Home.Bay[3])), Home.Level, Home.Francs, /*bPainted*/ true);
+	}
+
+	// A street race: once around the hill of Oberengstringen, not far from Garage Buenzli. All points are on the road; the name is in saved games
+	const FVector Line = WorldPosition(FVector(1951.72, 5647.77, 26.53));    // Zuercherstrasse, in the lane towards Zuerich
+	const FVector Along = (WorldPosition(FVector(1951.72 + 0.905, 5647.77 - 0.426, 26.53)) - Line).GetSafeNormal2D();
+	const FTransform Grid(FRotator(0.0, Along.Rotation().Yaw, 0.0), Line);
+	AStreetRace::Put(GetWorld(), TEXT("Around the Weinberg"), Grid.TransformPosition(FVector(100.0, 390.0, 10.0)), static_cast<float>(Grid.Rotator().Yaw - 90.0), Grid,
+		{ WorldPosition(FVector(2172.9, 5791.9, 55.6)), WorldPosition(FVector(2257.8, 6020.9, 82.4)), WorldPosition(FVector(1774.3, 5947.5, 57.9)), Line }, 1);
+
+	// Parachutes, a few steps beside a road that a car can drive up, where the hill falls away: the place, and the way down
+	constexpr double Edges[][5] = {
+		{ 6058.9, 2515.4, 154.60, 0.95, 0.32 },      // Wuerzbrunnenstrasse, above Erlenbach: 180 m down
+		{ 2328.6, 919.7, 186.20, -0.90, -0.43 }      // Breitenstrasse, above Horw: 180 m down
+	};
+	for (const double (&Edge)[5] : Edges)
+	{
+		const FVector Ground = WorldPosition(FVector(Edge[0], Edge[1], Edge[2]));
+		const FVector Down = WorldPosition(FVector(Edge[0] + Edge[3], Edge[1] + Edge[4], Edge[2])) - Ground;
+		AChuteBag::Put(GetWorld(), Ground, static_cast<float>(Down.Rotation().Yaw));
 	}
 }
 

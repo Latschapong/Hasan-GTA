@@ -35,6 +35,8 @@ namespace PersonModels
 		Police = Num, Policewoman, Special, Soldier,
 		/** Only in the missions, and only once each */
 		Kevin, Buenzli, Edi, Hufschmid,
+		/** Only on the wild ways up in the mountains: see FWalkway::bWild */
+		Hunter,
 		NumAll
 	};
 

@@ -144,6 +144,40 @@ void FListMenu::Draw(AHUD& NewHud, UFont* Font, float FontHeight, float Unit, fl
 		}
 		Write(Keys, White, Left + Inside, Bottom - 36.f, 20.f);
 	}
+	if (bBeats)
+	{
+		// ---- The beats run from the right to the line on the left. Two lanes if there are two buttons ----
+		constexpr float TrackWide = 760.f;
+		constexpr float TrackHigh = 96.f;
+		constexpr float PerSecond = 330.f;
+		const float X = 0.5f * (Wide - TrackWide);
+		constexpr float Y = 850.f;
+		const float Line = X + 110.f;
+		const bool bLanes = Beats.ContainsByPredicate([](const FListBeat& Beat) { return Beat.Lane != 0; });
+		Box(FLinearColor(0.012f, 0.013f, 0.016f, 0.86f), X, Y, TrackWide, TrackHigh);
+		const FLinearColor Lit = Flash > 0.f ? FMath::Lerp(White, FLinearColor(0.1f, 0.85f, 0.3f, 1.f), Flash) : FMath::Lerp(White, Bad, -Flash);
+		const float Swell = 7.f * FMath::Abs(Flash);
+		Box(Lit, Line - 3.f, Y + 6.f, 6.f, TrackHigh - 12.f);
+		Box(Lit, Line - 22.f - Swell, Y + 6.f, 44.f + 2.f * Swell, 3.f);
+		Box(Lit, Line - 22.f - Swell, Y + TrackHigh - 9.f, 44.f + 2.f * Swell, 3.f);
+		for (const FListBeat& Beat : Beats)
+		{
+			const float BeatX = Line + PerSecond * Beat.In;
+			if (BeatX < X + 22.f || BeatX > X + TrackWide - 22.f || Beat.State == 1)
+			{
+				continue;
+			}
+			const float Middle = !bLanes ? Y + 0.5f * TrackHigh : Beat.Lane < 0 ? Y + 29.f : Y + TrackHigh - 29.f;
+			const float Half = bLanes ? 17.f : 24.f;
+			Box(Beat.State == 2 ? Grey : Gold, BeatX - Half, Middle - Half, 2.f * Half, 2.f * Half);
+			const FString Letter = Beat.Lane < 0 ? TEXT("<") : Beat.Lane > 0 ? TEXT(">") : TEXT("A");
+			const float Size = bLanes ? 27.f : 34.f;
+			Write(Letter, Black, BeatX - 0.5f * Measure(Letter, Size), Middle - 0.62f * Size, Size);
+		}
+		// ---- What he has left ----
+		Box(FLinearColor(0.012f, 0.013f, 0.016f, 0.86f), X, Y + TrackHigh + 8.f, TrackWide, 16.f);
+		Box(Power < 0.3f ? Bad : Gold, X + 3.f, Y + TrackHigh + 11.f, (TrackWide - 6.f) * FMath::Clamp(Power, 0.f, 1.f), 10.f);
+	}
 	if (Dark > 0.f)
 	{
 		Box(FLinearColor(0.f, 0.f, 0.f, Dark), 0.f, 0.f, Wide, 1081.f);

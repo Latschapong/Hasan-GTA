@@ -182,6 +182,8 @@ public:
 	bool IsHeld() const { return HoldTime > 0.f; }
 	/** Turns the camera around the car (degrees from its nose), as if the player did it */
 	void PointCamera(float Yaw) { CameraYaw = Yaw; LastLookTime = GetWorld()->GetTimeSeconds() + 5.f; }
+	/** How many wheels are on the road right now, 0..4 */
+	int32 GetNumWheelsDown() const { return NumWheelsDown; }
 	/** Somebody has the feet on the pedals: Hasan or somebody in the traffic */
 	bool IsDriven() const { return CanDrive() || bTrafficDriver; }
 	/** Hasan's own car: his weapons are in its trunk. */
@@ -214,6 +216,9 @@ public:
 	void TakeBlast(const FVector& Location, float Power, double Radius);
 	/** Burnt out, or its engine is full of water */
 	bool IsWrecked() const { return bWrecked || bFlooded; }
+	/** It does not start, until somebody finds out why */
+	void SetBrokenDown(bool bBroken) { bBrokenDown = bBroken; }
+	bool IsBrokenDown() const { return bBrokenDown; }
 	/** The engine has swallowed water: it never starts again, and nothing burns any more */
 	void Drown();
 
@@ -801,7 +806,9 @@ private:
 	float BurnTime = 0.f;
 	float NextFlame = 0.f;
 	bool bWrecked = false;
+	int32 NumWheelsDown = 0;
 	bool bFlooded = false;
+	bool bBrokenDown = false;
 
 	bool bBuiltDefaultInput = false;
 	float ControlChangedTime = -100.f;

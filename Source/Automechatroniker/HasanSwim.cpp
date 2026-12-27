@@ -9,6 +9,7 @@
 #include "HasanClimb.h"
 #include "HasanEars.h"
 #include "HasanHealth.h"
+#include "HasanSkills.h"
 #include "HasanWeapons.h"
 #include "Water.h"
 #include "WaterSound.h"
@@ -386,7 +387,7 @@ void UHasanSwimComponent::UpdateAir(float DeltaSeconds, bool bUnder)
 		return;
 	}
 	const bool bFast = bSwimming && Hasan->IsSprinting() && Speed.Size() > DiveSpeed;
-	Air = FMath::Max(0.f, Air - DeltaSeconds / BreathLasts * (bFast ? 1.5f : 1.f));
+	Air = FMath::Max(0.f, Air - DeltaSeconds / (BreathLasts * Hasan->Skills->GetAir()) * (bFast ? 1.5f : 1.f));
 
 	BubblePause -= DeltaSeconds;
 	double Surface = 0.0;

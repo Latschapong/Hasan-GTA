@@ -157,6 +157,10 @@ public:
 	/** Loose parts swing. Velocity: of the car, in the world (cm/s). */
 	void Swing(float DeltaSeconds, const FVector& Velocity);
 
+	/** Somebody has opened it and put the rod below it, or closes it again */
+	void PropBonnet(bool bOpen) { bPropped = bOpen; bPropMoves = true; }
+	bool IsBonnetOpen() const { return bPropped && !Bonnet.bGone; }
+
 	/** 0 = like new, 1 = scrap metal. */
 	float GetAmount() const { return Amount; }
 
@@ -194,6 +198,8 @@ private:
 	TArray<FVector> BonnetEdge;
 	TArray<FCarWindow> Windows;
 	FSwingingPart Bonnet;
+	bool bPropped = false;
+	bool bPropMoves = false;
 	FSwingingPart Bumpers[2];
 	bool bLampBroken[AutoModels::NumLamps] = {};
 	bool bBurnt = false;

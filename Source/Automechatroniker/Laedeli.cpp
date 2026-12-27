@@ -4,9 +4,12 @@
 #include "AutoModel.h"
 #include "CrashEffects.h"
 #include "GunSounds.h"
+#include "HasanBelly.h"
 #include "HasanCharacter.h"
+#include "HasanDrunk.h"
 #include "HasanHealth.h"
 #include "HasanInstinct.h"
+#include "HasanSkills.h"
 #include "HasanWallet.h"
 #include "HasanWeapons.h"
 #include "LootBag.h"
@@ -91,6 +94,7 @@ namespace
 	{
 		Food,
 		Drink,
+		Beer,
 		Ticket
 	};
 
@@ -109,6 +113,7 @@ namespace
 		{ TEXT("Cervelat, cold"), 4, EGoods::Food, 35.f, TEXT("The national sausage. Nobody has ever asked what is in it. Better like that.") },
 		{ TEXT("Kebab from the microwave"), 13, EGoods::Food, 100.f, TEXT("Four minutes at 800 watts. Heals everything except the stomach.") },
 		{ TEXT("Energy drink \"Muni\""), 3, EGoods::Drink, 100.f, TEXT("Tastes like melted gummy bears and bad decisions. Fills up his breath.") },
+		{ TEXT("Beer \"Güllebräu\""), 2, EGoods::Beer, 1.f, TEXT("Half a litre, a bit warm. One makes him happy. Four make him very happy, and then very horizontal.") },
 		{ TEXT("Rubbellos"), 5, EGoods::Ticket, 0.f, TEXT("You can win up to 5'000 francs. You can also not.") } };
 	constexpr int32 NumShopGoods = UE_ARRAY_COUNT(ShopGoods);
 	const FShopGoods StationGoods[] = {
@@ -116,6 +121,7 @@ namespace
 		{ TEXT("Sandwich in a triangle"), 9, EGoods::Food, 60.f, TEXT("Egg and something. The something is a trade secret.") },
 		{ TEXT("Landjäger, two pieces"), 5, EGoods::Food, 40.f, TEXT("Dried sausage. Lasts longer than the car.") },
 		{ TEXT("Energy drink \"Muni XXL\""), 6, EGoods::Drink, 100.f, TEXT("One litre. The doctor on the can is not a real doctor. Fills up his breath.") },
+		{ TEXT("Beer \"Güllebräu\""), 4, EGoods::Beer, 1.f, TEXT("Twice as expensive because there is a road in front of the door. Please do not use both.") },
 		{ TEXT("Rubbellos"), 5, EGoods::Ticket, 0.f, TEXT("You can win up to 5'000 francs. You can also not.") } };
 	static_assert(UE_ARRAY_COUNT(StationGoods) == UE_ARRAY_COUNT(ShopGoods), "Both shops have as many rows");
 
@@ -712,6 +718,12 @@ void ALaedeli::Buy(AHasanCharacter& Hasan)
 	{
 	case EGoods::Food:
 		Health.Restore(100.f * Health.GetPart() + Goods.Good, 100.f * Health.GetVest());
+		Hasan.ActOut(EPersonAct::Eat);
+		break;
+	case EGoods::Beer:
+		Hasan.Drunk->Drink(Goods.Good);
+		Hasan.Skills->Count(ECount::Beers);
+		Hasan.Belly->AddFood(0.015f, 0.05f);
 		Hasan.ActOut(EPersonAct::Eat);
 		break;
 	case EGoods::Drink:

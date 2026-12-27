@@ -8,6 +8,7 @@
 #include "CarNitrous.h"
 #include "CarWash.h"
 #include "GameClock.h"
+#include "Gym.h"
 #include "HasanCar.h"
 #include "HasanCharacter.h"
 #include "HasanHome.h"
@@ -480,6 +481,7 @@ void ARides::ShowGoals(AHasanCharacter& Hasan)
 	AddRideGoal<AHasanHome>(GetWorld(), Here, TEXT("Home"), Goals);
 	AddRideGoal<AJobBoard>(GetWorld(), Here, TEXT("Garage Bünzli"), Goals);
 	AddRideGoal<ACarWash>(GetWorld(), Here, TEXT("Cousin Edi's car wash"), Goals);
+	AddRideGoal<AGym>(GetWorld(), Here, TEXT("The gym"), Goals);
 	AddRideGoal<AKebabStand>(GetWorld(), Here, TEXT("The nearest kebab"), Goals);
 	AddRideGoal<ALaedeli>(GetWorld(), Here, TEXT("Lädeli 24"), Goals);
 	AddRideGoal<ABank>(GetWorld(), Here, TEXT("The bank"), Goals);

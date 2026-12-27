@@ -20,10 +20,14 @@ class UHasanHealthComponent;
 class UHasanInstinctComponent;
 class UHasanStyleComponent;
 class UHasanSwimComponent;
+class UHasanVeloComponent;
+class UHasanChuteComponent;
 class UHasanPhoneComponent;
 class UHasanWalletComponent;
 class ULootBagComponent;
 class UHasanBellyComponent;
+class UHasanDrunkComponent;
+class UHasanSkillsComponent;
 class UHaulComponent;
 class UTsueriLiveComponent;
 class UHasanMeleeComponent;
@@ -78,6 +82,8 @@ public:
 	static void Rumble(const UWorld* World, float Strength, float Seconds);
 
 	/** The car whose trunk he is looking into, or null. */
+	/** The car he sits in, or null */
+	AHasanCar* GetCar() const;
 	const AHasanCar* GetOpenTrunk() const { return Trunk.Get(); }
 	/** The weapon that is marked in the menu of the trunk (slot), or the row of the vest */
 	int32 GetTrunkSlot() const { return TrunkSlot; }
@@ -169,6 +175,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UHasanBellyComponent> Belly;
 
+	/** What he has learned, and what the phone counts */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHasanSkillsComponent> Skills;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
+	TObjectPtr<UHasanDrunkComponent> Drunk;
+
 	/** What he carries in front of himself, and what is in his cars */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Look")
 	TObjectPtr<UHaulComponent> Haul;
@@ -196,6 +209,12 @@ public:
 	/** Lakes and rivers: on the surface and below it, and wet clothes after that */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
 	TObjectPtr<UHasanSwimComponent> Swim;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Velo")
+	TObjectPtr<UHasanVeloComponent> Velo;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Parachute")
+	TObjectPtr<UHasanChuteComponent> Chute;
 
 	/** Ringing after explosions */
 	UPROPERTY(VisibleAnywhere, Category = "Hasan")
@@ -347,6 +366,8 @@ public:
 
 	/** The car calls it too, while he sits in it */
 	void UseInstinct();
+	/** His car is in the air over a ramp: everything goes slower */
+	void SetFlying(bool bNewFlying);
 
 private:
 	/** Makes the input actions and key layout in code for anything not set in the editor. */
@@ -357,6 +378,7 @@ private:
 	void Look(const FInputActionValue& Value);
 	void LookStick(const FInputActionValue& Value);
 	void StartJump();
+	void EndJump();
 	void StartSprint();
 	void StopSprint();
 	void Interact();
@@ -421,6 +443,7 @@ private:
 	/** The stick was pushed up or down: seconds until it counts again */
 	float TrunkStepPause = 0.f;
 	bool bSlowMotion = false;
+	bool bFlying = false;
 	float WorldPace = 1.f;
 	float DownTime = -1.f;
 	float WakingUp = 0.f;

@@ -3,10 +3,12 @@
 #include "HudMap.h"
 #include "AutoMaterials.h"
 #include "Bank.h"
+#include "ChuteBag.h"
 #include "DayTime.h"
 #include "IslandMap.h"
 #include "MapShapes.h"
 #include "AutoPlayerSettings.h"
+#include "Gym.h"
 #include "HasanCar.h"
 #include "ImpoundYard.h"
 #include "Laedeli.h"
@@ -171,7 +173,7 @@ namespace
 		{
 			if (Where(ToMap(Shop->GetActorLocation()), false, Spot))
 			{
-				// Green with a white cross: the village shop. Violet: clothes. Red, white and blue: the barber. Gold: a bank. Orange: petrol
+				// Green with a white cross: the village shop. Violet: clothes. Red, white and blue: the barber. Gold: a bank. Orange: petrol. Red: the gym
 				const AStyleShop* Style = Cast<AStyleShop>(*Shop);
 				const ALaedeli* Village = Cast<ALaedeli>(*Shop);
 				const auto Bar = [&](double X, double Y, const FLinearColor& Color)
@@ -205,6 +207,18 @@ namespace
 					}
 					Shapes.Polygon({ Spot + FVector2D(-Size * 0.62, Size * 0.5), Spot + FVector2D(Size * 0.62, Size * 0.5), Spot + FVector2D(Size * 0.62, Size * 0.66), Spot + FVector2D(-Size * 0.62, Size * 0.66) }, Gold);
 				}
+				else if (Shop->IsA<AGym>())
+				{
+					// A bar with a plate at each end
+					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.55f, 0.03f, 0.03f));
+					Bar(Size * 0.5, Size * 0.08, FLinearColor::White);
+					for (const double Plate : { -0.36, 0.36 })
+					{
+						const FVector2D Middle = Spot + FVector2D(Size * Plate, 0.0);
+						const FVector2D Wide(Size * 0.1, 0.0), High(0.0, Size * 0.36);
+						Shapes.Polygon({ Middle - Wide - High, Middle + Wide - High, Middle + Wide + High, Middle - Wide + High }, FLinearColor::White);
+					}
+				}
 				else if (Village && Village->GetStyle() == ELaedeliStyle::Station)
 				{
 					// A drop
@@ -217,6 +231,19 @@ namespace
 					Bar(Size * 0.68, Size * 0.68, FLinearColor(0.03f, 0.35f, 0.12f));
 					Bar(Size * 0.42, Size * 0.13, FLinearColor::White);
 					Bar(Size * 0.13, Size * 0.42, FLinearColor::White);
+				}
+			}
+		}
+		for (TActorIterator<AChuteBag> Bag(Island.GetWorld()); Bag; ++Bag)
+		{
+			if (Bag->IsThere() && Where(ToMap(Bag->GetActorLocation()), false, Spot))
+			{
+				// A parachute from the front
+				for (const double S : { Size * 1.2, Size * 0.95 })
+				{
+					const FLinearColor Color = S > Size ? FLinearColor::Black : FLinearColor(1.f, 0.35f, 0.05f);
+					Shapes.Polygon({ Spot + FVector2D(-S * 0.55, -S * 0.7), Spot + FVector2D(S * 0.55, -S * 0.7), Spot + FVector2D(S, -S * 0.1), Spot + FVector2D(-S, -S * 0.1) }, Color);
+					Shapes.Polygon({ Spot + FVector2D(-S * 0.8, -S * 0.1), Spot + FVector2D(S * 0.8, -S * 0.1), Spot + FVector2D(0.0, S * 0.85) }, S > Size ? FLinearColor::Black : FLinearColor::White);
 				}
 			}
 		}
@@ -978,7 +1005,11 @@ void FHudMap::DrawBigMap(AHUD& Hud, UCanvas& Canvas, const APlayerController& Pl
 		{
 			const FVector Spot = Island->MapPosition(Shop->GetActorLocation());
 			const AStyleShop* Style = Cast<AStyleShop>(*Shop);
-			const TCHAR* Name = !Style ? TEXT("L\u00e4deli 24") : Style->GetKind() == EStyleShop::Barber ? TEXT("Coiffeur Chopf ab") : TEXT("Modehaus Zwirn");
+			const ALaedeli* Village = Cast<ALaedeli>(*Shop);
+			const TCHAR* Name = Shop->IsA<ABank>() ? TEXT("Kant\u00f6nlibank")
+				: Shop->IsA<AGym>() ? TEXT("Muckibude Limmat")
+				: Village && Village->GetStyle() == ELaedeliStyle::Station ? TEXT("Spritzli")
+				: !Style ? TEXT("L\u00e4deli 24") : Style->GetKind() == EStyleShop::Barber ? TEXT("Coiffeur Chopf ab") : TEXT("Modehaus Zwirn");
 			Label(Name, OnScreen(FVector2D(Spot.X, Spot.Y)) + FVector2D(0.0, 19.0 * Unit), 1.f * Unit, FLinearColor::White, false);
 		}
 	}
