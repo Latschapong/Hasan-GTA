@@ -363,7 +363,7 @@ void AStuntRamp::Judge(AHasanCharacter& Hasan, const AHasanCar& Car)
 	{
 		return;
 	}
-	Hasan.Skills->NoteBest(ECount::LongestJump, bOnWheels ? Far : 0.0);
+	Hasan.Skills->NoteBest(EHasanCount::LongestJump, bOnWheels ? Far : 0.0);
 	const bool bMayTalk = Missions && Missions->GetPhase() == EMissionPhase::Free && !Missions->Talk.IsBusy();
 	const auto SayOne = [&](const TCHAR* Name, TArrayView<const FTalkLine> Lines)
 	{

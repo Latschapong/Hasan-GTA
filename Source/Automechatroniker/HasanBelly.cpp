@@ -161,11 +161,11 @@ void UHasanBellyComponent::Bite()
 	Food->SetVisibility(false);
 	if (Meal.Food != EFood::Drink)
 	{
-		Hasan->Skills->Count(ECount::Kebabs);
+		Hasan->Skills->Count(EHasanCount::Kebabs);
 	}
 	else if (Meal.Beers > 0.f)
 	{
-		Hasan->Skills->Count(ECount::Beers);
+		Hasan->Skills->Count(EHasanCount::Beers);
 	}
 	if (Meal.bHot)
 	{

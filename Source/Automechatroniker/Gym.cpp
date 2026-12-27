@@ -255,7 +255,7 @@ void AGym::FillList(const AHasanCharacter& Hasan)
 		const int32 Each = bBench ? BenchLoads[Index] : BeltLoads[Index];
 		const float Over = bBench ? Each / GetMostKilos(Hasan, bShake) : Each / GetMostSpeed(Hasan, bShake);
 		FListRow NewRow;
-		NewRow.Name = FString::Printf(bBench ? TEXT("%d kg") : TEXT("%d km/h"), Each);
+		NewRow.Name = bBench ? FString::Printf(TEXT("%d kg"), Each) : FString::Printf(TEXT("%d km/h"), Each);
 		NewRow.State = Over > 1.5f ? TEXT("not today") : Over > 1.05f ? TEXT("too much") : Over > 0.8f ? TEXT("just right") : TEXT("easy");
 		NewRow.Look = Over > 1.05f ? EListLook::Red : EListLook::Normal;
 		Menu.Rows.Add(NewRow);

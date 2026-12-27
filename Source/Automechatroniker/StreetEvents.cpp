@@ -725,7 +725,7 @@ void AStreetEvents::NoteGood(int32 Francs, const TCHAR* Text)
 {
 	if (AHasanCharacter* Hasan = GetHasan())
 	{
-		Hasan->Skills->Count(ECount::GoodDeeds);
+		Hasan->Skills->Count(EHasanCount::GoodDeeds);
 		if (Francs > 0)
 		{
 			Hasan->Wallet->AddCash(Francs);

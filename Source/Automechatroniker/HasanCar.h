@@ -249,7 +249,7 @@ public:
 	 * This one drives, and Hasan gets in on the right and only rides along. Null: nobody any more. Needs SetTrafficDriver, too.
 	 * bWaits: they have come for him, so it does not matter from where he comes. Otherwise he takes the car if he goes to the left door.
 	 */
-	void SetChauffeur(ACitizen* Somebody, bool bWaits = true) { Chauffeur = Somebody; bChauffeurWaits = bWaits; }
+	void SetChauffeur(ACitizen* Somebody, bool bWaits = true);
 	ACitizen* GetChauffeur() const { return Chauffeur.Get(); }
 	/** Hasan sits in here, but somebody else has the wheel */
 	bool IsRidingAlong() const { return Driver != nullptr && bRidesAlong; }
@@ -260,7 +260,7 @@ public:
 	/** Puts this person behind the wheel, for OnTrafficDriverOut: Hasan drags them out as soon as the door is open. */
 	void SeatDriver(ACitizen* Somebody);
 	/** Somebody sits beside him: he only gets in on the left now. Null: the seat is free */
-	void SetPassenger(ACitizen* Somebody) { Passenger = Somebody; }
+	void SetPassenger(ACitizen* Somebody);
 	ACitizen* GetPassenger() const { return Passenger.Get(); }
 	/** Where the middle of somebody on a front seat is, and one push at a door: it swings open and shut again by itself. Side: -1 left, 1 right */
 	FVector GetSeatPlace(float Side) const;

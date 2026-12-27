@@ -722,7 +722,7 @@ void ALaedeli::Buy(AHasanCharacter& Hasan)
 		break;
 	case EGoods::Beer:
 		Hasan.Drunk->Drink(Goods.Good);
-		Hasan.Skills->Count(ECount::Beers);
+		Hasan.Skills->Count(EHasanCount::Beers);
 		Hasan.Belly->AddFood(0.015f, 0.05f);
 		Hasan.ActOut(EPersonAct::Eat);
 		break;

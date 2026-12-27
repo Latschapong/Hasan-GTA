@@ -21,7 +21,7 @@ enum class ESkill : uint8
 };
 
 /** What the phone counts */
-enum class ECount : uint8
+enum class EHasanCount : uint8
 {
 	MetresDriven,
 	MetresWalked,
@@ -65,19 +65,19 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	static constexpr int32 NumSkills = static_cast<int32>(ESkill::Num);
-	static constexpr int32 NumCounts = static_cast<int32>(ECount::Num);
+	static constexpr int32 NumCounts = static_cast<int32>(EHasanCount::Num);
 
 	/** 0 = like on the first day, 1 = there is nothing left to learn */
 	float Get(ESkill Skill) const { return Skills[static_cast<int32>(Skill)]; }
 	/** Amount: how much a beginner learns from it, 1 = everything */
 	void Practise(ESkill Skill, float Amount);
 
-	double GetCount(ECount What) const { return Counts[static_cast<int32>(What)]; }
-	void Count(ECount What, double Much = 1.0) { Counts[static_cast<int32>(What)] += Much; }
+	double GetCount(EHasanCount What) const { return Counts[static_cast<int32>(What)]; }
+	void Count(EHasanCount What, double Much = 1.0) { Counts[static_cast<int32>(What)] += Much; }
 	/** For numbers that only remember the best */
-	void NoteBest(ECount What, double Much) { Counts[static_cast<int32>(What)] = FMath::Max(GetCount(What), Much); }
+	void NoteBest(EHasanCount What, double Much) { Counts[static_cast<int32>(What)] = FMath::Max(GetCount(What), Much); }
 	/** For whoever does not know Hasan */
-	static void CountFor(const UWorld* World, ECount What, double Much = 1.0);
+	static void CountFor(const UWorld* World, EHasanCount What, double Much = 1.0);
 
 	static const TCHAR* GetName(ESkill Skill);
 

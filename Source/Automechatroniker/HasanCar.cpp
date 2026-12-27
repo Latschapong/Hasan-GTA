@@ -201,6 +201,17 @@ AHasanCar::AHasanCar()
 	ChaseCamera->PostProcessSettings.MotionBlurAmount = 0.f;
 }
 
+void AHasanCar::SetChauffeur(ACitizen* Somebody, bool bWaits)
+{
+	Chauffeur = Somebody;
+	bChauffeurWaits = bWaits;
+}
+
+void AHasanCar::SetPassenger(ACitizen* Somebody)
+{
+	Passenger = Somebody;
+}
+
 void AHasanCar::BeginPlay()
 {
 	Super::BeginPlay();
@@ -2162,7 +2173,7 @@ void AHasanCar::EnterCar(AHasanCharacter* NewDriver)
 		// The engine is running: no need to look for the wires
 		SetTrafficDriver(false);
 		bHotwired = true;
-		UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
+		UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::CarsStolen);
 		bStolen = true;
 		if (OnTrafficDriverOut)
 		{
@@ -2581,7 +2592,7 @@ void AHasanCar::UpdateDoorAction(float DeltaSeconds)
 		if (Progress >= 1.f)
 		{
 			bHotwired = true;
-			UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
+			UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::CarsStolen);
 			bStolen = true;
 			Driver->NoteCarStarted();
 			Electrics->StopAlarm();
@@ -2799,7 +2810,7 @@ void AHasanCar::BreakOpen(float DeltaSeconds)
 			// It believes him, all of it
 			bQuietly = true;
 			bHotwired = true;
-			UHasanSkillsComponent::CountFor(GetWorld(), ECount::CarsStolen);
+			UHasanSkillsComponent::CountFor(GetWorld(), EHasanCount::CarsStolen);
 			bStolen = true;
 			Driver->NoteCarStarted();
 		}

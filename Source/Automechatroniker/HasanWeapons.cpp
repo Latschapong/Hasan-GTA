@@ -1250,7 +1250,7 @@ void UHasanWeaponsComponent::Fire()
 {
 	const FGunData& Gun = DataOf(Slot);
 	--Ammo[Slot];
-	Hasan->Skills->Count(ECount::Bullets);
+	Hasan->Skills->Count(EHasanCount::Bullets);
 
 	FVector Eye;
 	FVector Way;
@@ -1577,7 +1577,7 @@ bool UHasanWeaponsComponent::React(const FBulletHit& Hit, const FVector& Way)
 		Blow.By = Hasan;
 		if (Somebody->IsUpright())
 		{
-			Hasan->Skills->Count(ECount::Hits);
+			Hasan->Skills->Count(EHasanCount::Hits);
 			Hasan->Skills->Practise(ESkill::Shooting, 0.012f / Gun.Pellets);
 		}
 		return Somebody->TakeHit(Blow);

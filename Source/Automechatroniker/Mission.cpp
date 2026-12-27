@@ -478,7 +478,7 @@ void AMissions::GetMarkers(TArray<FMissionMarker>& OutMarkers) const
 	bool bJobs = false;
 	for (const TSharedRef<FMission>& Each : All)
 	{
-		FVector Place;
+		FVector Place = FVector::ZeroVector;
 		if (IsDone(Each->GetName()) || (Each->IsJob() && bJobs) || !Each->FindStart(*GetWorld(), Place))
 		{
 			continue;
