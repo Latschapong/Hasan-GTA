@@ -32,6 +32,9 @@ namespace
 	/** Further away than this nobody remembers it (cm) */
 	constexpr double EventForgets = 9000.0;
 
+	/** Off until all four are tested: then nothing happens by itself, only with auto.Event */
+	TAutoConsoleVariable<int32> EventsByThemselves(TEXT("auto.EventsByThemselves"), 0, TEXT("1 = things happen on the street by themselves"));
+
 	FAutoConsoleCommandWithWorldAndArgs EventCommand(TEXT("auto.Event"), TEXT("Something happens near Hasan: auto.Event bag, fight, car or hitch"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -636,7 +639,7 @@ void AStreetEvents::Tick(float DeltaSeconds)
 		}
 		return;
 	}
-	if (!IsFree())
+	if (EventsByThemselves.GetValueOnGameThread() == 0 || !IsFree())
 	{
 		return;
 	}
