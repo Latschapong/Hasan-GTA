@@ -230,7 +230,7 @@ void AEdiDeals::BeginPlay()
 		OutNumber = 0;
 		const int32 Francs = Self.IsValid() && Self->CanTalk(Hasan) ? Hasan.Haul->GetValueNear(Self->Wash->GetDropPlace(), OutNumber) : 0;
 		// For friends a little more
-		return 10 * FMath::RoundToInt32(0.1f * Francs * (1.f + 0.1f * (Self.IsValid() ? Self->Missions->GetDecision(TEXT("EdiFriend")) : 0)));
+		return 10 * FMath::RoundToInt32(0.1f * Francs * (1.f + 0.1f * (Self.IsValid() && Self->Missions.IsValid() ? Self->Missions->GetDecision(TEXT("EdiFriend")) : 0)));
 	};
 	FUsePlace Goods;
 	Goods.Owner = this;
