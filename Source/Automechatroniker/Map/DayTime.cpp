@@ -28,7 +28,7 @@ namespace
 	constexpr float MoonShare = 0.04f;
 	constexpr float NightBrightness = 0.14f;  // what the camera is set to at night; higher is darker
 	constexpr double MoonTurn = 3.0, MoonRamp = 1.5;   // degrees of the sun below the horizon
-	constexpr float Early = 2.5f;             // lamps and camera are ready for the night while the sky is still red
+	constexpr float ReadyEarly = 2.5f;             // lamps and camera are ready for the night while the sky is still red
 	constexpr float FullCoverage = 0.6f;      // of the clouds of the level
 	constexpr float GreySky = 5.f;            // times the light from the sky when no sun comes through
 	constexpr float NightSky = 4.f;           // the same at night, so that nobody is a black figure away from the lamps
@@ -208,7 +208,7 @@ void ADayTime::ShowSky()
 	if (USkyLightComponent* Light = Sky.Get())
 	{
 		// The camera evens out a darker sun, so only the balance between sun and sky makes a grey day
-		Light->SetIntensity(SkyIntensity * FMath::Lerp(FMath::Lerp(1.f, GreySky, Clouds), NightSky, FMath::Min(1.f, Darkness * Early)));
+		Light->SetIntensity(SkyIntensity * FMath::Lerp(FMath::Lerp(1.f, GreySky, Clouds), NightSky, FMath::Min(1.f, Darkness * ReadyEarly)));
 	}
 }
 
@@ -266,7 +266,7 @@ void ADayTime::Show()
 	}
 
 	// At night the camera stays as it is: left alone it makes a grey day out of a dark road, and a black road next to bright windows
-	const float Fixed = FMath::Min(1.f, Darkness * Early);
+	const float Fixed = FMath::Min(1.f, Darkness * ReadyEarly);
 	FPostProcessSettings& Settings = Exposure->Settings;
 	Settings.bOverride_AutoExposureMinBrightness = Settings.bOverride_AutoExposureMaxBrightness = Fixed > 0.f;
 	Settings.AutoExposureMinBrightness = FMath::Lerp(0.03f, NightBrightness, Fixed);
