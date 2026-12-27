@@ -131,7 +131,7 @@ namespace
 		Input.Input.Connect(Output, From);
 	}
 
-	constexpr float GrassEnd = 4600.f;    // cm from the camera: here the last tufts are gone, see AStreetLife::GrassDistance
+	constexpr float GrassEnd = 4600.f;    // cm from the camera: here the last tufts are gone, see AStreetThings::GrassDistance
 	constexpr float GrassFade = 1800.f;
 
 	/** How far the wind pushes a tuft of grass: gusts run over the meadow, and only the tips move. */

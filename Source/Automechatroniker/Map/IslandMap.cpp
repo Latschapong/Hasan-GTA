@@ -24,7 +24,7 @@
 #include "PetrolStation.h"
 #include "Police.h"
 #include "Rides.h"
-#include "StreetLife.h"
+#include "StreetThings.h"
 #include "StreetRace.h"
 #include "StyleShop.h"
 #include "Traffic.h"
@@ -111,7 +111,7 @@ void AIslandMap::BeginPlay()
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AStreetLife* Streets = GetWorld()->SpawnActor<AStreetLife>(AStreetLife::StaticClass(), GetActorTransform(), Params);
+	AStreetThings* Streets = GetWorld()->SpawnActor<AStreetThings>(AStreetThings::StaticClass(), GetActorTransform(), Params);
 	if (Streets)
 	{
 		Streets->Setup(this, Data, Materials[static_cast<int32>(EIslandLayer::Plain)], Materials[static_cast<int32>(EIslandLayer::Leaves)], IslandMaterials::GetGrass(this));
@@ -163,7 +163,7 @@ void AIslandMap::BeginPlay()
 		{
 			return false;
 		}
-		if (Cast<AStreetLife>(Hit.Actor))
+		if (Cast<AStreetThings>(Hit.Actor))
 		{
 			OutKind = ESurfaceKind::Metal;   // lamps, signs, bins
 			return true;

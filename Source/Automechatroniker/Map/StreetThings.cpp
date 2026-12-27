@@ -1,6 +1,6 @@
 // Grand Theft Automechatroniker
 
-#include "StreetLife.h"
+#include "StreetThings.h"
 #include "AutoModel.h"
 #include "Crate.h"
 #include "HasanCar.h"
@@ -83,13 +83,13 @@ AFallenThing::AFallenThing()
 
 // ---- The streets ----
 
-AStreetLife::AStreetLife()
+AStreetThings::AStreetThings()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves, UMaterialInterface* InGrass)
+void AStreetThings::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves, UMaterialInterface* InGrass)
 {
 	Map = InMap;
 	Data = InData;
@@ -101,7 +101,7 @@ void AStreetLife::Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData
 	FindBins();
 }
 
-void AStreetLife::Tick(float DeltaSeconds)
+void AStreetThings::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
@@ -133,7 +133,7 @@ void AStreetLife::Tick(float DeltaSeconds)
 	}
 }
 
-void AStreetLife::UpdateLamps(const FVector& Viewer)
+void AStreetThings::UpdateLamps(const FVector& Viewer)
 {
 	TArray<TPair<double, int32>> Near;
 	if (Darkness > 0.f)
@@ -223,18 +223,18 @@ void AStreetLife::UpdateLamps(const FVector& Viewer)
 	}
 }
 
-FVector AStreetLife::WorldPlace(const FIslandThing& Thing) const
+FVector AStreetThings::WorldPlace(const FIslandThing& Thing) const
 {
 	return GetActorTransform().TransformPosition(IslandMesher::ToUnreal(*Data, FVector(Thing.X, Thing.Y, Thing.Z)));
 }
 
-FRotator AStreetLife::WorldTurn(const FIslandThing& Thing) const
+FRotator AStreetThings::WorldTurn(const FIslandThing& Thing) const
 {
 	// Map angles turn the other way round than Unreal's
 	return FRotator(FMath::RadiansToDegrees(Thing.Pitch), GetActorRotation().Yaw - FMath::RadiansToDegrees(Thing.Yaw), 0.0);
 }
 
-UProceduralMeshComponent* AStreetLife::MakeMesh(bool bShadow)
+UProceduralMeshComponent* AStreetThings::MakeMesh(bool bShadow)
 {
 	UProceduralMeshComponent* Component = NewObject<UProceduralMeshComponent>(this);
 	Component->SetupAttachment(RootComponent);
@@ -246,7 +246,7 @@ UProceduralMeshComponent* AStreetLife::MakeMesh(bool bShadow)
 	return Component;
 }
 
-double AStreetLife::DistanceToTile(int32 Tile, const FVector& Viewer) const
+double AStreetThings::DistanceToTile(int32 Tile, const FVector& Viewer) const
 {
 	const double Size = Data->TileSize();
 	const double X = (Tile % Data->TilesPerSide) * Size - Data->Border;
@@ -257,7 +257,7 @@ double AStreetLife::DistanceToTile(int32 Tile, const FVector& Viewer) const
 }
 
 template <class FVisit>
-void AStreetLife::ForThingsNear(const FVector& Viewer, double Reach, FVisit Visit) const
+void AStreetThings::ForThingsNear(const FVector& Viewer, double Reach, FVisit Visit) const
 {
 	for (int32 TileY = Data->TileOf(Viewer.Y - Reach); TileY <= Data->TileOf(Viewer.Y + Reach); ++TileY)
 	{
@@ -271,7 +271,7 @@ void AStreetLife::ForThingsNear(const FVector& Viewer, double Reach, FVisit Visi
 	}
 }
 
-void AStreetLife::UpdateTiles(const FVector& Viewer)
+void AStreetThings::UpdateTiles(const FVector& Viewer)
 {
 	TArray<int32> Far;
 	for (const TPair<int32, TWeakObjectPtr<UProceduralMeshComponent>>& Tile : Tiles)
@@ -308,7 +308,7 @@ void AStreetLife::UpdateTiles(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::UpdateGreenery(FGreenery& Greenery, const FVector& Viewer, double Side, double Distance, bool bShadow, UMaterialInterface* Look,
+void AStreetThings::UpdateGreenery(FGreenery& Greenery, const FVector& Viewer, double Side, double Distance, bool bShadow, UMaterialInterface* Look,
 	void (*Fill)(const FIslandData& Data, int32 SquareX, int32 SquareY, FIslandMesh& Out))
 {
 	const auto DistanceTo = [&](const FIntPoint& Square)
@@ -368,7 +368,7 @@ void AStreetLife::UpdateGreenery(FGreenery& Greenery, const FVector& Viewer, dou
 	}
 }
 
-void AStreetLife::FillTile(int32 Tile)
+void AStreetThings::FillTile(int32 Tile)
 {
 	Tiles.Add(Tile);
 	BuildThings(Tile);
@@ -404,7 +404,7 @@ void AStreetLife::FillTile(int32 Tile)
 	}
 }
 
-void AStreetLife::BuildThings(int32 Tile)
+void AStreetThings::BuildThings(int32 Tile)
 {
 	FIslandMesh Part;
 	for (const int32 Index : Data->Tile(Tile % Data->TilesPerSide, Tile / Data->TilesPerSide).Things)
@@ -432,7 +432,7 @@ void AStreetLife::BuildThings(int32 Tile)
 	Target->SetMaterial(0, Material);
 }
 
-void AStreetLife::DropTile(int32 Tile)
+void AStreetThings::DropTile(int32 Tile)
 {
 	const auto Remove = [](const TWeakObjectPtr<UProceduralMeshComponent>& Component)
 	{
@@ -458,7 +458,7 @@ void AStreetLife::DropTile(int32 Tile)
 
 // ---- Bumping into things ----
 
-void AStreetLife::UpdateSolids(const FVector& Viewer)
+void AStreetThings::UpdateSolids(const FVector& Viewer)
 {
 	constexpr double Reach = 14.0;
 	TArray<TPair<double, int32>> Near;
@@ -524,7 +524,7 @@ void AStreetLife::UpdateSolids(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::KnockOver(AHasanCar& Car, float DeltaSeconds)
+void AStreetThings::KnockOver(AHasanCar& Car, float DeltaSeconds)
 {
 	if (!Car.Chassis->IsSimulatingPhysics())
 	{
@@ -582,7 +582,7 @@ void AStreetLife::KnockOver(AHasanCar& Car, float DeltaSeconds)
 	}
 }
 
-void AStreetLife::UpdateCrates(const FVector& Viewer)
+void AStreetThings::UpdateCrates(const FVector& Viewer)
 {
 	constexpr double CrateSight = 75.0, CrateForget = 130.0;
 	for (auto It = Crates.CreateIterator(); It; ++It)
@@ -640,7 +640,7 @@ void AStreetLife::UpdateCrates(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::UpdateRadars(const FVector& Viewer)
+void AStreetThings::UpdateRadars(const FVector& Viewer)
 {
 	constexpr double RadarSight = 220.0, RadarForget = 300.0;
 	for (int32 Index = 0; Index < RadarPlaces.Num(); ++Index)
@@ -662,7 +662,7 @@ void AStreetLife::UpdateRadars(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::FindBins()
+void AStreetThings::FindBins()
 {
 	constexpr int32 EveryLamp = 3;        // has bins beside it
 	constexpr double BesideLamp = 1.5, BetweenBins = 0.72, ToRoad = 0.2;
@@ -698,7 +698,7 @@ void AStreetLife::FindBins()
 	}
 }
 
-void AStreetLife::UpdateBins(const FVector& Viewer)
+void AStreetThings::UpdateBins(const FVector& Viewer)
 {
 	constexpr double BinSight = 130.0, BinForget = 180.0;
 	constexpr double MostUneven = 0.4;    // away from the height of the lamp: not on the pavement any more
@@ -725,7 +725,7 @@ void AStreetLife::UpdateBins(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::Fall(int32 Index, const FVector& Velocity)
+void AStreetThings::Fall(int32 Index, const FVector& Velocity)
 {
 	Gone.Add(Index);
 	const FIslandThing& Thing = Data->Things[Index];
@@ -793,7 +793,7 @@ void AStreetLife::Fall(int32 Index, const FVector& Velocity)
 
 // ---- Parked cars ----
 
-void AStreetLife::ShowSimpleCar(int32 Index, bool bShow)
+void AStreetThings::ShowSimpleCar(int32 Index, bool bShow)
 {
 	if (const TWeakObjectPtr<UProceduralMeshComponent>* Simple = SimpleCars.Find(Index); Simple && Simple->IsValid())
 	{
@@ -801,7 +801,7 @@ void AStreetLife::ShowSimpleCar(int32 Index, bool bShow)
 	}
 }
 
-void AStreetLife::UpdateRealCars(const FVector& Viewer)
+void AStreetThings::UpdateRealCars(const FVector& Viewer)
 {
 	// Who has left? Somebody drove it away or crashed into it: then it is a car like any other
 	for (int32 Slot = RealCars.Num() - 1; Slot >= 0; --Slot)
@@ -888,7 +888,7 @@ void AStreetLife::UpdateRealCars(const FVector& Viewer)
 	}
 }
 
-void AStreetLife::PutCar(FRealCar& Real, int32 Index)
+void AStreetThings::PutCar(FRealCar& Real, int32 Index)
 {
 	const FIslandThing& Thing = Data->Things[Index];
 	const FRotator Turn = WorldTurn(Thing);

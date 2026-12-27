@@ -5,7 +5,7 @@
 #include "Daylight.h"
 #include "IslandMap.h"
 #include "IslandMaterials.h"
-#include "StreetLife.h"
+#include "StreetThings.h"
 #include "Trains.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -95,7 +95,7 @@ ADayTime* ADayTime::Find(const UWorld* World)
 	return nullptr;
 }
 
-void ADayTime::Setup(AIslandMap* InMap, AStreetLife* InStreets)
+void ADayTime::Setup(AIslandMap* InMap, AStreetThings* InStreets)
 {
 	Map = InMap;
 	Streets = InStreets;

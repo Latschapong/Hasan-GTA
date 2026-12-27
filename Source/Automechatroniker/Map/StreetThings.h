@@ -7,7 +7,7 @@
 #include "IslandData.h"
 #include "IslandMesher.h"
 #include "Radars.h"
-#include "StreetLife.generated.h"
+#include "StreetThings.generated.h"
 
 class AHasanCar;
 class ACrate;
@@ -42,12 +42,12 @@ public:
  * turn into real ones that Hasan can take. Where everything stands comes from Tools/Map/street.py.
  */
 UCLASS()
-class AUTOMECHATRONIKER_API AStreetLife : public AActor
+class AUTOMECHATRONIKER_API AStreetThings : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	AStreetLife();
+	AStreetThings();
 
 	void Setup(AIslandMap* InMap, const TSharedPtr<FIslandData>& InData, UMaterialInterface* InMaterial, UMaterialInterface* InLeaves, UMaterialInterface* InGrass);
 

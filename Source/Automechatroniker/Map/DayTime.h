@@ -7,7 +7,7 @@
 #include "DayTime.generated.h"
 
 class AIslandMap;
-class AStreetLife;
+class AStreetThings;
 class UDirectionalLightComponent;
 class UPostProcessComponent;
 class UMaterialInstanceDynamic;
@@ -28,7 +28,7 @@ class AUTOMECHATRONIKER_API ADayTime : public AActor
 public:
 	ADayTime();
 
-	void Setup(AIslandMap* InMap, AStreetLife* InStreets);
+	void Setup(AIslandMap* InMap, AStreetThings* InStreets);
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Null in worlds without the island. */
@@ -72,7 +72,7 @@ private:
 	TObjectPtr<AIslandMap> Map;
 
 	UPROPERTY(Transient)
-	TObjectPtr<AStreetLife> Streets;
+	TObjectPtr<AStreetThings> Streets;
 
 	TWeakObjectPtr<UDirectionalLightComponent> Sun;
 	/** What the level gave it */
